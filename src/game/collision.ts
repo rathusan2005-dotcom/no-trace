@@ -1,11 +1,45 @@
 import type {
   AABBCollider,
+  CompoundData,
   FloorLevel,
   RampDef,
   RectBounds,
   SlabDef,
   Vec2,
 } from '../types/compound';
+
+export function extractCompoundColliders(compound: CompoundData): AABBCollider[] {
+  const colliders: AABBCollider[] = [];
+
+  for (const w of compound.walls) {
+    colliders.push({
+      id: w.id,
+      minX: w.x - w.width / 2,
+      maxX: w.x + w.width / 2,
+      minZ: w.z - w.depth / 2,
+      maxZ: w.z + w.depth / 2,
+      floor: w.floor,
+      height: w.height,
+      blocksSight: !w.isRailing,
+    });
+  }
+
+  for (const p of compound.props) {
+    if (p.solid === false) continue;
+    colliders.push({
+      id: p.id,
+      minX: p.x - p.width / 2,
+      maxX: p.x + p.width / 2,
+      minZ: p.z - p.depth / 2,
+      maxZ: p.z + p.depth / 2,
+      floor: p.floor,
+      height: p.height,
+      blocksSight: p.kind !== 'lightPole',
+    });
+  }
+
+  return colliders;
+}
 
 export interface ElevationSample {
   y: number;

@@ -1,0 +1,319 @@
+import * as THREE from 'three';
+import type { GuardShotEvent } from '../game/guards';
+import type { ActiveLureProjectile, ActiveSoundRing, LurePreview } from '../game/lure';
+
+interface ActiveTracer {
+  line: THREE.Line;
+  mat: THREE.LineBasicMaterial;
+  geo: THREE.BufferGeometry;
+  elapsed: number;
+  duration: number;
+}
+
+export interface AffectedGuardHint {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface StealthEffectsVisual {
+  readonly root: THREE.Group;
+  spawnTracer(shot: GuardShotEvent): void;
+  setLurePreview(preview: LurePreview | null, affectedGuard: AffectedGuardHint | null): void;
+  update(
+    projectiles: readonly ActiveLureProjectile[],
+    rings: readonly ActiveSoundRing[],
+    upperCutawayOpacity: number,
+    dt: number,
+  ): void;
+  reset(): void;
+  dispose(): void;
+}
+
+const PREVIEW_ARC_POINTS = 21;
+const PREVIEW_RING_SEGMENTS = 56;
+
+export function createStealthEffectsVisual(): StealthEffectsVisual {
+  const root = new THREE.Group();
+  root.name = 'stealth-effects-root';
+
+  const boltGeo = new THREE.OctahedronGeometry(0.14, 0);
+  const boltMat = new THREE.MeshStandardMaterial({
+    color: 0xffc864,
+    emissive: 0xaa6c18,
+    emissiveIntensity: 0.75,
+    roughness: 0.3,
+    metalness: 0.85,
+  });
+
+  const ringGeo = new THREE.RingGeometry(0.92, 1.0, 48);
+  ringGeo.rotateX(-Math.PI / 2);
+
+  const thinRingGeo = new THREE.RingGeometry(0.96, 1.0, 48);
+  thinRingGeo.rotateX(-Math.PI / 2);
+
+  // --- HOLD-Q LURE AIM PREVIEW (parabolic arc + landing reticle + sound radius + guard ping) ---
+  const previewGroup = new THREE.Group();
+  previewGroup.visible = false;
+  root.add(previewGroup);
+
+  const arcPositions = new Float32Array(PREVIEW_ARC_POINTS * 3);
+  const arcGeo = new THREE.BufferGeometry();
+  const arcPosAttr = new THREE.BufferAttribute(arcPositions, 3);
+  arcPosAttr.setUsage(THREE.DynamicDrawUsage);
+  arcGeo.setAttribute('position', arcPosAttr);
+
+  const arcMat = new THREE.LineDashedMaterial({
+    color: 0x9ceeff,
+    dashSize: 0.34,
+    gapSize: 0.2,
+    transparent: true,
+    opacity: 0.88,
+    depthWrite: false,
+  });
+  const arcLine = new THREE.Line(arcGeo, arcMat);
+  arcLine.frustumCulled = false;
+  arcLine.renderOrder = 14;
+  previewGroup.add(arcLine);
+
+  const reticleOuterGeo = new THREE.RingGeometry(0.28, 0.38, 28);
+  reticleOuterGeo.rotateX(-Math.PI / 2);
+  const reticleMat = new THREE.MeshBasicMaterial({
+    color: 0xffc864,
+    transparent: true,
+    opacity: 0.9,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const reticleOuter = new THREE.Mesh(reticleOuterGeo, reticleMat);
+  reticleOuter.renderOrder = 14;
+  previewGroup.add(reticleOuter);
+
+  const reticleDotGeo = new THREE.CircleGeometry(0.11, 18);
+  reticleDotGeo.rotateX(-Math.PI / 2);
+  const reticleDot = new THREE.Mesh(reticleDotGeo, reticleMat);
+  reticleDot.renderOrder = 14;
+  previewGroup.add(reticleDot);
+
+  // Dashed floor preview of the Lure's sound radius
+  const previewRingPts: THREE.Vector3[] = [];
+  for (let i = 0; i <= PREVIEW_RING_SEGMENTS; i++) {
+    const a = (i / PREVIEW_RING_SEGMENTS) * Math.PI * 2;
+    previewRingPts.push(new THREE.Vector3(Math.cos(a), 0, Math.sin(a)));
+  }
+  const previewRingGeo = new THREE.BufferGeometry().setFromPoints(previewRingPts);
+  const previewRingMat = new THREE.LineDashedMaterial({
+    color: 0x7be0ef,
+    dashSize: 0.55,
+    gapSize: 0.35,
+    transparent: true,
+    opacity: 0.45,
+    depthWrite: false,
+  });
+  const previewSoundRing = new THREE.Line(previewRingGeo, previewRingMat);
+  previewSoundRing.computeLineDistances();
+  previewSoundRing.renderOrder = 9;
+  previewGroup.add(previewSoundRing);
+
+  // Subtle amber ring highlighting the guard that will be pulled if released now
+  const targetGuardRingGeo = new THREE.RingGeometry(0.56, 0.72, 28);
+  targetGuardRingGeo.rotateX(-Math.PI / 2);
+  const targetGuardRingMat = new THREE.MeshBasicMaterial({
+    color: 0xffb84d,
+    transparent: true,
+    opacity: 0.85,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const targetGuardRing = new THREE.Mesh(targetGuardRingGeo, targetGuardRingMat);
+  targetGuardRing.visible = false;
+  targetGuardRing.renderOrder = 14;
+  previewGroup.add(targetGuardRing);
+
+  const boltMeshes = new Map<number, THREE.Mesh>();
+  const ringMeshes = new Map<number, { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }>();
+  const tracers: ActiveTracer[] = [];
+
+  const spawnTracer = (shot: GuardShotEvent) => {
+    const geo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(shot.fromX, shot.fromY, shot.fromZ),
+      new THREE.Vector3(shot.toX, shot.toY, shot.toZ),
+    ]);
+    const mat = new THREE.LineBasicMaterial({
+      color: 0xffd27a,
+      transparent: true,
+      opacity: 0.95,
+      depthWrite: false,
+    });
+    const line = new THREE.Line(geo, mat);
+    line.renderOrder = 18;
+    root.add(line);
+    tracers.push({ line, mat, geo, elapsed: 0, duration: 0.14 });
+  };
+
+  const setLurePreview = (
+    preview: LurePreview | null,
+    affectedGuard: AffectedGuardHint | null,
+  ) => {
+    if (!preview) {
+      previewGroup.visible = false;
+      return;
+    }
+    previewGroup.visible = true;
+
+    const count = Math.min(PREVIEW_ARC_POINTS, preview.arcPoints.length);
+    for (let i = 0; i < count; i++) {
+      const pt = preview.arcPoints[i];
+      arcPositions[i * 3] = pt.x;
+      arcPositions[i * 3 + 1] = pt.y;
+      arcPositions[i * 3 + 2] = pt.z;
+    }
+    arcPosAttr.needsUpdate = true;
+    arcLine.computeLineDistances();
+
+    const landY = preview.targetY + 0.06;
+    reticleOuter.position.set(preview.targetX, landY, preview.targetZ);
+    reticleDot.position.set(preview.targetX, landY + 0.004, preview.targetZ);
+
+    previewSoundRing.position.set(preview.targetX, landY - 0.005, preview.targetZ);
+    previewSoundRing.scale.setScalar(preview.soundRadius);
+    previewSoundRing.computeLineDistances();
+
+    if (affectedGuard) {
+      targetGuardRing.visible = true;
+      targetGuardRing.position.set(affectedGuard.x, affectedGuard.y + 0.065, affectedGuard.z);
+    } else {
+      targetGuardRing.visible = false;
+    }
+  };
+
+  const reset = () => {
+    previewGroup.visible = false;
+
+    for (const m of boltMeshes.values()) root.remove(m);
+    boltMeshes.clear();
+
+    for (const r of ringMeshes.values()) {
+      root.remove(r.mesh);
+      r.mat.dispose();
+    }
+    ringMeshes.clear();
+
+    for (const t of tracers) {
+      root.remove(t.line);
+      t.geo.dispose();
+      t.mat.dispose();
+    }
+    tracers.length = 0;
+  };
+
+  return {
+    root,
+    spawnTracer,
+    setLurePreview,
+
+    update(projectiles, rings, upperCutawayOpacity, dt) {
+      const safeDt = Math.max(0, dt);
+
+      // Sync thrown lure bolt meshes
+      const activeBoltIds = new Set<number>();
+      for (const p of projectiles) {
+        activeBoltIds.add(p.id);
+        let mesh = boltMeshes.get(p.id);
+        if (!mesh) {
+          mesh = new THREE.Mesh(boltGeo, boltMat);
+          mesh.castShadow = true;
+          root.add(mesh);
+          boltMeshes.set(p.id, mesh);
+        }
+        mesh.position.set(p.x, p.y, p.z);
+        mesh.rotation.x += safeDt * 14;
+        mesh.rotation.y += safeDt * 18;
+        mesh.visible = p.floor === 0 || upperCutawayOpacity > 0.05;
+      }
+      for (const [id, mesh] of boltMeshes.entries()) {
+        if (!activeBoltIds.has(id)) {
+          root.remove(mesh);
+          boltMeshes.delete(id);
+        }
+      }
+
+      // Sync expanding sound rings (lure, gunshot, and subtle sprint footsteps)
+      const activeRingIds = new Set<number>();
+      for (const r of rings) {
+        activeRingIds.add(r.id);
+        let entry = ringMeshes.get(r.id);
+        if (!entry) {
+          const color =
+            r.kind === 'gunshot'
+              ? 0xff5a45
+              : r.kind === 'footstep'
+                ? 0x9ec4d6
+                : 0x7be0ef;
+          const mat = new THREE.MeshBasicMaterial({
+            color,
+            transparent: true,
+            opacity: 0.85,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          });
+          const mesh = new THREE.Mesh(
+            r.kind === 'footstep' ? thinRingGeo : ringGeo,
+            mat,
+          );
+          mesh.renderOrder = r.kind === 'footstep' ? 6 : 8;
+          root.add(mesh);
+          entry = { mesh, mat };
+          ringMeshes.set(r.id, entry);
+        }
+        const cutAlpha = r.floor === 1 ? upperCutawayOpacity : 1;
+        entry.mesh.visible = cutAlpha > 0.04;
+        entry.mesh.position.set(r.x, r.y + 0.055, r.z);
+        entry.mesh.scale.setScalar(Math.max(0.1, r.currentRadius));
+        const peakOpacity =
+          r.kind === 'gunshot' ? 0.6 : r.kind === 'footstep' ? 0.22 : 0.85;
+        entry.mat.opacity = r.opacity * peakOpacity * cutAlpha;
+      }
+      for (const [id, entry] of ringMeshes.entries()) {
+        if (!activeRingIds.has(id)) {
+          root.remove(entry.mesh);
+          entry.mat.dispose();
+          ringMeshes.delete(id);
+        }
+      }
+
+      // Update short-lived bullet tracers
+      for (let i = tracers.length - 1; i >= 0; i--) {
+        const t = tracers[i];
+        t.elapsed += safeDt;
+        const frac = Math.min(1, t.elapsed / t.duration);
+        t.mat.opacity = (1 - frac) * 0.95;
+        if (frac >= 1) {
+          root.remove(t.line);
+          t.geo.dispose();
+          t.mat.dispose();
+          tracers.splice(i, 1);
+        }
+      }
+    },
+
+    reset,
+
+    dispose() {
+      reset();
+      boltGeo.dispose();
+      boltMat.dispose();
+      ringGeo.dispose();
+      thinRingGeo.dispose();
+      arcGeo.dispose();
+      arcMat.dispose();
+      reticleOuterGeo.dispose();
+      reticleDotGeo.dispose();
+      reticleMat.dispose();
+      previewRingGeo.dispose();
+      previewRingMat.dispose();
+      targetGuardRingGeo.dispose();
+      targetGuardRingMat.dispose();
+    },
+  };
+}

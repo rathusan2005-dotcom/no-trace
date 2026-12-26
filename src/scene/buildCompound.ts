@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { extractCompoundColliders } from '../game/collision';
 import type {
   AABBCollider,
   CompoundData,
@@ -234,7 +235,7 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   root.name = `compound-${compound.id}`;
 
   const textures = createProceduralTextures();
-  const colliders: AABBCollider[] = [];
+  const colliders: AABBCollider[] = extractCompoundColliders(compound);
   const cutaways = new Map<string, BuildingCutawayRuntime>();
 
   for (const b of compound.buildings) {
@@ -432,15 +433,6 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
         root.add(cap);
       }
     }
-
-    colliders.push({
-      id: w.id,
-      minX: w.x - w.width / 2,
-      maxX: w.x + w.width / 2,
-      minZ: w.z - w.depth / 2,
-      maxZ: w.z + w.depth / 2,
-      floor: w.floor,
-    });
   };
 
   for (const w of compound.walls) {
@@ -764,17 +756,6 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       registerCutaway(mesh, mat, p.buildingId, p.cutawayLayer, 1);
       addInkEdges(mesh, p.buildingId, p.cutawayLayer, 0.85);
       root.add(mesh);
-    }
-
-    if (p.solid !== false) {
-      colliders.push({
-        id: p.id,
-        minX: p.x - p.width / 2,
-        maxX: p.x + p.width / 2,
-        minZ: p.z - p.depth / 2,
-        maxZ: p.z + p.depth / 2,
-        floor: p.floor,
-      });
     }
   };
 

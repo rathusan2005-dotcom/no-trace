@@ -1,0 +1,569 @@
+import * as THREE from 'three';
+import type { GuardRuntime } from '../game/guards';
+import { computeVisionConeSamples } from '../game/visibility';
+import type { AABBCollider, EscalationState } from '../types/compound';
+
+export interface GuardVisual {
+  readonly guardId: string;
+  readonly root: THREE.Group;
+  update(
+    guard: GuardRuntime,
+    colliders: readonly AABBCollider[],
+    focusBlend: number,
+    cutawayOpacity: number,
+    dt: number,
+    playerX?: number,
+    playerZ?: number,
+  ): void;
+  dispose(): void;
+}
+
+const CONE_SEGMENTS = 44;
+
+const COLOR_PATROL = new THREE.Color(0x5ec2d4);
+const COLOR_SUSPICIOUS = new THREE.Color(0xffaa33);
+const COLOR_ALERT = new THREE.Color(0xff2e38);
+
+const CONE_VERT_SHADER = /* glsl */ `
+  attribute float aDistFrac;
+  varying float vFrac;
+  void main() {
+    vFrac = aDistFrac;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const CONE_FRAG_SHADER = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uFocus;
+  uniform float uAlertBoost;
+  uniform float uCutaway;
+  varying float vFrac;
+  void main() {
+    // Normal mode: faint near guard, smoothly fading out toward max sight range
+    // Escalation boosts visibility & shifts color without requiring Focus
+    float radialFade = pow(clamp(1.0 - vFrac, 0.0, 1.0), 1.85);
+    float normalPeak = mix(0.17, 0.48, uAlertBoost);
+    float normalAlpha = normalPeak * (0.08 + 0.92 * radialFade);
+
+    // Hold-Space Tactical Focus: crisp ~70% opacity across full range
+    float focusAlpha = mix(0.74, 0.62, vFrac * 0.4);
+
+    float alpha = mix(normalAlpha, focusAlpha, uFocus) * uCutaway;
+    gl_FragColor = vec4(uColor, alpha);
+  }
+`;
+
+interface StatusMarkerTextures {
+  question: THREE.CanvasTexture | null;
+  exclaim: THREE.CanvasTexture | null;
+}
+
+let cachedMarkers: StatusMarkerTextures | null = null;
+
+function getStatusMarkerTextures(): StatusMarkerTextures {
+  if (cachedMarkers) return cachedMarkers;
+  if (typeof document === 'undefined') {
+    cachedMarkers = { question: null, exclaim: null };
+    return cachedMarkers;
+  }
+
+  const makeBadge = (glyph: string, bg: string, border: string, fg: string) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 96;
+    canvas.height = 96;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.clearRect(0, 0, 96, 96);
+      ctx.beginPath();
+      ctx.arc(48, 48, 34, 0, Math.PI * 2);
+      ctx.fillStyle = bg;
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = border;
+      ctx.stroke();
+
+      ctx.fillStyle = fg;
+      ctx.font = 'bold 52px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(glyph, 48, 51);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  };
+
+  cachedMarkers = {
+    question: makeBadge('?', 'rgba(18, 22, 28, 0.9)', '#ffaa33', '#ffd27a'),
+    exclaim: makeBadge('!', 'rgba(42, 10, 14, 0.94)', '#ff3540', '#ff6b72'),
+  };
+  return cachedMarkers;
+}
+
+function addInkOutline(
+  mesh: THREE.Mesh,
+  trackedMaterials: { mat: THREE.Material; baseOpacity: number }[],
+): void {
+  const edges = new THREE.EdgesGeometry(mesh.geometry, 25);
+  const mat = new THREE.LineBasicMaterial({
+    color: 0x05070a,
+    transparent: true,
+    opacity: 0.9,
+  });
+  const lines = new THREE.LineSegments(edges, mat);
+  mesh.add(lines);
+  trackedMaterials.push({ mat, baseOpacity: 0.9 });
+}
+
+function getStateColorTarget(state: EscalationState, awareness: number, out: THREE.Color): void {
+  if (state === 'Alert') {
+    out.copy(COLOR_ALERT);
+    return;
+  }
+  if (state === 'Suspicious' || state === 'Investigating') {
+    const t = Math.max(0, Math.min(1, (awareness - 40) / 60));
+    out.copy(COLOR_SUSPICIOUS).lerp(COLOR_ALERT, t * 0.65);
+    return;
+  }
+  const warmT = Math.max(0, Math.min(1, awareness / 40));
+  out.copy(COLOR_PATROL).lerp(COLOR_SUSPICIOUS, warmT * 0.75);
+}
+
+function getAlertBoost(state: EscalationState, awareness: number): number {
+  if (state === 'Alert') return 1.0;
+  if (state === 'Suspicious' || state === 'Investigating') {
+    return 0.55 + Math.max(0, Math.min(1, (awareness - 40) / 60)) * 0.35;
+  }
+  return Math.max(0, Math.min(1, awareness / 40)) * 0.3;
+}
+
+export function createGuardVisual(guardId: string): GuardVisual {
+  const root = new THREE.Group();
+  root.name = `guard-visual-${guardId}`;
+
+  const bodyRoot = new THREE.Group();
+  root.add(bodyRoot);
+
+  const trackedMaterials: { mat: THREE.Material; baseOpacity: number }[] = [];
+  const shadowMeshes: THREE.Mesh[] = [];
+
+  const registerMat = <T extends THREE.Material>(mat: T, baseOpacity = 1): T => {
+    mat.transparent = true;
+    trackedMaterials.push({ mat, baseOpacity });
+    return mat;
+  };
+
+  // --- GUARD BODY SILHOUETTE (distinct tactical armor + visor + rifle) ---
+  const ringGeo = new THREE.RingGeometry(0.36, 0.44, 24);
+  ringGeo.rotateX(-Math.PI / 2);
+  const ringMat = registerMat(
+    new THREE.MeshBasicMaterial({
+      color: 0x5ec2d4,
+      opacity: 0.42,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+    0.42,
+  );
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+  ring.position.y = 0.032;
+  bodyRoot.add(ring);
+
+  const legsMat = registerMat(
+    new THREE.MeshStandardMaterial({ color: 0x1a2028, roughness: 0.78, metalness: 0.14 }),
+  );
+  const vestMat = registerMat(
+    new THREE.MeshStandardMaterial({ color: 0x2c343d, roughness: 0.68, metalness: 0.24 }),
+  );
+  const trimMat = registerMat(
+    new THREE.MeshStandardMaterial({ color: 0x7a3430, roughness: 0.62, metalness: 0.2 }),
+  );
+  const helmetMat = registerMat(
+    new THREE.MeshStandardMaterial({ color: 0x202730, roughness: 0.52, metalness: 0.35 }),
+  );
+  const visorMat = registerMat(
+    new THREE.MeshBasicMaterial({ color: 0x7cc8d8 }),
+  );
+  const rifleMat = registerMat(
+    new THREE.MeshStandardMaterial({ color: 0x0d1116, roughness: 0.42, metalness: 0.65 }),
+  );
+
+  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.7, 0.34), legsMat);
+  legs.position.y = 0.35;
+  legs.castShadow = true;
+  legs.receiveShadow = true;
+  addInkOutline(legs, trackedMaterials);
+  shadowMeshes.push(legs);
+  bodyRoot.add(legs);
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.68, 0.4), vestMat);
+  torso.position.y = 1.0;
+  torso.castShadow = true;
+  torso.receiveShadow = true;
+  addInkOutline(torso, trackedMaterials);
+  shadowMeshes.push(torso);
+  bodyRoot.add(torso);
+
+  // Subtle security shoulder badge stripe
+  const shoulderBar = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.12, 0.42), trimMat);
+  shoulderBar.position.y = 1.24;
+  bodyRoot.add(shoulderBar);
+
+  // Tactical helmet + glowing state visor facing +Z
+  const helmet = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.34, 0.38), helmetMat);
+  helmet.position.y = 1.54;
+  helmet.castShadow = true;
+  addInkOutline(helmet, trackedMaterials);
+  shadowMeshes.push(helmet);
+  bodyRoot.add(helmet);
+
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.1, 0.08), visorMat);
+  visor.position.set(0, 1.54, 0.18);
+  bodyRoot.add(visor);
+
+  // Patrol carbine held forward along +Z
+  const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.13, 0.72), rifleMat);
+  rifle.position.set(0.24, 1.04, 0.46);
+  rifle.castShadow = true;
+  addInkOutline(rifle, trackedMaterials);
+  shadowMeshes.push(rifle);
+  bodyRoot.add(rifle);
+
+  // --- FLOATING STATUS MARKER (? / !) ---
+  const markers = getStatusMarkerTextures();
+  const markerMat = new THREE.SpriteMaterial({
+    map: markers.question ?? undefined,
+    transparent: true,
+    opacity: 0,
+    depthTest: false,
+  });
+  const markerSprite = new THREE.Sprite(markerMat);
+  markerSprite.position.set(0, 2.38, 0);
+  markerSprite.scale.set(0.72, 0.72, 1);
+  markerSprite.renderOrder = 20;
+  markerSprite.visible = false;
+  bodyRoot.add(markerSprite);
+
+  // --- DYNAMIC CLIPPED VISION CONE (world-space floor polygon) ---
+  const vertexCount = CONE_SEGMENTS + 2; // 0 = origin, 1..N+1 = arc samples
+  const conePositions = new Float32Array(vertexCount * 3);
+  const coneDistFracs = new Float32Array(vertexCount);
+  const coneIndices: number[] = [];
+  for (let i = 0; i < CONE_SEGMENTS; i++) {
+    coneIndices.push(0, i + 1, i + 2);
+  }
+
+  const coneGeo = new THREE.BufferGeometry();
+  const conePosAttr = new THREE.BufferAttribute(conePositions, 3);
+  conePosAttr.setUsage(THREE.DynamicDrawUsage);
+  const coneFracAttr = new THREE.BufferAttribute(coneDistFracs, 1);
+  coneFracAttr.setUsage(THREE.DynamicDrawUsage);
+  coneGeo.setAttribute('position', conePosAttr);
+  coneGeo.setAttribute('aDistFrac', coneFracAttr);
+  coneGeo.setIndex(coneIndices);
+
+  const coneColor = COLOR_PATROL.clone();
+  const coneMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: coneColor },
+      uFocus: { value: 0 },
+      uAlertBoost: { value: 0 },
+      uCutaway: { value: 1 },
+    },
+    vertexShader: CONE_VERT_SHADER,
+    fragmentShader: CONE_FRAG_SHADER,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const coneMesh = new THREE.Mesh(coneGeo, coneMat);
+  coneMesh.frustumCulled = false;
+  coneMesh.renderOrder = 4;
+  root.add(coneMesh);
+
+  // Crisp perimeter arc + side-ray boundary line (highlighted in Focus & Alert)
+  const edgePositions = new Float32Array((CONE_SEGMENTS + 3) * 3);
+  const edgeGeo = new THREE.BufferGeometry();
+  const edgePosAttr = new THREE.BufferAttribute(edgePositions, 3);
+  edgePosAttr.setUsage(THREE.DynamicDrawUsage);
+  edgeGeo.setAttribute('position', edgePosAttr);
+
+  const edgeMat = new THREE.LineBasicMaterial({
+    color: 0x5ec2d4,
+    transparent: true,
+    opacity: 0.14,
+    depthWrite: false,
+  });
+  const edgeLine = new THREE.Line(edgeGeo, edgeMat);
+  edgeLine.frustumCulled = false;
+  edgeLine.renderOrder = 5;
+  root.add(edgeLine);
+
+  // --- TELEGRAPH AIM LINE (crimson laser while charging shot in Alert) ---
+  const aimPositions = new Float32Array(6);
+  const aimGeo = new THREE.BufferGeometry();
+  const aimPosAttr = new THREE.BufferAttribute(aimPositions, 3);
+  aimPosAttr.setUsage(THREE.DynamicDrawUsage);
+  aimGeo.setAttribute('position', aimPosAttr);
+
+  const aimMat = new THREE.LineBasicMaterial({
+    color: 0xff3540,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
+  const aimLine = new THREE.Line(aimGeo, aimMat);
+  aimLine.frustumCulled = false;
+  aimLine.visible = false;
+  aimLine.renderOrder = 15;
+  root.add(aimLine);
+
+  // --- FOCUS "INSTINCT" SONAR SILHOUETTE (visible through closed roofs / across floors while holding Space) ---
+  const instinctGroup = new THREE.Group();
+  instinctGroup.visible = false;
+  root.add(instinctGroup);
+
+  const instinctBodyGeo = new THREE.BoxGeometry(0.56, 1.48, 0.36);
+  const instinctFillMat = new THREE.MeshBasicMaterial({
+    color: 0x6ce0f0,
+    transparent: true,
+    opacity: 0,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const instinctBody = new THREE.Mesh(instinctBodyGeo, instinctFillMat);
+  instinctBody.position.y = 0.86;
+  instinctBody.renderOrder = 12;
+  instinctGroup.add(instinctBody);
+
+  const instinctEdgeGeo = new THREE.EdgesGeometry(instinctBodyGeo, 20);
+  const instinctEdgeMat = new THREE.LineBasicMaterial({
+    color: 0x8ceeff,
+    transparent: true,
+    opacity: 0,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const instinctEdges = new THREE.LineSegments(instinctEdgeGeo, instinctEdgeMat);
+  instinctEdges.position.y = 0.86;
+  instinctEdges.renderOrder = 13;
+  instinctGroup.add(instinctEdges);
+
+  const instinctRingGeo = new THREE.RingGeometry(0.42, 0.54, 28);
+  instinctRingGeo.rotateX(-Math.PI / 2);
+  const instinctRingMat = new THREE.MeshBasicMaterial({
+    color: 0x8ceeff,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const instinctRing = new THREE.Mesh(instinctRingGeo, instinctRingMat);
+  instinctRing.position.y = 0.08;
+  instinctRing.renderOrder = 13;
+  instinctGroup.add(instinctRing);
+
+  const chevShape = new THREE.Shape();
+  chevShape.moveTo(0, 1.02);
+  chevShape.lineTo(-0.24, 0.62);
+  chevShape.lineTo(0.24, 0.62);
+  chevShape.closePath();
+  const instinctChevGeo = new THREE.ShapeGeometry(chevShape);
+  instinctChevGeo.rotateX(Math.PI / 2);
+  const instinctChev = new THREE.Mesh(instinctChevGeo, instinctRingMat);
+  instinctChev.position.y = 0.085;
+  instinctChev.renderOrder = 13;
+  instinctGroup.add(instinctChev);
+
+  const targetColor = new THREE.Color();
+  let pulsePhase = 0;
+
+  return {
+    guardId,
+    root,
+
+    update(guard, colliders, focusBlend, cutawayOpacity, dt, playerX = 0, playerZ = 0) {
+      const clampedCut = Math.max(0, Math.min(1, cutawayOpacity));
+      const distToPlayer = Math.hypot(guard.x - playerX, guard.z - playerZ);
+      const distFade = Math.max(0, Math.min(1, 1 - (distToPlayer - 14) / 14));
+      const instinctStrength = focusBlend * (1 - clampedCut) * distFade;
+
+      const showReal = clampedCut > 0.03;
+      const showInstinct = instinctStrength > 0.025;
+      root.visible = showReal || showInstinct;
+      if (!root.visible) return;
+
+      pulsePhase += Math.max(0, dt) * 6;
+
+      // Smooth color transition by Escalation State & awareness
+      getStateColorTarget(guard.state, guard.awareness, targetColor);
+      const colorAlpha = 1 - Math.exp(-10 * Math.max(0.001, dt));
+      coneColor.lerp(targetColor, colorAlpha);
+
+      // Update Focus Instinct ghost when guard is hidden behind roof / on another floor
+      instinctGroup.visible = showInstinct;
+      if (showInstinct) {
+        instinctGroup.position.set(guard.x, guard.y, guard.z);
+        instinctGroup.rotation.y = guard.yaw;
+        const pulse = 0.86 + 0.14 * Math.sin(pulsePhase * 1.1);
+        instinctFillMat.color.copy(coneColor);
+        instinctEdgeMat.color.copy(coneColor);
+        instinctRingMat.color.copy(coneColor);
+        instinctFillMat.opacity = 0.18 * instinctStrength * pulse;
+        instinctEdgeMat.opacity = 0.72 * instinctStrength * pulse;
+        instinctRingMat.opacity = 0.78 * instinctStrength * pulse;
+      }
+
+      bodyRoot.visible = showReal;
+      coneMesh.visible = showReal;
+      edgeLine.visible = showReal;
+      if (!showReal) {
+        aimLine.visible = false;
+        return;
+      }
+
+      // Position body
+      bodyRoot.position.set(guard.x, guard.y, guard.z);
+      bodyRoot.rotation.y = guard.yaw;
+
+      ringMat.color.copy(coneColor);
+      visorMat.color.copy(coneColor);
+      edgeMat.color.copy(coneColor);
+
+      const alertBoost = getAlertBoost(guard.state, guard.awareness);
+
+      // Apply cutaway opacity to guard body meshes
+      for (const entry of trackedMaterials) {
+        entry.mat.opacity = entry.baseOpacity * clampedCut;
+        entry.mat.depthWrite = clampedCut > 0.65 && entry.baseOpacity >= 0.99;
+      }
+      for (const m of shadowMeshes) {
+        m.castShadow = clampedCut > 0.45;
+      }
+
+      // Status marker (? / !)
+      if (guard.state === 'Alert') {
+        markerSprite.visible = true;
+        if (markers.exclaim && markerMat.map !== markers.exclaim) {
+          markerMat.map = markers.exclaim;
+          markerMat.needsUpdate = true;
+        }
+        markerMat.opacity = clampedCut;
+        const pulse = 1 + Math.sin(pulsePhase * 1.4) * 0.08;
+        markerSprite.scale.set(0.78 * pulse, 0.78 * pulse, 1);
+      } else if (
+        guard.state === 'Suspicious' ||
+        guard.state === 'Investigating' ||
+        guard.awareness >= 16
+      ) {
+        markerSprite.visible = true;
+        if (markers.question && markerMat.map !== markers.question) {
+          markerMat.map = markers.question;
+          markerMat.needsUpdate = true;
+        }
+        const visibilityFactor =
+          guard.state === 'Patrol'
+            ? Math.max(0, Math.min(1, (guard.awareness - 14) / 26))
+            : 1;
+        markerMat.opacity = visibilityFactor * clampedCut;
+        markerSprite.scale.set(0.68, 0.68, 1);
+      } else {
+        markerSprite.visible = false;
+      }
+
+      // Rebuild clipped vision cone fan in world space
+      const samples = computeVisionConeSamples(
+        guard.x,
+        guard.z,
+        guard.yaw,
+        guard.fovRad,
+        guard.sightRange,
+        CONE_SEGMENTS,
+        colliders,
+        guard.floor,
+        'full',
+      );
+      const coneY = guard.y + 0.045;
+
+      // Origin vertex
+      conePositions[0] = guard.x;
+      conePositions[1] = coneY;
+      conePositions[2] = guard.z;
+      coneDistFracs[0] = 0;
+
+      // Edge line starts at origin
+      edgePositions[0] = guard.x;
+      edgePositions[1] = coneY + 0.008;
+      edgePositions[2] = guard.z;
+
+      for (let i = 0; i < samples.length; i++) {
+        const s = samples[i];
+        const vi = (i + 1) * 3;
+        conePositions[vi] = s.x;
+        conePositions[vi + 1] = coneY;
+        conePositions[vi + 2] = s.z;
+        coneDistFracs[i + 1] = s.frac;
+
+        edgePositions[vi] = s.x;
+        edgePositions[vi + 1] = coneY + 0.008;
+        edgePositions[vi + 2] = s.z;
+      }
+
+      // Close edge loop back to origin
+      const closeIdx = (samples.length + 1) * 3;
+      edgePositions[closeIdx] = guard.x;
+      edgePositions[closeIdx + 1] = coneY + 0.008;
+      edgePositions[closeIdx + 2] = guard.z;
+
+      conePosAttr.needsUpdate = true;
+      coneFracAttr.needsUpdate = true;
+      edgePosAttr.needsUpdate = true;
+
+      coneMat.uniforms.uFocus.value = focusBlend;
+      coneMat.uniforms.uAlertBoost.value = alertBoost;
+      coneMat.uniforms.uCutaway.value = clampedCut;
+
+      const normalEdgeOpacity = 0.08 + alertBoost * 0.44;
+      const focusEdgeOpacity = 0.88;
+      edgeMat.opacity =
+        (normalEdgeOpacity + (focusEdgeOpacity - normalEdgeOpacity) * focusBlend) *
+        clampedCut;
+
+      // Aim telegraph line in Alert
+      if (guard.state === 'Alert' && guard.aimProgress > 0.04 && guard.aimTarget) {
+        aimLine.visible = true;
+        const muzzleX = guard.x + Math.sin(guard.yaw) * 0.55;
+        const muzzleZ = guard.z + Math.cos(guard.yaw) * 0.55;
+        aimPositions[0] = muzzleX;
+        aimPositions[1] = guard.y + 1.1;
+        aimPositions[2] = muzzleZ;
+        aimPositions[3] = guard.aimTarget.x;
+        aimPositions[4] = guard.y + 0.95;
+        aimPositions[5] = guard.aimTarget.z;
+        aimPosAttr.needsUpdate = true;
+        aimMat.opacity = (0.25 + guard.aimProgress * 0.72) * clampedCut;
+      } else {
+        aimLine.visible = false;
+      }
+    },
+
+    dispose() {
+      coneGeo.dispose();
+      coneMat.dispose();
+      edgeGeo.dispose();
+      edgeMat.dispose();
+      aimGeo.dispose();
+      aimMat.dispose();
+      markerMat.dispose();
+      instinctBodyGeo.dispose();
+      instinctFillMat.dispose();
+      instinctEdgeGeo.dispose();
+      instinctEdgeMat.dispose();
+      instinctRingGeo.dispose();
+      instinctRingMat.dispose();
+      instinctChevGeo.dispose();
+    },
+  };
+}

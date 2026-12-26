@@ -24,7 +24,12 @@
         "maxZ": 4
       },
       "upperFloorY": 3.5,
-      "roofY": 7.0
+      "roofY": 7.0,
+      "doorways": [
+        { "x": 8.5, "z": 4.0 },
+        { "x": 1.0, "z": -2.0 },
+        { "x": 19.0, "z": -0.5 }
+      ]
     }
   ],
   "walls": [
@@ -847,7 +852,104 @@
       "cutawayLayer": "upperFloor"
     }
   ],
-  "guards": [],
+  "guards": [
+    {
+      "id": "guard-yard-south",
+      "name": "South Yard Patrol",
+      "x": -13.5,
+      "z": 15.0,
+      "floor": 0,
+      "yaw": 1.57,
+      "patrolWaitSec": 2.0,
+      "waypoints": [
+        { "x": -13.5, "z": 15.0 },
+        { "x": -5.0, "z": 15.0 },
+        { "x": -1.0, "z": 8.2 },
+        { "x": -7.8, "z": 7.6 }
+      ]
+    },
+    {
+      "id": "guard-yard-north",
+      "name": "North Container Patrol",
+      "x": -16.2,
+      "z": -8.0,
+      "floor": 0,
+      "yaw": 1.45,
+      "patrolWaitSec": 2.2,
+      "waypoints": [
+        { "x": -16.2, "z": -8.0 },
+        { "x": -6.5, "z": -6.8 },
+        { "x": -0.8, "z": -6.5 },
+        { "x": -7.5, "z": -1.5 }
+      ]
+    },
+    {
+      "id": "guard-bay-patrol",
+      "name": "Loading Bay Patrol",
+      "x": 8.5,
+      "z": 10.5,
+      "floor": 0,
+      "yaw": 3.14,
+      "patrolWaitSec": 2.1,
+      "waypoints": [
+        { "x": 8.5, "z": 10.5 },
+        { "x": 8.5, "z": 1.5 },
+        { "x": 5.6, "z": -2.5 },
+        { "x": 10.5, "z": -6.8 },
+        { "x": 8.5, "z": 1.5 }
+      ]
+    },
+    {
+      "id": "guard-security-room",
+      "name": "Security Room Watch",
+      "x": 14.2,
+      "z": 0.2,
+      "floor": 0,
+      "yaw": -1.57,
+      "buildingId": "warehouse",
+      "patrolWaitSec": 3.4,
+      "waypoints": [
+        { "x": 14.2, "z": 0.2 },
+        { "x": 14.2, "z": -1.8 }
+      ]
+    },
+    {
+      "id": "guard-warehouse-2f-mezz",
+      "name": "2F Mezzanine Patrol",
+      "x": 12.4,
+      "z": -14.7,
+      "floor": 1,
+      "yaw": -1.57,
+      "buildingId": "warehouse",
+      "patrolWaitSec": 2.2,
+      "waypoints": [
+        { "x": 12.4, "z": -14.7 },
+        { "x": 5.8, "z": -14.7 },
+        { "x": 12.4, "z": -14.7 },
+        { "x": 12.4, "z": -5.5 }
+      ]
+    },
+    {
+      "id": "guard-warehouse-2f-office",
+      "name": "2F Office Patrol",
+      "x": 15.5,
+      "z": -12.6,
+      "floor": 1,
+      "yaw": 0.0,
+      "buildingId": "warehouse",
+      "patrolWaitSec": 2.4,
+      "waypoints": [
+        { "x": 15.5, "z": -12.6 },
+        { "x": 16.5, "z": -6.8 },
+        { "x": 15.5, "z": -12.6 },
+        { "x": 12.6, "z": -12.6 },
+        { "x": 12.6, "z": 1.5 },
+        { "x": 16.5, "z": 1.5 },
+        { "x": 12.6, "z": 1.5 },
+        { "x": 12.6, "z": -12.6 }
+      ]
+    }
+  ],
   "cameras": [],
   "hidingSpots": [
     {

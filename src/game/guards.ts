@@ -1,0 +1,761 @@
+import type {
+  AABBCollider,
+  CompoundData,
+  EscalationState,
+  FloorLevel,
+  GuardSpawnDef,
+  Vec2,
+} from '../types/compound';
+import { extractCompoundColliders, resolveCircleAABBs } from './collision';
+import type { CompoundNavGrids } from './navGrid';
+import { buildCompoundNavGrids } from './navGrid';
+import { hasLineOfSight, isPointInVisionCone } from './visibility';
+
+export const GUARD_RADIUS = 0.42;
+export const GUARD_FOV_RAD = (72 * Math.PI) / 180;
+export const GUARD_SIGHT_RANGE = 11.5;
+export const GUARD_FIRE_RANGE = 12.2;
+
+export const GUARD_SPEED_PATROL = 2.15;
+export const GUARD_SPEED_INVESTIGATE = 2.95;
+export const GUARD_SPEED_ALERT = 4.05;
+
+export const AWARENESS_STAGE1 = 40;
+export const AWARENESS_STAGE2 = 100;
+
+export const SUSPICIOUS_PAUSE_SEC = 0.42;
+export const INVESTIGATE_SWEEP_SEC = 3.0;
+export const ALERT_SEARCH_SEC = 9.0;
+export const FIRST_SHOT_TELEGRAPH_SEC = 0.45;
+export const FOLLOWUP_SHOT_INTERVAL_SEC = 0.85;
+export const GUNSHOT_NOISE_RADIUS = 14.0;
+
+export const BUMP_RADIUS = 0.92;
+export const FOOTSTEP_HEAR_RADIUS = 3.1;
+export const SPRINT_HEAR_RADIUS = 6.2;
+
+export interface PlayerPerceptionInput {
+  x: number;
+  y: number;
+  z: number;
+  floor: FloorLevel;
+  crouched: boolean;
+  moving: boolean;
+  sprinting?: boolean;
+  alive: boolean;
+}
+
+export interface GuardShotEvent {
+  guardId: string;
+  fromX: number;
+  fromY: number;
+  fromZ: number;
+  toX: number;
+  toY: number;
+  toZ: number;
+  floor: FloorLevel;
+  hitPlayer: boolean;
+  noiseRadius: number;
+}
+
+export interface GuardStepResult {
+  shots: GuardShotEvent[];
+  highestState: EscalationState;
+  anySpotted: boolean;
+}
+
+export interface GuardRuntime {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  z: number;
+  floor: FloorLevel;
+  yaw: number;
+  buildingId?: string;
+  state: EscalationState;
+  awareness: number;
+  canSeePlayer: boolean;
+  lastKnownPos: Vec2 | null;
+  investigateTarget: Vec2 | null;
+  aimProgress: number;
+  aimTarget: Vec2 | null;
+  fovRad: number;
+  sightRange: number;
+  waypoints: Vec2[];
+  waypointIndex: number;
+  patrolWaitSec: number;
+  initialYaw: number;
+  // Internal navigation & state timers
+  path: Vec2[];
+  stateTimer: number;
+  waitTimer: number;
+  sweepBaseYaw: number;
+  alertTimer: number;
+  shotTimer: number;
+  hasFiredFirstShot: boolean;
+  stuckTimer: number;
+  stuckAnchor: Vec2;
+  stuckRepaths: number;
+  repathCooldown: number;
+  lastPathGoal: Vec2 | null;
+}
+
+export interface GuardManager {
+  readonly guards: readonly GuardRuntime[];
+  reset(): void;
+  findLureTargetGuard(x: number, z: number, floor: FloorLevel, radius: number): GuardRuntime | null;
+  notifyLure(x: number, z: number, floor: FloorLevel, radius: number): string | null;
+  notifyNoise(
+    x: number,
+    z: number,
+    floor: FloorLevel,
+    radius: number,
+    excludeGuardId?: string,
+  ): string[];
+  update(dt: number, player: PlayerPerceptionInput): GuardStepResult;
+}
+
+const STATE_RANK: Record<EscalationState, number> = {
+  Patrol: 0,
+  Suspicious: 1,
+  Investigating: 2,
+  Alert: 3,
+};
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function normalizeAngle(rad: number): number {
+  let a = rad;
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+function moveTowardsAngle(current: number, target: number, maxDelta: number): number {
+  const diff = normalizeAngle(target - current);
+  if (Math.abs(diff) <= maxDelta) return normalizeAngle(target);
+  return normalizeAngle(current + Math.sign(diff) * maxDelta);
+}
+
+function floorElevationY(compound: CompoundData, floor: FloorLevel): number {
+  if (floor === 0) return 0;
+  return compound.buildings[0]?.upperFloorY ?? 3.5;
+}
+
+function createGuardFromDef(def: GuardSpawnDef, compound: CompoundData): GuardRuntime {
+  const waypoints =
+    def.waypoints.length > 0
+      ? def.waypoints.map((p) => ({ x: p.x, z: p.z }))
+      : [{ x: def.x, z: def.z }];
+
+  let initialYaw = def.yaw ?? 0;
+  if (def.yaw === undefined && waypoints.length > 1) {
+    const next = waypoints[1];
+    initialYaw = Math.atan2(next.x - def.x, next.z - def.z);
+  }
+
+  return {
+    id: def.id,
+    name: def.name ?? def.id,
+    x: def.x,
+    y: floorElevationY(compound, def.floor),
+    z: def.z,
+    floor: def.floor,
+    yaw: initialYaw,
+    buildingId: def.buildingId,
+    state: 'Patrol',
+    awareness: 0,
+    canSeePlayer: false,
+    lastKnownPos: null,
+    investigateTarget: null,
+    aimProgress: 0,
+    aimTarget: null,
+    fovRad: GUARD_FOV_RAD,
+    sightRange: GUARD_SIGHT_RANGE,
+    waypoints,
+    waypointIndex: waypoints.length > 1 ? 1 : 0,
+    patrolWaitSec: def.patrolWaitSec ?? 1.8,
+    initialYaw,
+    path: [],
+    stateTimer: 0,
+    waitTimer: 0.4,
+    sweepBaseYaw: initialYaw,
+    alertTimer: 0,
+    shotTimer: 0,
+    hasFiredFirstShot: false,
+    stuckTimer: 0,
+    stuckAnchor: { x: def.x, z: def.z },
+    stuckRepaths: 0,
+    repathCooldown: 0,
+    lastPathGoal: null,
+  };
+}
+
+export function createGuardManager(
+  compound: CompoundData,
+  colliders?: readonly AABBCollider[],
+  navGrids?: CompoundNavGrids,
+): GuardManager {
+  const resolvedColliders = colliders ?? extractCompoundColliders(compound);
+  const grids = navGrids ?? buildCompoundNavGrids(compound, resolvedColliders, GUARD_RADIUS);
+
+  const guards: GuardRuntime[] = [];
+
+  const reset = () => {
+    guards.length = 0;
+    for (const def of compound.guards) {
+      guards.push(createGuardFromDef(def, compound));
+    }
+  };
+
+  reset();
+
+  const requestPath = (g: GuardRuntime, goal: Vec2, force = false) => {
+    if (
+      !force &&
+      g.repathCooldown > 0 &&
+      g.lastPathGoal &&
+      Math.hypot(goal.x - g.lastPathGoal.x, goal.z - g.lastPathGoal.z) < 0.75
+    ) {
+      return;
+    }
+    const grid = grids[g.floor];
+    const path = grid.findPath({ x: g.x, z: g.z }, goal);
+    g.path = path ?? [];
+    g.lastPathGoal = { x: goal.x, z: goal.z };
+    g.repathCooldown = 0.35;
+    g.stuckTimer = 0;
+    g.stuckAnchor = { x: g.x, z: g.z };
+  };
+
+  const enterState = (g: GuardRuntime, next: EscalationState) => {
+    if (g.state === next) return;
+    g.state = next;
+    g.stateTimer = 0;
+    g.stuckTimer = 0;
+    g.stuckRepaths = 0;
+    g.stuckAnchor = { x: g.x, z: g.z };
+
+    if (next === 'Patrol') {
+      g.aimProgress = 0;
+      g.aimTarget = null;
+      g.investigateTarget = null;
+      g.hasFiredFirstShot = false;
+      g.shotTimer = 0;
+      g.path = [];
+      g.lastPathGoal = null;
+      g.waitTimer = 0.2;
+    } else if (next === 'Suspicious') {
+      g.aimProgress = 0;
+      g.aimTarget = null;
+      g.path = [];
+      g.lastPathGoal = null;
+    } else if (next === 'Investigating') {
+      g.aimProgress = 0;
+      g.aimTarget = null;
+      g.waitTimer = 0;
+      if (g.investigateTarget) {
+        requestPath(g, g.investigateTarget, true);
+      }
+    } else if (next === 'Alert') {
+      g.awareness = AWARENESS_STAGE2;
+      g.alertTimer = ALERT_SEARCH_SEC;
+      g.aimProgress = 0;
+      g.shotTimer = 0;
+      g.hasFiredFirstShot = false;
+      g.waitTimer = 0;
+      if (g.lastKnownPos) {
+        requestPath(g, g.lastKnownPos, true);
+      }
+    }
+  };
+
+  const steerAlongPath = (
+    g: GuardRuntime,
+    speed: number,
+    turnSpeed: number,
+    dt: number,
+  ): 'moving' | 'arrived' | 'stalled' => {
+    while (g.path.length > 0) {
+      const target = g.path[0];
+      const dist = Math.hypot(target.x - g.x, target.z - g.z);
+      const reachThreshold = Math.max(0.28, speed * dt * 1.15);
+      if (dist <= reachThreshold) {
+        g.path.shift();
+      } else {
+        break;
+      }
+    }
+
+    if (g.path.length === 0) {
+      return 'arrived';
+    }
+
+    const nextPt = g.path[0];
+    const dx = nextPt.x - g.x;
+    const dz = nextPt.z - g.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 1e-5) {
+      const desiredYaw = Math.atan2(dx, dz);
+      g.yaw = moveTowardsAngle(g.yaw, desiredYaw, turnSpeed * dt);
+
+      const step = Math.min(dist, speed * dt);
+      const nx = g.x + (dx / dist) * step;
+      const nz = g.z + (dz / dist) * step;
+      const resolved = resolveCircleAABBs(
+        nx,
+        nz,
+        GUARD_RADIUS,
+        resolvedColliders,
+        g.floor,
+        compound.bounds,
+      );
+      g.x = resolved.x;
+      g.z = resolved.z;
+    }
+
+    // Stuck detector: ensure steady progress toward waypoint
+    g.stuckTimer += dt;
+    if (g.stuckTimer >= 1.6) {
+      const moved = Math.hypot(g.x - g.stuckAnchor.x, g.z - g.stuckAnchor.z);
+      g.stuckTimer = 0;
+      g.stuckAnchor = { x: g.x, z: g.z };
+      if (moved < 0.35) {
+        g.stuckRepaths += 1;
+        return 'stalled';
+      }
+    }
+
+    return 'moving';
+  };
+
+  const notifyNoise = (
+    x: number,
+    z: number,
+    floor: FloorLevel,
+    radius: number,
+    excludeGuardId?: string,
+  ): string[] => {
+    const alerted: string[] = [];
+    const radiusSq = radius * radius;
+    const grid = grids[floor];
+
+    for (const g of guards) {
+      if (g.id === excludeGuardId) continue;
+      if (g.floor !== floor) continue;
+      if (g.state === 'Alert') continue;
+
+      const dSq = (g.x - x) * (g.x - x) + (g.z - z) * (g.z - z);
+      if (dSq > radiusSq) continue;
+
+      // Verify reachable on this floor's navGrid before pulling
+      const testPath = grid.findPath({ x: g.x, z: g.z }, { x, z });
+      if (!testPath) continue;
+
+      g.investigateTarget = { x, z };
+      g.awareness = Math.max(g.awareness, AWARENESS_STAGE1);
+      if (g.state === 'Patrol') {
+        enterState(g, 'Suspicious');
+      } else if (g.state === 'Investigating') {
+        g.waitTimer = 0;
+        requestPath(g, g.investigateTarget, true);
+      }
+      alerted.push(g.id);
+    }
+
+    return alerted;
+  };
+
+  const findLureTargetGuard = (
+    x: number,
+    z: number,
+    floor: FloorLevel,
+    radius: number,
+  ): GuardRuntime | null => {
+    const radiusSq = radius * radius;
+    const grid = grids[floor];
+
+    let bestGuard: GuardRuntime | null = null;
+    let bestDistSq = Infinity;
+
+    for (const g of guards) {
+      if (g.floor !== floor) continue;
+      if (g.state === 'Alert') continue;
+
+      const dSq = (g.x - x) * (g.x - x) + (g.z - z) * (g.z - z);
+      if (dSq > radiusSq || dSq >= bestDistSq) continue;
+
+      const testPath = grid.findPath({ x: g.x, z: g.z }, { x, z });
+      if (!testPath) continue;
+
+      bestDistSq = dSq;
+      bestGuard = g;
+    }
+
+    return bestGuard;
+  };
+
+  const notifyLure = (
+    x: number,
+    z: number,
+    floor: FloorLevel,
+    radius: number,
+  ): string | null => {
+    const bestGuard = findLureTargetGuard(x, z, floor, radius);
+    if (!bestGuard) return null;
+
+    bestGuard.investigateTarget = { x, z };
+    bestGuard.awareness = Math.max(bestGuard.awareness, AWARENESS_STAGE1);
+    if (bestGuard.state === 'Patrol') {
+      enterState(bestGuard, 'Suspicious');
+    } else if (bestGuard.state === 'Investigating') {
+      bestGuard.waitTimer = 0;
+      requestPath(bestGuard, bestGuard.investigateTarget, true);
+    }
+
+    return bestGuard.id;
+  };
+
+  const update = (dt: number, player: PlayerPerceptionInput): GuardStepResult => {
+    const safeDt = Math.max(0, dt);
+    const shots: GuardShotEvent[] = [];
+    let highestState: EscalationState = 'Patrol';
+    let anySpotted = false;
+
+    for (const g of guards) {
+      if (g.repathCooldown > 0) {
+        g.repathCooldown = Math.max(0, g.repathCooldown - safeDt);
+      }
+
+      // --- 1. PERCEPTION (Vision + Close Standing Footsteps + Physical Bump) ---
+      let canSee = false;
+      let distToPlayer = Infinity;
+      const sameFloor = player.alive && player.floor === g.floor;
+
+      if (sameFloor) {
+        distToPlayer = Math.hypot(player.x - g.x, player.z - g.z);
+        const sightDist = g.state === 'Alert' ? GUARD_FIRE_RANGE : g.sightRange;
+        if (
+          isPointInVisionCone(
+            g.x,
+            g.z,
+            g.yaw,
+            g.fovRad,
+            sightDist,
+            player.x,
+            player.z,
+          ) &&
+          hasLineOfSight(
+            g.x,
+            g.z,
+            player.x,
+            player.z,
+            resolvedColliders,
+            g.floor,
+            player.crouched,
+          )
+        ) {
+          canSee = true;
+        }
+      }
+
+      g.canSeePlayer = canSee;
+      if (canSee) {
+        anySpotted = true;
+        g.lastKnownPos = { x: player.x, z: player.z };
+        g.investigateTarget = { x: player.x, z: player.z };
+
+        // Awareness climbs faster when close and standing, slower when far and crouched
+        const distFactor = clamp(1.8 - (distToPlayer / g.sightRange) * 1.15, 0.58, 1.85);
+        const postureFactor = player.crouched ? 0.64 : 1.0;
+        const baseRate = 95;
+        g.awareness = clamp(
+          g.awareness + baseRate * distFactor * postureFactor * safeDt,
+          0,
+          AWARENESS_STAGE2,
+        );
+      } else if (sameFloor && distToPlayer < BUMP_RADIUS) {
+        // Physical bump behind guard: instant turn & suspicion
+        g.lastKnownPos = { x: player.x, z: player.z };
+        g.investigateTarget = { x: player.x, z: player.z };
+        g.awareness = Math.max(g.awareness, 55);
+        if (g.state === 'Patrol') {
+          enterState(g, 'Suspicious');
+        }
+      } else if (
+        sameFloor &&
+        !player.crouched &&
+        player.moving &&
+        distToPlayer <= (player.sprinting ? SPRINT_HEAR_RADIUS : FOOTSTEP_HEAR_RADIUS) &&
+        hasLineOfSight(g.x, g.z, player.x, player.z, resolvedColliders, g.floor, false)
+      ) {
+        // Close standing footsteps (3.1m) or louder sprint footsteps (6.2m) alert guard to turn & investigate
+        g.lastKnownPos = { x: player.x, z: player.z };
+        g.investigateTarget = { x: player.x, z: player.z };
+        const footRate = player.sprinting ? 140 : 85;
+        g.awareness = clamp(g.awareness + footRate * safeDt, 0, AWARENESS_STAGE2 - 1);
+        if (g.state === 'Patrol' && g.awareness >= (player.sprinting ? 20 : 26)) {
+          enterState(g, 'Suspicious');
+        }
+      } else {
+        // Out of sight: decay awareness smoothly
+        const decayRate = g.state === 'Alert' ? 0 : 22;
+        g.awareness = Math.max(0, g.awareness - decayRate * safeDt);
+      }
+
+      // --- 2. STATE MACHINE DECISIONS & EXECUTION ---
+      g.stateTimer += safeDt;
+
+      // Global Stage 2 escalation whenever awareness fills to 100%
+      if (g.awareness >= AWARENESS_STAGE2 && g.state !== 'Alert') {
+        enterState(g, 'Alert');
+      }
+
+      if (g.state === 'Patrol') {
+        if (g.awareness >= AWARENESS_STAGE1 && g.investigateTarget) {
+          enterState(g, 'Suspicious');
+        } else if (g.waypoints.length === 1) {
+          // Stationary post: stay on waypoint and gently scan around initialYaw
+          const post = g.waypoints[0];
+          if (Math.hypot(post.x - g.x, post.z - g.z) > 0.45) {
+            if (g.path.length === 0) requestPath(g, post);
+            steerAlongPath(g, GUARD_SPEED_PATROL, 4.5, safeDt);
+          } else {
+            const scanYaw = g.initialYaw + Math.sin(g.stateTimer * 0.65) * 0.42;
+            g.yaw = moveTowardsAngle(g.yaw, scanYaw, 2.6 * safeDt);
+          }
+        } else {
+          if (g.waitTimer > 0) {
+            g.waitTimer = Math.max(0, g.waitTimer - safeDt);
+            const scanYaw = g.sweepBaseYaw + Math.sin(g.waitTimer * 1.9) * 0.36;
+            g.yaw = moveTowardsAngle(g.yaw, scanYaw, 3.0 * safeDt);
+          } else {
+            const targetWp = g.waypoints[g.waypointIndex];
+            if (g.path.length === 0) {
+              requestPath(g, targetWp, true);
+            }
+            const status = steerAlongPath(g, GUARD_SPEED_PATROL, 4.8, safeDt);
+            if (status === 'arrived') {
+              g.waitTimer = g.patrolWaitSec;
+              g.sweepBaseYaw = g.yaw;
+              g.waypointIndex = (g.waypointIndex + 1) % g.waypoints.length;
+              g.path = [];
+            } else if (status === 'stalled') {
+              if (g.stuckRepaths >= 2) {
+                g.waypointIndex = (g.waypointIndex + 1) % g.waypoints.length;
+                g.path = [];
+                g.stuckRepaths = 0;
+              } else {
+                requestPath(g, targetWp, true);
+              }
+            }
+          }
+        }
+      } else if (g.state === 'Suspicious') {
+        // Turn in place toward glimpse/sound for SUSPICIOUS_PAUSE_SEC, then investigate
+        if (g.investigateTarget) {
+          const lookYaw = Math.atan2(
+            g.investigateTarget.x - g.x,
+            g.investigateTarget.z - g.z,
+          );
+          g.yaw = moveTowardsAngle(g.yaw, lookYaw, 7.5 * safeDt);
+        }
+        if (g.stateTimer >= SUSPICIOUS_PAUSE_SEC) {
+          if (g.investigateTarget) {
+            enterState(g, 'Investigating');
+          } else {
+            enterState(g, 'Patrol');
+          }
+        }
+      } else if (g.state === 'Investigating') {
+        if (!g.investigateTarget) {
+          enterState(g, 'Patrol');
+        } else {
+          if (g.canSeePlayer) {
+            // Keep eyes locked on player while closing in during Investigation
+            const lookYaw = Math.atan2(player.x - g.x, player.z - g.z);
+            g.yaw = moveTowardsAngle(g.yaw, lookYaw, 7.5 * safeDt);
+            requestPath(g, g.investigateTarget, false);
+          }
+
+          if (g.waitTimer > 0) {
+            // Sweeping the last known spot left and right
+            g.waitTimer = Math.max(0, g.waitTimer - safeDt);
+            const sweepPhase = (INVESTIGATE_SWEEP_SEC - g.waitTimer) * 1.65;
+            const scanYaw = g.sweepBaseYaw + Math.sin(sweepPhase) * 1.05;
+            g.yaw = moveTowardsAngle(g.yaw, scanYaw, 4.2 * safeDt);
+            if (g.waitTimer <= 0 && !g.canSeePlayer) {
+              g.awareness = Math.min(g.awareness, 15);
+              enterState(g, 'Patrol');
+            }
+          } else {
+            if (g.path.length === 0) {
+              requestPath(g, g.investigateTarget, true);
+            }
+            const status = steerAlongPath(g, GUARD_SPEED_INVESTIGATE, 6.2, safeDt);
+            if (status === 'arrived') {
+              g.waitTimer = INVESTIGATE_SWEEP_SEC;
+              g.sweepBaseYaw = g.yaw;
+              g.path = [];
+            } else if (status === 'stalled') {
+              if (g.stuckRepaths >= 2) {
+                g.waitTimer = INVESTIGATE_SWEEP_SEC * 0.65;
+                g.sweepBaseYaw = g.yaw;
+                g.path = [];
+              } else {
+                requestPath(g, g.investigateTarget, true);
+              }
+            }
+          }
+        }
+      } else if (g.state === 'Alert') {
+        if (!player.alive) {
+          g.aimProgress = 0;
+          g.aimTarget = null;
+        } else if (g.canSeePlayer) {
+          g.alertTimer = ALERT_SEARCH_SEC;
+          const aimYaw = Math.atan2(player.x - g.x, player.z - g.z);
+          g.yaw = moveTowardsAngle(g.yaw, aimYaw, 10.5 * safeDt);
+          g.aimTarget = { x: player.x, z: player.z };
+
+          // Advance slightly if near max range, otherwise plant feet and telegraph shot
+          if (distToPlayer > GUARD_FIRE_RANGE * 0.88 && g.lastKnownPos) {
+            requestPath(g, g.lastKnownPos, false);
+            steerAlongPath(g, GUARD_SPEED_ALERT * 0.75, 10.5, safeDt);
+          }
+
+          const requiredCharge = g.hasFiredFirstShot
+            ? FOLLOWUP_SHOT_INTERVAL_SEC
+            : FIRST_SHOT_TELEGRAPH_SEC;
+          g.shotTimer += safeDt;
+          g.aimProgress = clamp(g.shotTimer / requiredCharge, 0, 1);
+
+          if (g.shotTimer >= requiredCharge) {
+            g.shotTimer = 0;
+            g.aimProgress = 0;
+            g.hasFiredFirstShot = true;
+
+            // Verify LOS at fire instant so ducking behind cover cleanly avoids the shot
+            const stillVisible = hasLineOfSight(
+              g.x,
+              g.z,
+              player.x,
+              player.z,
+              resolvedColliders,
+              g.floor,
+              player.crouched,
+            );
+            if (stillVisible) {
+              shots.push({
+                guardId: g.id,
+                fromX: g.x + Math.sin(g.yaw) * 0.45,
+                fromY: g.y + 1.15,
+                fromZ: g.z + Math.cos(g.yaw) * 0.45,
+                toX: player.x,
+                toY: player.y + (player.crouched ? 0.72 : 1.08),
+                toZ: player.z,
+                floor: g.floor,
+                hitPlayer: true,
+                noiseRadius: GUNSHOT_NOISE_RADIUS,
+              });
+              // Pull nearby guards on the same floor to investigate gunshots
+              notifyNoise(g.x, g.z, g.floor, GUNSHOT_NOISE_RADIUS, g.id);
+            }
+          }
+        } else {
+          // Lost LOS: cancel telegraph quickly and hunt lastKnownPos
+          g.aimProgress = Math.max(0, g.aimProgress - safeDt * 3.5);
+          g.shotTimer = Math.max(0, g.shotTimer - safeDt * 2.0);
+          g.aimTarget = null;
+          g.alertTimer = Math.max(0, g.alertTimer - safeDt);
+
+          if (g.lastKnownPos) {
+            if (g.path.length === 0 && Math.hypot(g.lastKnownPos.x - g.x, g.lastKnownPos.z - g.z) > 0.65) {
+              requestPath(g, g.lastKnownPos, false);
+            }
+            const status = steerAlongPath(g, GUARD_SPEED_ALERT, 8.2, safeDt);
+            if (status === 'arrived' || status === 'stalled') {
+              // Sweep aggressively at last known position until alertTimer runs down
+              const scanYaw = g.sweepBaseYaw + Math.sin(g.stateTimer * 2.5) * 1.25;
+              g.yaw = moveTowardsAngle(g.yaw, scanYaw, 5.5 * safeDt);
+              if (status === 'stalled' && g.stuckRepaths < 2 && g.lastKnownPos) {
+                requestPath(g, g.lastKnownPos, true);
+              }
+            } else {
+              g.sweepBaseYaw = g.yaw;
+            }
+          }
+
+          if (g.alertTimer <= 0) {
+            g.awareness = AWARENESS_STAGE1;
+            g.investigateTarget = g.lastKnownPos ? { ...g.lastKnownPos } : null;
+            enterState(g, 'Investigating');
+            g.waitTimer = 2.2;
+            g.sweepBaseYaw = g.yaw;
+          }
+        }
+      }
+
+      if (STATE_RANK[g.state] > STATE_RANK[highestState]) {
+        highestState = g.state;
+      }
+    }
+
+    // --- 3. SOFT GUARD-TO-GUARD SEPARATION (same floor) ---
+    const minSep = GUARD_RADIUS * 2.25;
+    const minSepSq = minSep * minSep;
+    for (let i = 0; i < guards.length; i++) {
+      for (let j = i + 1; j < guards.length; j++) {
+        const a = guards[i];
+        const b = guards[j];
+        if (a.floor !== b.floor) continue;
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq >= minSepSq || dSq < 1e-8) continue;
+        const dist = Math.sqrt(dSq);
+        const push = (minSep - dist) * 0.5;
+        const nx = dx / dist;
+        const nz = dz / dist;
+
+        const resA = resolveCircleAABBs(
+          a.x - nx * push,
+          a.z - nz * push,
+          GUARD_RADIUS,
+          resolvedColliders,
+          a.floor,
+          compound.bounds,
+        );
+        a.x = resA.x;
+        a.z = resA.z;
+
+        const resB = resolveCircleAABBs(
+          b.x + nx * push,
+          b.z + nz * push,
+          GUARD_RADIUS,
+          resolvedColliders,
+          b.floor,
+          compound.bounds,
+        );
+        b.x = resB.x;
+        b.z = resB.z;
+      }
+    }
+
+    return { shots, highestState, anySpotted };
+  };
+
+  return {
+    get guards() {
+      return guards;
+    },
+    reset,
+    findLureTargetGuard,
+    notifyLure,
+    notifyNoise,
+    update,
+  };
+}

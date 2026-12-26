@@ -1,10 +1,10 @@
 # Status — No Trace (Working Codename)
 
-- **Phase:** `v1.0.0 BETA 1` complete — ready to start `v1.0.0 BETA 2` (Guards, Sightlines & Escalation)
+- **Phase:** `v1.0.0 BETA 2` complete — ready for `v1.0.0 BETA 3` (Full Stealth Loop: "No Trace")
 - **Quota Guardrail:** Pause cleanly before the **week of Jan 12, 2027** so weekly quota stays free.
-- **Stack:** `Three.js + Vite + TypeScript` + `Vitest` (fixed angled orthographic 2.5D, data-driven JSON compounds)
-- **Compound #1:** **The Dockyard** (`src/compounds/dockyard.json`) — outer fence (2 south entries), container yard, parked black sedans, dumpsters, extraction van, 2-floor auto-cutaway warehouse (`Warehouse 04`) with interior stairs and crimson Security Room.
-- **Controls Implemented:** `WASD` / Arrow movement · `Mouse` aim · `C` crouch toggle · **Hold `R` (0.6s)** reset with HUD progress bar.
-- **Visual References:** Saved locally in `docs/inspo/` (aligned with `04` & `05` noir slate-teal + sodium-amber + crimson palette and `01`/`02` cutaway interiors).
-- **Next Step:** Begin `v1.0.0 BETA 2` — Guard patrol state machine (`Patrol → Suspicious → Investigating → Alert`), raycast vision cones, `Q` thrown Lure sound rings, and 2–3 hit player lethality.
-- **Docs:** `AGENTS.md`, `.agents/AGENTS.md`, `.agents/ROADMAP.md`, `GLOSSARY.md`, `docs/adr/0001`–`0003`, `docs/inspo/README.md`
+- **Stack:** `Three.js + Vite + TypeScript` + `Vitest` (57/57 passing tests; fixed angled orthographic 2.5D, data-driven JSON compounds)
+- **Compound #1:** **The Dockyard** (`src/compounds/dockyard.json`) — outer fence (2 south entries), container yard, parked black sedans, dumpsters, extraction van, 2-floor auto-cutaway warehouse (`Warehouse 04`) with doorway/ramp peek cutaways, interior stairs, crimson Security Room, and **6 patrolling guards** (yard, loading bay, Security Room, 2F mezzanine & office).
+- **Controls Implemented:** `WASD` / Arrow movement · `Shift` stamina sprint (louder + subtle footstep ripples) · `Mouse` aim · `C` crouch toggle (low-cover stealth + silent footsteps) · **Hold `Q` → Release** aimed Lure throw (high arc + sound ring preview + affected-guard highlight; `RMB`/`Esc` cancel) · **Hold `Space`** Tactical Focus (crisp full-range cones, `0.5x` slow-mo, and through-roof/cross-floor Instinct silhouettes) · **Hold `R` (0.6s)** reset (single tap `R` when Downed).
+- **BETA 2 Systems Built:** Height-aware raycast visibility (`src/game/visibility.ts`), per-floor 2D A* navGrid (`src/game/navGrid.ts`), 2-stage Escalation State guard AI with footsteps/bump/gunshot propagation (`src/game/guards.ts`), thrown Lure system (`src/game/lure.ts`), clipped radial-fade vision cones & tactical focus visuals (`src/scene/guardMesh.ts`, `src/scene/lureMesh.ts`), 3-HP player lethality & Downed overlay.
+- **Next Step:** Begin `v1.0.0 BETA 3` — `E` silent takedowns, body dragging & hiding in Hiding Spots, `Left-Click` silenced pistol, sweeping security cameras, Security Terminal shutdown, camera-shoot Security Room guard dispatch, Primary Objective briefcase, extraction & `No Trace` / `Unseen` / `Compromised` rating screen.
+- **Docs:** `AGENTS.md`, `.agents/AGENTS.md`, `.agents/ROADMAP.md`, `GLOSSARY.md`, `docs/adr/0001`–`0003`, `docs/superpowers/specs/2026-12-26-beta-2-guards-sightlines-design.md`

@@ -23,6 +23,10 @@ export interface AABBCollider {
   minZ: number;
   maxZ: number;
   floor: ColliderFloor;
+  /** Height in meters above floor base (defaults to 3.0 = full cover). */
+  height?: number;
+  /** Whether this collider blocks sightlines & shots (false for railings and thin light poles). */
+  blocksSight?: boolean;
 }
 
 export interface WallDef {
@@ -117,14 +121,21 @@ export interface BuildingCutawayDef {
   footprint: RectBounds;
   upperFloorY: number;
   roofY: number;
+  /** Threshold coordinates where approaching from outside peeks inside early. */
+  doorways?: Vec2[];
 }
 
-// Placeholder schemas for BETA 2-3 so dockyard.json stays forward-compatible.
+export type EscalationState = 'Patrol' | 'Suspicious' | 'Investigating' | 'Alert';
+
 export interface GuardSpawnDef {
   id: string;
+  name?: string;
   x: number;
   z: number;
   floor: FloorLevel;
+  yaw?: number;
+  buildingId?: string;
+  patrolWaitSec?: number;
   waypoints: Vec2[];
 }
 

@@ -1,0 +1,214 @@
+import { describe, expect, it } from 'vitest';
+import {
+  AWARENESS_STAGE1,
+  createGuardManager,
+  FIRST_SHOT_TELEGRAPH_SEC,
+} from '../src/game/guards';
+import type { CompoundData } from '../src/types/compound';
+
+function makeTestCompound(): CompoundData {
+  return {
+    id: 'test-yard',
+    name: 'Test Yard',
+    bounds: { minX: -15, maxX: 15, minZ: -15, maxZ: 15 },
+    spawn: { x: 0, z: 10, floor: 0, yaw: Math.PI },
+    buildings: [],
+    walls: [],
+    slabs: [],
+    ramps: [],
+    props: [
+      {
+        id: 'low-crate',
+        kind: 'crate',
+        x: 0,
+        z: 3,
+        width: 2.2,
+        height: 1.3,
+        depth: 1.2,
+        color: '#664422',
+        floor: 0,
+        solid: true,
+      },
+    ],
+    lights: [],
+    guards: [
+      {
+        id: 'g1',
+        x: 0,
+        z: 0,
+        floor: 0,
+        yaw: 0, // Facing +Z
+        waypoints: [{ x: 0, z: 0 }],
+      },
+      {
+        id: 'g2',
+        x: 8,
+        z: 0,
+        floor: 0,
+        yaw: 0,
+        waypoints: [{ x: 8, z: 0 }],
+      },
+    ],
+    cameras: [],
+    hidingSpots: [],
+    terminalLinks: [],
+    objective: null,
+    extraction: null,
+  };
+}
+
+describe('Guard AI 2-stage detection, low cover, footsteps, lure & Alert cooldown', () => {
+  it('follows 2-stage detection: Patrol -> Suspicious -> Investigating -> Alert', () => {
+    const compound = makeTestCompound();
+    const mgr = createGuardManager(compound);
+    const g1 = mgr.guards[0];
+
+    expect(g1.state).toBe('Patrol');
+
+    // Player stands at (0, 6) in front of g1 (over low crate at z=3, visible because standing)
+    const standingPlayer = {
+      x: 0,
+      y: 0,
+      z: 6,
+      floor: 0 as const,
+      crouched: false,
+      moving: false,
+      alive: true,
+    };
+
+    // Tiny glimpse (0.15s) -> still Patrol, not instant Alert!
+    mgr.update(0.15, standingPlayer);
+    expect(g1.state).toBe('Patrol');
+    expect(g1.awareness).toBeGreaterThan(0);
+    expect(g1.awareness).toBeLessThan(AWARENESS_STAGE1);
+
+    // Continued exposure (~0.4s total) -> hits Stage 1 (Suspicious)
+    for (let i = 0; i < 6; i++) mgr.update(0.05, standingPlayer);
+    expect(g1.state).toBe('Suspicious');
+
+    // Player ducks behind cover (crouches behind low crate at z=6)
+    const hiddenPlayer = { ...standingPlayer, crouched: true };
+    for (let i = 0; i < 12; i++) mgr.update(0.05, hiddenPlayer);
+    expect(g1.state).toBe('Investigating');
+    expect(g1.canSeePlayer).toBe(false);
+
+    // Now expose standing again until Stage 2 (Alert) as guard closes in
+    for (let i = 0; i < 60; i++) mgr.update(0.05, standingPlayer);
+    expect(g1.state).toBe('Alert');
+  });
+
+  it('telegraphs shots in Alert and fires lethal shot while LOS holds', () => {
+    const compound = makeTestCompound();
+    const mgr = createGuardManager(compound);
+    const g1 = mgr.guards[0];
+    const exposed = {
+      x: 0,
+      y: 0,
+      z: 5,
+      floor: 0 as const,
+      crouched: false,
+      moving: false,
+      alive: true,
+    };
+
+    // Drive to Alert and stop as soon as first shot fires
+    let shots = 0;
+    for (let i = 0; i < 60 && shots === 0; i++) {
+      const res = mgr.update(0.05, exposed);
+      shots += res.shots.length;
+    }
+    expect(g1.state).toBe('Alert');
+    expect(shots).toBeGreaterThanOrEqual(1);
+    expect(FIRST_SHOT_TELEGRAPH_SEC).toBeGreaterThan(0.2);
+
+    // Gunshot noise should have pulled g2 (8m away, within 14m gunshot radius) out of Patrol
+    const g2 = mgr.guards[1];
+    expect(g2.state).not.toBe('Patrol');
+  });
+
+  it('cools down from Alert back to Patrol after losing LOS', () => {
+    const compound = makeTestCompound();
+    const mgr = createGuardManager(compound);
+    const g1 = mgr.guards[0];
+
+    const exposed = {
+      x: 0,
+      y: 0,
+      z: 5,
+      floor: 0 as const,
+      crouched: false,
+      moving: false,
+      alive: true,
+    };
+    for (let i = 0; i < 35; i++) mgr.update(0.05, exposed);
+    expect(g1.state).toBe('Alert');
+
+    // Player slips far away out of sight
+    const escaped = { ...exposed, x: -12, z: -12, crouched: true };
+    for (let i = 0; i < 300; i++) {
+      mgr.update(0.05, escaped);
+    }
+    expect(g1.state).toBe('Patrol');
+  });
+
+  it('detects standing footsteps behind guard, while crouched approach stays silent', () => {
+    const compound = makeTestCompound();
+    const mgr = createGuardManager(compound);
+    const g1 = mgr.guards[0];
+
+    // Crouched walking 2m behind g1 (g1 faces +Z, player at z=-2)
+    const crouchedBehind = {
+      x: 0,
+      y: 0,
+      z: -2.0,
+      floor: 0 as const,
+      crouched: true,
+      moving: true,
+      alive: true,
+    };
+    for (let i = 0; i < 20; i++) mgr.update(0.05, crouchedBehind);
+    expect(g1.state).toBe('Patrol');
+    expect(g1.awareness).toBe(0);
+
+    // Standing walking 2m behind g1 -> triggers Suspicious turn
+    const standingBehind = { ...crouchedBehind, crouched: false };
+    for (let i = 0; i < 12; i++) mgr.update(0.05, standingBehind);
+    expect(g1.state === 'Suspicious' || g1.state === 'Investigating').toBe(true);
+  });
+
+  it('hears sprinting footsteps from farther away (5m) than normal walking', () => {
+    const compound = makeTestCompound();
+    const mgr = createGuardManager(compound);
+    const g1 = mgr.guards[0];
+
+    // Normal standing walk 5m behind g1 stays unheard (> 3.1m)
+    const walkingFar = {
+      x: 0,
+      y: 0,
+      z: -5.0,
+      floor: 0 as const,
+      crouched: false,
+      moving: true,
+      sprinting: false,
+      alive: true,
+    };
+    for (let i = 0; i < 12; i++) mgr.update(0.05, walkingFar);
+    expect(g1.state).toBe('Patrol');
+
+    // Sprinting 5m behind g1 (< 6.2m) triggers Suspicious turn
+    const sprintingFar = { ...walkingFar, sprinting: true };
+    for (let i = 0; i < 12; i++) mgr.update(0.05, sprintingFar);
+    expect(g1.state === 'Suspicious' || g1.state === 'Investigating').toBe(true);
+  });
+
+  it('Lure pulls only the closest eligible guard in range', () => {
+    const compound = makeTestCompound();
+    const mgr = createGuardManager(compound);
+
+    // Lure at (2, 0): 2m from g1, 6m from g2 (both within 8.5m radius)
+    const pulled = mgr.notifyLure(2, 0, 0, 8.5);
+    expect(pulled).toBe('g1');
+    expect(mgr.guards[0].state).toBe('Suspicious');
+    expect(mgr.guards[1].state).toBe('Patrol');
+  });
+});

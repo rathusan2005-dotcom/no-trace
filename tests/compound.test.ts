@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import dockyardRaw from '../src/compounds/dockyard.json';
+import { createGuardManager } from '../src/game/guards';
+import { buildCompoundNavGrids } from '../src/game/navGrid';
 import type { CompoundData } from '../src/types/compound';
 
 const dockyard = dockyardRaw as unknown as CompoundData;
@@ -112,6 +114,72 @@ describe('dockyard.json compound integrity', () => {
         overlapsX && overlapsZ,
         `railing ${rail.id} blocks ramp exit (${ramp!.minX}..${ramp!.maxX} at z=${exitZ})`,
       ).toBe(false);
+    }
+  });
+
+  it('places all Dockyard guards and patrol waypoints on walkable reachable NavGrid cells', () => {
+    expect(dockyard.guards.length).toBeGreaterThanOrEqual(5);
+    const grids = buildCompoundNavGrids(dockyard);
+
+    for (const g of dockyard.guards) {
+      const grid = grids[g.floor];
+      expect(
+        grid.isWalkableWorld(g.x, g.z),
+        `guard ${g.id} spawn (${g.x}, ${g.z}) on floor ${g.floor} is not walkable`,
+      ).toBe(true);
+
+      for (const wp of g.waypoints) {
+        expect(
+          grid.isWalkableWorld(wp.x, wp.z),
+          `guard ${g.id} waypoint (${wp.x}, ${wp.z}) on floor ${g.floor} is not walkable`,
+        ).toBe(true);
+        const path = grid.findPath({ x: g.x, z: g.z }, wp);
+        expect(
+          path,
+          `guard ${g.id} cannot path from spawn to (${wp.x}, ${wp.z})`,
+        ).not.toBeNull();
+      }
+    }
+  });
+
+  it('patrols all Dockyard guards cleanly headless for 12s without getting stuck or leaving bounds', () => {
+    const mgr = createGuardManager(dockyard);
+    const startPositions = mgr.guards.map((g) => ({ id: g.id, x: g.x, z: g.z }));
+    const maxDistMoved = new Map<string, number>();
+
+    // Player waits safely at spawn outside south fence
+    const idlePlayer = {
+      x: dockyard.spawn.x,
+      y: 0,
+      z: dockyard.spawn.z,
+      floor: 0 as const,
+      crouched: false,
+      moving: false,
+      alive: true,
+    };
+
+    for (let tick = 0; tick < 240; tick++) {
+      const res = mgr.update(0.05, idlePlayer);
+      expect(res.highestState).toBe('Patrol');
+      for (let i = 0; i < mgr.guards.length; i++) {
+        const g = mgr.guards[i];
+        expect(g.x).toBeGreaterThan(dockyard.bounds.minX);
+        expect(g.x).toBeLessThan(dockyard.bounds.maxX);
+        expect(g.z).toBeGreaterThan(dockyard.bounds.minZ);
+        expect(g.z).toBeLessThan(dockyard.bounds.maxZ);
+        const d = Math.hypot(g.x - startPositions[i].x, g.z - startPositions[i].z);
+        maxDistMoved.set(g.id, Math.max(maxDistMoved.get(g.id) ?? 0, d));
+      }
+    }
+
+    // Every patrolling guard with >1 waypoint must make meaningful patrol progress
+    for (const g of mgr.guards) {
+      if (g.waypoints.length > 1) {
+        expect(
+          maxDistMoved.get(g.id) ?? 0,
+          `patrolling guard ${g.id} failed to move along patrol route`,
+        ).toBeGreaterThan(1.5);
+      }
     }
   });
 });
