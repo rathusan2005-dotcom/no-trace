@@ -94,4 +94,24 @@ describe('dockyard.json compound integrity', () => {
     expect(Array.isArray(dockyard.terminalLinks)).toBe(true);
     expect(dockyard.extraction).not.toBeNull();
   });
+
+  it('has no upper-floor railing overhanging the interior warehouse ramp exit', () => {
+    const ramp = dockyard.ramps.find((r) => r.id === 'wh-interior-ramp');
+    expect(ramp).toBeDefined();
+    const exitZ = ramp!.minZ;
+
+    const upperRailings = dockyard.walls.filter((w) => w.floor === 1 && w.isRailing);
+    for (const rail of upperRailings) {
+      const rMinX = rail.x - rail.width / 2;
+      const rMaxX = rail.x + rail.width / 2;
+      const rMinZ = rail.z - rail.depth / 2;
+      const rMaxZ = rail.z + rail.depth / 2;
+      const overlapsZ = exitZ >= rMinZ - 0.15 && exitZ <= rMaxZ + 0.15;
+      const overlapsX = rMaxX > ramp!.minX + 0.05 && rMinX < ramp!.maxX - 0.05;
+      expect(
+        overlapsX && overlapsZ,
+        `railing ${rail.id} blocks ramp exit (${ramp!.minX}..${ramp!.maxX} at z=${exitZ})`,
+      ).toBe(false);
+    }
+  });
 });

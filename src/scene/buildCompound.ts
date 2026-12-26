@@ -49,14 +49,14 @@ function createProceduralTextures(): ProceduralTextures {
   asphaltCanvas.height = 512;
   const actx = asphaltCanvas.getContext('2d');
   if (actx) {
-    actx.fillStyle = '#25313a';
+    actx.fillStyle = '#334450';
     actx.fillRect(0, 0, 512, 512);
 
     // Subtle concrete slab patchwork
     for (let y = 0; y < 512; y += 128) {
       for (let x = 0; x < 512; x += 128) {
-        const shade = 34 + ((x * 7 + y * 13) % 10);
-        actx.fillStyle = `rgb(${shade}, ${shade + 10}, ${shade + 17})`;
+        const shade = 48 + ((x * 7 + y * 13) % 12);
+        actx.fillStyle = `rgb(${shade}, ${shade + 14}, ${shade + 22})`;
         actx.fillRect(x + 2, y + 2, 124, 124);
       }
     }
@@ -229,9 +229,9 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   const centerZ = (compound.bounds.minZ + compound.bounds.maxZ) / 2;
 
   const groundMat = new THREE.MeshStandardMaterial({
-    color: 0x9aaab6,
-    map: textures.asphaltMap ?? undefined,
-    roughness: 0.82,
+    color: 0xb6c8d4,
+    ...(textures.asphaltMap ? { map: textures.asphaltMap } : {}),
+    roughness: 0.78,
     metalness: 0.08,
   });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(groundW, groundD), groundMat);
@@ -273,9 +273,8 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   const shutterHeader = new THREE.Mesh(
     new THREE.BoxGeometry(4.1, 0.9, 0.35),
     new THREE.MeshStandardMaterial({
-      color: 0x3b4852,
-      bumpMap: textures.corrugatedBump ?? undefined,
-      bumpScale: 0.04,
+      color: 0x455561,
+      ...(textures.corrugatedBump ? { bumpMap: textures.corrugatedBump, bumpScale: 0.05 } : {}),
       roughness: 0.65,
       metalness: 0.35,
     }),
@@ -309,34 +308,40 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
 
       const wireHeight = Math.max(0.5, w.height - baseHeight);
       const wireMat = new THREE.MeshStandardMaterial({
-        color: 0x4b5f6e,
-        alphaMap: textures.fenceAlpha ?? undefined,
+        color: 0x5c7486,
+        ...(textures.fenceAlpha ? { alphaMap: textures.fenceAlpha } : {}),
         transparent: true,
-        opacity: 0.82,
+        opacity: 0.84,
         roughness: 0.55,
         metalness: 0.45,
         side: THREE.DoubleSide,
       });
+      const longAlongX = w.width >= w.depth;
+      const wireW = longAlongX ? w.width : Math.min(0.14, w.width);
+      const wireD = longAlongX ? Math.min(0.14, w.depth) : w.depth;
       const wireMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(w.width, wireHeight, Math.min(0.14, w.depth)),
+        new THREE.BoxGeometry(wireW, wireHeight, wireD),
         wireMat,
       );
+      wireMesh.name = `fence-wire-${w.id}`;
       wireMesh.position.set(w.x, baseY + baseHeight + wireHeight / 2, w.z);
       wireMesh.castShadow = false;
       addInkEdges(wireMesh, undefined, undefined, 0.6);
       root.add(wireMesh);
     } else {
       const mat = new THREE.MeshStandardMaterial({
-        color: w.color ?? '#2a3640',
-        bumpMap: w.isRailing ? undefined : (textures.corrugatedBump ?? undefined),
-        bumpScale: w.isRailing ? 0 : 0.025,
-        roughness: w.isRailing ? 0.55 : 0.78,
+        color: w.color ?? '#2f3d48',
+        ...(!w.isRailing && textures.corrugatedBump
+          ? { bumpMap: textures.corrugatedBump, bumpScale: 0.03 }
+          : {}),
+        roughness: w.isRailing ? 0.55 : 0.76,
         metalness: w.isRailing ? 0.45 : 0.18,
       });
       const mesh = new THREE.Mesh(
         new THREE.BoxGeometry(w.width, w.height, w.depth),
         mat,
       );
+      mesh.name = `wall-${w.id}`;
       mesh.position.set(w.x, baseY + w.height / 2, w.z);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -345,12 +350,15 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       root.add(mesh);
 
       if (w.blackCap) {
+        const capHeight = 0.06;
         const capMat = new THREE.MeshBasicMaterial({ color: 0x06080b });
         const cap = new THREE.Mesh(
-          new THREE.BoxGeometry(w.width + 0.02, 0.08, w.depth + 0.02),
+          new THREE.BoxGeometry(w.width + 0.02, capHeight, w.depth + 0.02),
           capMat,
         );
-        cap.position.set(w.x, baseY + w.height + 0.03, w.z);
+        cap.name = `wall-cap-${w.id}`;
+        // Flush top at baseY + w.height so ground caps never poke through 2F floor slabs
+        cap.position.set(w.x, baseY + w.height - capHeight / 2, w.z);
         registerCutaway(cap, capMat, w.buildingId, w.cutawayLayer, 1);
         root.add(cap);
       }
@@ -374,8 +382,9 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   const buildSlab = (s: SlabDef) => {
     const mat = new THREE.MeshStandardMaterial({
       color: s.color,
-      bumpMap: s.cutawayLayer === 'roof' ? (textures.corrugatedBump ?? undefined) : undefined,
-      bumpScale: s.cutawayLayer === 'roof' ? 0.03 : 0,
+      ...(s.cutawayLayer === 'roof' && textures.corrugatedBump
+        ? { bumpMap: textures.corrugatedBump, bumpScale: 0.04 }
+        : {}),
       roughness: 0.78,
       metalness: 0.18,
     });
@@ -477,9 +486,8 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       for (let i = 0; i < stacks; i++) {
         const mat = new THREE.MeshStandardMaterial({
           color: p.color,
-          bumpMap: textures.corrugatedBump ?? undefined,
-          bumpScale: 0.06,
-          roughness: 0.72,
+          ...(textures.corrugatedBump ? { bumpMap: textures.corrugatedBump, bumpScale: 0.08 } : {}),
+          roughness: 0.68,
           metalness: 0.34,
         });
         const mesh = new THREE.Mesh(
@@ -675,13 +683,13 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   }
 
   // --- NOIR LIGHTING RIG (04 & 05 INSPO) ---
-  // Cool slate-teal nocturnal fill so unlit alleys stay atmospheric yet readable
-  const hemi = new THREE.HemisphereLight(0x4c7187, 0x0b1219, 0.56);
+  // Cool slate-teal nocturnal fill so unlit container alleys & vehicles stay clearly legible
+  const hemi = new THREE.HemisphereLight(0x6e9db8, 0x1a2a36, 1.12);
   root.add(hemi);
 
-  // Crisp cool moonlight directional key casting long diagonal noir shadows
-  const moonKey = new THREE.DirectionalLight(0x88b3d1, 0.82);
-  moonKey.position.set(-22, 34, 16);
+  // Crisp cool moonlight directional key grazing camera-facing facades with long diagonal shadows
+  const moonKey = new THREE.DirectionalLight(0x9bc4e0, 1.15);
+  moonKey.position.set(14, 34, 24);
   moonKey.castShadow = true;
   moonKey.shadow.mapSize.set(2048, 2048);
   moonKey.shadow.camera.near = 4;

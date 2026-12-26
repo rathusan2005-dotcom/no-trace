@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { resolveCircleAABBs, sampleElevation } from './collision';
 import { getCutawayTargets } from './cutaway';
 import { HoldResetController } from './holdReset';
+import { shouldIgnoreGameplayKey } from './input';
 import { buildCompoundScene } from '../scene/buildCompound';
 import { createOrthoCameraRig } from '../scene/cameraRig';
 import { createPlayerMesh } from '../scene/playerMesh';
@@ -91,7 +92,18 @@ export function createGameEngine(
   resetInfiltration();
 
   const onKeyDown = (e: KeyboardEvent) => {
+    if (shouldIgnoreGameplayKey(e)) {
+      return;
+    }
     const code = e.code;
+    if (
+      code === 'ArrowUp' ||
+      code === 'ArrowDown' ||
+      code === 'ArrowLeft' ||
+      code === 'ArrowRight'
+    ) {
+      e.preventDefault();
+    }
     if (code === 'KeyC' && !e.repeat) {
       player.crouched = !player.crouched;
     }

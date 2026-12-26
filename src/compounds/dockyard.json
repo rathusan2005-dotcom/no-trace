@@ -253,10 +253,10 @@
       "height": 3.5,
       "y": 3.5,
       "floor": 1,
-      "color": "#28343d",
+      "color": "#2f3d47",
       "blackCap": true,
       "buildingId": "warehouse",
-      "cutawayLayer": "upperFloor"
+      "cutawayLayer": "roof"
     },
     {
       "id": "wh-u-west",
@@ -267,7 +267,7 @@
       "height": 3.5,
       "y": 3.5,
       "floor": 1,
-      "color": "#28343d",
+      "color": "#2f3d47",
       "blackCap": true,
       "buildingId": "warehouse",
       "cutawayLayer": "upperFloor"
@@ -281,25 +281,10 @@
       "height": 3.5,
       "y": 3.5,
       "floor": 1,
-      "color": "#28343d",
+      "color": "#2f3d47",
       "blackCap": true,
       "buildingId": "warehouse",
-      "cutawayLayer": "upperFloor"
-    },
-    {
-      "id": "wh-u-rail-north-w",
-      "x": 1.6,
-      "z": -13.5,
-      "width": 0.8,
-      "depth": 0.25,
-      "height": 1.1,
-      "y": 3.5,
-      "floor": 1,
-      "color": "#455763",
-      "blackCap": false,
-      "buildingId": "warehouse",
-      "cutawayLayer": "upperFloor",
-      "isRailing": true
+      "cutawayLayer": "roof"
     },
     {
       "id": "wh-u-rail-north-mid",
@@ -774,10 +759,10 @@
       "x": -12.2,
       "y": 6.2,
       "z": 2.8,
-      "color": "#ff9e38",
-      "intensity": 68,
-      "distance": 26,
-      "decay": 1.75
+      "color": "#ffaa44",
+      "intensity": 135,
+      "distance": 32,
+      "decay": 1.45
     },
     {
       "id": "sodium-bay-apron",
@@ -785,10 +770,10 @@
       "x": 7.2,
       "y": 5.8,
       "z": 6.8,
-      "color": "#ff9830",
-      "intensity": 62,
-      "distance": 24,
-      "decay": 1.75
+      "color": "#ffa238",
+      "intensity": 122,
+      "distance": 30,
+      "decay": 1.45
     },
     {
       "id": "sodium-west-gate",
@@ -796,10 +781,10 @@
       "x": -14.2,
       "y": 5.3,
       "z": 18.2,
-      "color": "#ff9d3b",
-      "intensity": 42,
-      "distance": 18,
-      "decay": 1.8
+      "color": "#ffaa48",
+      "intensity": 92,
+      "distance": 24,
+      "decay": 1.5
     },
     {
       "id": "sodium-east-lot",
@@ -807,10 +792,10 @@
       "x": 17.8,
       "y": 5.8,
       "z": 13.5,
-      "color": "#ff9430",
-      "intensity": 46,
-      "distance": 20,
-      "decay": 1.8
+      "color": "#ffa03c",
+      "intensity": 96,
+      "distance": 26,
+      "decay": 1.5
     },
     {
       "id": "crimson-security-room",
@@ -818,10 +803,10 @@
       "x": 15.8,
       "y": 2.8,
       "z": 0.4,
-      "color": "#ff2e2e",
-      "intensity": 44,
-      "distance": 14,
-      "decay": 1.6,
+      "color": "#ff3232",
+      "intensity": 68,
+      "distance": 16,
+      "decay": 1.45,
       "buildingId": "warehouse"
     },
     {
@@ -830,10 +815,10 @@
       "x": 8.8,
       "y": 2.9,
       "z": 2.5,
-      "color": "#ff4526",
-      "intensity": 34,
-      "distance": 14,
-      "decay": 1.65,
+      "color": "#ff4d2a",
+      "intensity": 58,
+      "distance": 16,
+      "decay": 1.5,
       "buildingId": "warehouse"
     },
     {
@@ -842,10 +827,10 @@
       "x": 6.8,
       "y": 3.1,
       "z": -7.5,
-      "color": "#ffbd6b",
-      "intensity": 28,
-      "distance": 18,
-      "decay": 1.7,
+      "color": "#ffc67a",
+      "intensity": 52,
+      "distance": 22,
+      "decay": 1.5,
       "buildingId": "warehouse"
     },
     {
@@ -854,10 +839,10 @@
       "x": 15.2,
       "y": 6.3,
       "z": -9.5,
-      "color": "#7ec4dc",
-      "intensity": 22,
-      "distance": 14,
-      "decay": 1.7,
+      "color": "#88d4ec",
+      "intensity": 42,
+      "distance": 18,
+      "decay": 1.5,
       "buildingId": "warehouse",
       "cutawayLayer": "upperFloor"
     }
