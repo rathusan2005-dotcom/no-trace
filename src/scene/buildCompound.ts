@@ -34,13 +34,21 @@ export interface BuiltCompoundScene {
 
 interface ProceduralTextures {
   asphaltMap: THREE.CanvasTexture | null;
+  asphaltRoughness: THREE.CanvasTexture | null;
   corrugatedBump: THREE.CanvasTexture | null;
   fenceAlpha: THREE.CanvasTexture | null;
+  contactShadow: THREE.CanvasTexture | null;
 }
 
 function createProceduralTextures(): ProceduralTextures {
   if (typeof document === 'undefined') {
-    return { asphaltMap: null, corrugatedBump: null, fenceAlpha: null };
+    return {
+      asphaltMap: null,
+      asphaltRoughness: null,
+      corrugatedBump: null,
+      fenceAlpha: null,
+      contactShadow: null,
+    };
   }
 
   // 1. Gritty dockyard concrete/asphalt with joint seams and subtle cracks
@@ -111,6 +119,50 @@ function createProceduralTextures(): ProceduralTextures {
   asphaltMap.repeat.set(9, 8);
   asphaltMap.colorSpace = THREE.SRGBColorSpace;
 
+  // 1b. Subtle weathered concrete roughness variation (0.58-0.88 organic damp mottle, zero donut rings)
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = 512;
+  roughCanvas.height = 512;
+  const rctx = roughCanvas.getContext('2d');
+  if (rctx) {
+    rctx.fillStyle = 'rgb(208,208,208)';
+    rctx.fillRect(0, 0, 512, 512);
+
+    let rseed = 4242;
+    const rrand = () => {
+      rseed = (rseed * 16807) % 2147483647;
+      return (rseed - 1) / 2147483646;
+    };
+
+    // Soft overlapping irregular concrete wear & damp patches (subtle 0.60..0.86 roughness range)
+    for (let i = 0; i < 42; i++) {
+      const px = rrand() * 512;
+      const py = rrand() * 512;
+      const rad = 28 + rrand() * 68;
+      const shade = Math.round(154 + rrand() * 54);
+      const grad = rctx.createRadialGradient(px, py, 0, px, py, rad);
+      grad.addColorStop(0, `rgba(${shade},${shade},${shade},0.32)`);
+      grad.addColorStop(1, `rgba(${shade},${shade},${shade},0)`);
+      rctx.fillStyle = grad;
+      rctx.beginPath();
+      rctx.arc(px, py, rad, 0, Math.PI * 2);
+      rctx.fill();
+    }
+
+    // Fine mineral roughness grain matching concrete slabs
+    for (let i = 0; i < 3200; i++) {
+      const gx = rrand() * 512;
+      const gy = rrand() * 512;
+      const v = rrand() > 0.5 ? 232 : 162;
+      rctx.fillStyle = `rgba(${v},${v},${v},0.16)`;
+      rctx.fillRect(gx, gy, 3, 3);
+    }
+  }
+  const asphaltRoughness = new THREE.CanvasTexture(roughCanvas);
+  asphaltRoughness.wrapS = THREE.RepeatWrapping;
+  asphaltRoughness.wrapT = THREE.RepeatWrapping;
+  asphaltRoughness.repeat.set(9, 8);
+
   // 2. Corrugated shipping-container & warehouse sheet metal ribs
   const corrCanvas = document.createElement('canvas');
   corrCanvas.width = 256;
@@ -159,7 +211,22 @@ function createProceduralTextures(): ProceduralTextures {
   fenceAlpha.wrapT = THREE.RepeatWrapping;
   fenceAlpha.repeat.set(6, 2);
 
-  return { asphaltMap, corrugatedBump, fenceAlpha };
+  // 4. Soft radial contact shadow decal to ground vehicles, crates, and containers
+  const shadowCanvas = document.createElement('canvas');
+  shadowCanvas.width = 128;
+  shadowCanvas.height = 128;
+  const sctx = shadowCanvas.getContext('2d');
+  if (sctx) {
+    const grad = sctx.createRadialGradient(64, 64, 14, 64, 64, 62);
+    grad.addColorStop(0, 'rgba(3, 6, 10, 0.72)');
+    grad.addColorStop(0.65, 'rgba(3, 6, 10, 0.36)');
+    grad.addColorStop(1, 'rgba(3, 6, 10, 0)');
+    sctx.fillStyle = grad;
+    sctx.fillRect(0, 0, 128, 128);
+  }
+  const contactShadow = new THREE.CanvasTexture(shadowCanvas);
+
+  return { asphaltMap, asphaltRoughness, corrugatedBump, fenceAlpha, contactShadow };
 }
 
 export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
@@ -231,8 +298,10 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   const groundMat = new THREE.MeshStandardMaterial({
     color: 0xb6c8d4,
     ...(textures.asphaltMap ? { map: textures.asphaltMap } : {}),
-    roughness: 0.78,
-    metalness: 0.08,
+    ...(textures.asphaltRoughness
+      ? { roughnessMap: textures.asphaltRoughness, roughness: 1.0 }
+      : { roughness: 0.78 }),
+    metalness: 0.14,
   });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(groundW, groundD), groundMat);
   ground.rotation.x = -Math.PI / 2;
@@ -477,8 +546,39 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   }
 
   // --- PROPS (CONTAINERS, CARS, VAN, DUMPSTERS, CRATES, DESKS, POLES) ---
+  const contactShadowMat = new THREE.MeshBasicMaterial({
+    color: 0x03060a,
+    ...(textures.contactShadow ? { map: textures.contactShadow } : {}),
+    transparent: true,
+    opacity: textures.contactShadow ? 0.92 : 0.45,
+    depthWrite: false,
+  });
+
+  const addContactShadow = (p: PropDef) => {
+    if (
+      (p.y ?? 0) > 0.05 ||
+      (p.kind !== 'car' &&
+        p.kind !== 'van' &&
+        p.kind !== 'dumpster' &&
+        p.kind !== 'crate' &&
+        p.kind !== 'container')
+    ) {
+      return;
+    }
+    const pad = p.kind === 'car' || p.kind === 'van' ? 0.95 : 0.65;
+    const decal = new THREE.Mesh(
+      new THREE.PlaneGeometry(p.width + pad, p.depth + pad),
+      contactShadowMat,
+    );
+    decal.name = `contact-shadow-${p.id}`;
+    decal.rotation.x = -Math.PI / 2;
+    decal.position.set(p.x, 0.018, p.z);
+    root.add(decal);
+  };
+
   const buildProp = (p: PropDef) => {
     const baseY = p.y ?? 0;
+    addContactShadow(p);
 
     if (p.kind === 'container') {
       const stacks = p.height > 3.5 ? 2 : 1;
@@ -700,26 +800,40 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   moonKey.shadow.camera.bottom = -32;
   moonKey.shadow.bias = -0.0005;
   moonKey.shadow.normalBias = 0.03;
+  moonKey.shadow.radius = 2.2;
   root.add(moonKey);
 
-  // Compound point lights: sodium-amber floodlights, crimson security room & bay spill
-  let heroShadowCount = 0;
+  // Compound lights: targeted sodium-amber SpotLight floodlights + crimson & interior PointLights
   for (const l of compound.lights) {
+    if (l.kind === 'sodium') {
+      const spot = new THREE.SpotLight(
+        l.color,
+        l.intensity * 1.65,
+        Math.max(30, l.distance),
+        Math.PI * 0.36,
+        0.72,
+        l.decay ?? 1.45,
+      );
+      spot.name = `light-${l.id}`;
+      spot.position.set(l.x, l.y + 1.2, l.z);
+      spot.target.position.set(l.x + 1.4, 0, l.z + 1.0);
+      spot.castShadow = true;
+      spot.shadow.mapSize.set(1024, 1024);
+      spot.shadow.bias = -0.0006;
+      spot.shadow.normalBias = 0.025;
+      spot.shadow.radius = 2.5;
+      root.add(spot, spot.target);
+      continue;
+    }
+
     const point = new THREE.PointLight(
       l.color,
       l.intensity,
       l.distance,
-      l.decay ?? 1.75,
+      l.decay ?? 1.5,
     );
+    point.name = `light-${l.id}`;
     point.position.set(l.x, l.y, l.z);
-
-    if (l.kind === 'sodium' && heroShadowCount < 2) {
-      point.castShadow = true;
-      point.shadow.mapSize.set(1024, 1024);
-      point.shadow.bias = -0.001;
-      heroShadowCount += 1;
-    }
-
     root.add(point);
 
     if (l.buildingId && l.cutawayLayer === 'upperFloor') {

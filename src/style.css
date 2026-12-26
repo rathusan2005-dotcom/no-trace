@@ -42,6 +42,11 @@ canvas {
   flex-direction: column;
   justify-content: space-between;
   padding: 18px 22px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(4, 7, 11, 0) 58%,
+    rgba(4, 7, 11, 0.36) 100%
+  );
 }
 
 .hud-top {

@@ -60,4 +60,26 @@ describe('buildCompoundScene geometry & cutaway invariants', () => {
     expect(upperEast!.visible).toBe(false);
     expect(upperNorth!.visible).toBe(true);
   });
+
+  it('builds exterior sodium floodlights as targeted SpotLights and grounds vehicles with contact shadows', () => {
+    const built = buildCompoundScene(dockyard);
+    const spots: THREE.SpotLight[] = [];
+    const contactShadows: THREE.Mesh[] = [];
+
+    built.root.traverse((obj) => {
+      if (obj instanceof THREE.SpotLight) {
+        spots.push(obj);
+      }
+      if (obj instanceof THREE.Mesh && obj.name.startsWith('contact-shadow-')) {
+        contactShadows.push(obj);
+      }
+    });
+
+    const expectedSodium = dockyard.lights.filter((l) => l.kind === 'sodium').length;
+    expect(spots.length).toBe(expectedSodium);
+    for (const spot of spots) {
+      expect(spot.target.parent).toBe(built.root);
+    }
+    expect(contactShadows.length).toBeGreaterThanOrEqual(6);
+  });
 });
