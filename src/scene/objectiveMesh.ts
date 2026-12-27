@@ -157,13 +157,13 @@ export function createObjectiveVisuals(compound: CompoundData): ObjectiveVisuals
       new THREE.RingGeometry(r - 0.18, r, 48).rotateX(-Math.PI / 2),
       extractRingMat,
     );
-    outerRing.renderOrder = 7;
+    outerRing.renderOrder = 8;
     const innerRing = new THREE.Mesh(
       new THREE.RingGeometry(r * 0.5, r * 0.56, 36).rotateX(-Math.PI / 2),
       extractInnerMat,
     );
-    innerRing.renderOrder = 7;
-    extractGroup.position.set(compound.extraction.x, 0.055, compound.extraction.z);
+    innerRing.renderOrder = 8;
+    extractGroup.position.set(compound.extraction.x, 0.08, compound.extraction.z);
     extractGroup.add(outerRing, innerRing);
     extractGroup.visible = false;
     root.add(extractGroup);

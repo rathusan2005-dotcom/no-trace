@@ -157,6 +157,31 @@ export function getFiringRangeNoLighterLines(): DialogueLine[] {
   ];
 }
 
+export function getFiringRangeAccidentLines(x: number, z: number): DialogueLine[] {
+  return [
+    {
+      id: 'm3-range-accident-1',
+      speaker: 'RANGE SHOOTER 01',
+      voice: 'guard_nervous',
+      text: 'Whoa—did your burst just clip the fuel tank?!',
+      anchor: { kind: 'world', x, y: 1.5, z },
+      tone: 'normal',
+      charsPerSec: 26,
+      holdSec: 2.6,
+    },
+    {
+      id: 'm3-range-accident-2',
+      speaker: 'RANGE SHOOTER 02',
+      voice: 'guard_whisper',
+      text: 'Check the fence line before Command hears about it!',
+      anchor: { kind: 'world', x, y: 1.5, z },
+      tone: 'whisper',
+      charsPerSec: 24,
+      holdSec: 2.6,
+    },
+  ];
+}
+
 export function getVaultPickupLines(compoundId: string): DialogueLine[] {
   if (compoundId === 'smugglers-haven') {
     return [

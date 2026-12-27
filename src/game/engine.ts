@@ -18,6 +18,7 @@ import { createSearchlightManager } from './searchlights';
 import {
   createBetrayalCutscene,
   getArmoryRecoveryLines,
+  getFiringRangeAccidentLines,
   getFiringRangeNoLighterLines,
   getMissionIntroLines,
   getMissionOutroLines,
@@ -432,6 +433,7 @@ export function createGameEngine(
   let toastTimer = 0;
   let searchlightAlarmTimer = 0;
   let footprintCheckTimer = 0;
+  let extractBlockedToastTimer = 0;
   let rafId: number | null = null;
   let lastTime = 0;
   let elapsedTime = 0;
@@ -780,6 +782,7 @@ export function createGameEngine(
     focusBlend = 0;
     searchlightAlarmTimer = 0;
     footprintCheckTimer = 0;
+    extractBlockedToastTimer = 0;
     aimingLure = false;
     compoundAlert = 'Patrol';
     cameraRig.clearTrauma();
@@ -816,6 +819,7 @@ export function createGameEngine(
     searchlightManager.reset();
     searchlightAlarmTimer = 0;
     footprintCheckTimer = 0;
+    extractBlockedToastTimer = 0;
     focusBlend = 0;
     lastFocusDepleted = false;
     hitFlash = 0;
@@ -985,12 +989,29 @@ export function createGameEngine(
               maskedByRange = true;
             }
           }
+          if (maskedByRange) {
+            for (const g of guardManager.guards) {
+              if (!g.alive || g.floor !== drum.floor) continue;
+              if (
+                (g.id === 'fr-shooter-1' || g.id === 'fr-shooter-2') &&
+                Math.hypot(g.x - drum.x, g.z - drum.z) <= 18
+              ) {
+                guardManager.dispatchGuard(g.id, drum.x, drum.z - 1.2, false, drum.floor);
+              }
+            }
+            if (!dialogueCtrl.isStoryActive()) {
+              dialogueCtrl.playAmbient(
+                getFiringRangeAccidentLines(drum.x, drum.z - 1.4),
+                'range-accident',
+              );
+            }
+          }
           showToast(
             maskedByRange
-              ? 'BREACH OPEN · RANGE MASKED BLAST'
+              ? 'BREACH OPEN · RANGE GUARDS THINK IT WAS A STRAY ROUND'
               : 'BREACH EXPLOSION · GUARDS ALERTED',
             maskedByRange ? 'info' : 'alert',
-            3.0,
+            3.4,
           );
         }
       }
@@ -2646,8 +2667,42 @@ export function createGameEngine(
         guardManager.notifyNoise(det.x, det.z, det.floor, det.noiseRadius);
         showToast('BREACH EXPLOSION · GUARDS ALERTED', 'alert', 3.0);
       } else {
-        showToast('BREACH OPEN · RANGE MASKED BLAST', 'info', 3.0);
+        for (const g of guardManager.guards) {
+          if (!g.alive || g.floor !== det.floor) continue;
+          if (
+            (g.id === 'fr-shooter-1' || g.id === 'fr-shooter-2') &&
+            Math.hypot(g.x - det.x, g.z - det.z) <= 18
+          ) {
+            guardManager.dispatchGuard(g.id, det.x, det.z - 1.2, false, det.floor);
+          }
+        }
+        if (!dialogueCtrl.isStoryActive()) {
+          dialogueCtrl.playAmbient(
+            getFiringRangeAccidentLines(det.x, det.z - 1.4),
+            'range-accident',
+          );
+        }
+        showToast('BREACH OPEN · RANGE GUARDS THINK IT WAS A STRAY ROUND', 'info', 3.4);
       }
+    }
+
+    // Warn player if walking up to Snowcat/extraction before all objectives are complete
+    extractBlockedToastTimer = Math.max(0, extractBlockedToastTimer - simDt);
+    if (
+      playable &&
+      !objectiveCtrl.allObjectivesSecured &&
+      compound.extraction &&
+      player.floor === 0 &&
+      extractBlockedToastTimer <= 0 &&
+      Math.hypot(player.x - compound.extraction.x, player.z - compound.extraction.z) <=
+        compound.extraction.radius
+    ) {
+      extractBlockedToastTimer = 5.0;
+      showToast(
+        `COMPLETE ALL OBJECTIVES BEFORE EXTRACTING · ${objectiveCtrl.getObjectiveBanner()}`,
+        'warn',
+        3.2,
+      );
     }
 
     // Check extraction once briefcase is secured

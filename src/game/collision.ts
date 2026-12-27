@@ -55,12 +55,16 @@ export function extractCompoundColliders(compound: CompoundData): AABBCollider[]
 
   for (const p of compound.props) {
     if (p.solid === false || FLAT_DECAL_PROPS.has(p.kind)) continue;
+    const cosR = Math.abs(Math.cos(p.rotationY ?? 0));
+    const sinR = Math.abs(Math.sin(p.rotationY ?? 0));
+    const halfW = (p.width * cosR + p.depth * sinR) / 2;
+    const halfD = (p.width * sinR + p.depth * cosR) / 2;
     colliders.push({
       id: p.id,
-      minX: p.x - p.width / 2,
-      maxX: p.x + p.width / 2,
-      minZ: p.z - p.depth / 2,
-      maxZ: p.z + p.depth / 2,
+      minX: p.x - halfW,
+      maxX: p.x + halfW,
+      minZ: p.z - halfD,
+      maxZ: p.z + halfD,
       floor: p.floor,
       height: p.height,
       blocksSight: p.blocksSight ?? !NON_SIGHT_BLOCKING_PROPS.has(p.kind),

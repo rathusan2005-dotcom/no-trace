@@ -75,17 +75,30 @@ describe('saltgate-annex.json integrity, reachability & gameplay invariants', ()
       }
     }
 
-    // Two live Firing Range guards practicing on targets
+    // Two live Firing Range guards practicing on realistic >=10m West->East lanes
     const shooters = compound.guards.filter((g) => g.firingRangeTarget !== undefined);
     expect(shooters.length).toBe(2);
+    for (const s of shooters) {
+      const dist = Math.hypot(s.firingRangeTarget!.x - s.x, s.firingRangeTarget!.z - s.z);
+      expect(dist, `${s.id} lane too short`).toBeGreaterThanOrEqual(10);
+    }
 
-    // Snowcat extraction requires all 3 objectives (including Signature 9MM)
+    // Snowcat extraction requires all 3 objectives (including Signature 9MM) and works unobstructed
     const objCtrl = createObjectiveController(compound);
     objCtrl.markObjectiveSecured('obj-dockyard');
     objCtrl.markObjectiveSecured('obj-erased');
-    expect(objCtrl.checkExtraction(-3.2, -36.2, 0)).toBe(false);
+    expect(objCtrl.checkExtraction(0.4, -38.2, 0)).toBe(false);
     objCtrl.markObjectiveSecured('obj-signature-9mm');
-    expect(objCtrl.checkExtraction(-3.2, -36.2, 0)).toBe(true);
+    expect(objCtrl.checkExtraction(0.4, -38.2, 0)).toBe(true);
+
+    // Direct floor-0 walk from outer gate straight to Snowcat boarding apron must be clear
+    const baseCols = extractCompoundColliders(compound).map((c) =>
+      c.id === 'door-outer-gate' ? { ...c, active: false } : c,
+    );
+    for (let z = -34.0; z >= -38.2; z -= 0.4) {
+      const r = resolveCircleAABBs(0.4, z, 0.42, baseCols, 0);
+      expect(Math.hypot(r.x - 0.4, r.z - z), `blocked approaching snowcat at z=${z}`).toBeLessThan(0.05);
+    }
 
     // 3 unarmed Zone 1 orderlies (dropsWeapon: false) + at least 1 Radio Officer
     const unarmed = compound.guards.filter((g) => g.unarmed && g.dropsWeapon === false);

@@ -84,7 +84,7 @@
         "maxZ": 16
       },
       "upperFloorY": 3.5,
-      "roofY": 3.4,
+      "roofY": 6.4,
       "doorways": [
         {
           "x": -16,
@@ -276,6 +276,46 @@
       "color": "#4b5763",
       "y": 0.015,
       "buildingId": "gatehouse"
+    },
+    {
+      "id": "gz-road-spine",
+      "x": 0,
+      "z": -6,
+      "width": 9.5,
+      "depth": 56,
+      "material": "asphaltWet",
+      "color": "#2b3642",
+      "y": 0.008
+    },
+    {
+      "id": "gz-road-south",
+      "x": 0,
+      "z": 18,
+      "width": 58,
+      "depth": 4.2,
+      "material": "asphaltWet",
+      "color": "#2d3945",
+      "y": 0.008
+    },
+    {
+      "id": "gz-apron-upper",
+      "x": 0,
+      "z": -17,
+      "width": 32,
+      "depth": 15,
+      "material": "pouredConcrete",
+      "color": "#394754",
+      "y": 0.009
+    },
+    {
+      "id": "gz-apron-ridge",
+      "x": 0,
+      "z": -38.4,
+      "width": 18,
+      "depth": 6.8,
+      "material": "asphaltWet",
+      "color": "#2a3642",
+      "y": 0.009
     }
   ],
   "walls": [
@@ -1416,6 +1456,184 @@
       "blackCap": true,
       "buildingId": "weapons-lab",
       "cutawayLayer": "always"
+    },
+    {
+      "id": "bw-z1-n",
+      "x": 3.5,
+      "z": 23.5,
+      "width": 3.2,
+      "depth": 0.4,
+      "height": 3.2,
+      "y": 0,
+      "floor": 0,
+      "color": "#465666",
+      "material": "frostedConcrete",
+      "blackCap": true,
+      "cutawayLayer": "always"
+    },
+    {
+      "id": "bw-z1-s",
+      "x": 3.5,
+      "z": 28.5,
+      "width": 3.2,
+      "depth": 0.4,
+      "height": 3.2,
+      "y": 0,
+      "floor": 0,
+      "color": "#465666",
+      "material": "frostedConcrete",
+      "blackCap": true,
+      "cutawayLayer": "always"
+    },
+    {
+      "id": "cp-booth-n",
+      "x": 0,
+      "z": 10.6,
+      "width": 4.4,
+      "depth": 0.45,
+      "height": 3,
+      "y": 0,
+      "floor": 0,
+      "color": "#3f4f5e",
+      "material": "frostedConcrete",
+      "blackCap": true,
+      "cutawayLayer": "always"
+    },
+    {
+      "id": "cp-booth-w",
+      "x": -2.2,
+      "z": 12.2,
+      "width": 0.45,
+      "depth": 3.4,
+      "height": 3,
+      "y": 0,
+      "floor": 0,
+      "color": "#3f4f5e",
+      "material": "frostedConcrete",
+      "blackCap": true,
+      "cutawayLayer": "always"
+    },
+    {
+      "id": "sb-pier-w",
+      "x": -8.5,
+      "z": 7,
+      "width": 1.1,
+      "depth": 3.6,
+      "height": 3.6,
+      "y": 0,
+      "floor": 0,
+      "color": "#3c4a58",
+      "material": "frostedConcrete",
+      "blackCap": true,
+      "cutawayLayer": "always"
+    },
+    {
+      "id": "sb-pier-e",
+      "x": 8.5,
+      "z": 7,
+      "width": 1.1,
+      "depth": 3.6,
+      "height": 3.6,
+      "y": 0,
+      "floor": 0,
+      "color": "#3c4a58",
+      "material": "frostedConcrete",
+      "blackCap": true,
+      "cutawayLayer": "always"
+    },
+    {
+      "id": "sb-rail-n",
+      "x": 0,
+      "z": 4.9,
+      "width": 32,
+      "depth": 0.25,
+      "height": 1,
+      "y": 3.6,
+      "floor": 1,
+      "color": "#73899e",
+      "material": "frostedConcrete",
+      "blackCap": false,
+      "cutawayLayer": "always",
+      "isRailing": true
+    },
+    {
+      "id": "sb-rail-s",
+      "x": 0,
+      "z": 9.1,
+      "width": 32,
+      "depth": 0.25,
+      "height": 1,
+      "y": 3.6,
+      "floor": 1,
+      "color": "#73899e",
+      "material": "frostedConcrete",
+      "blackCap": false,
+      "cutawayLayer": "always",
+      "isRailing": true
+    },
+    {
+      "id": "wr-tower-n",
+      "x": -29,
+      "z": 1.8,
+      "width": 14,
+      "depth": 0.45,
+      "height": 2.6,
+      "y": 3.45,
+      "floor": 1,
+      "color": "#344250",
+      "material": "frostedConcrete",
+      "blackCap": true,
+      "buildingId": "war-room",
+      "cutawayLayer": "roof",
+      "solid": false
+    },
+    {
+      "id": "wr-tower-s",
+      "x": -29,
+      "z": 12.2,
+      "width": 14,
+      "depth": 0.45,
+      "height": 2.6,
+      "y": 3.45,
+      "floor": 1,
+      "color": "#344250",
+      "material": "frostedConcrete",
+      "blackCap": true,
+      "buildingId": "war-room",
+      "cutawayLayer": "roof",
+      "solid": false
+    },
+    {
+      "id": "wr-tower-w",
+      "x": -35.8,
+      "z": 7,
+      "width": 0.45,
+      "depth": 10.6,
+      "height": 2.6,
+      "y": 3.45,
+      "floor": 1,
+      "color": "#344250",
+      "material": "frostedConcrete",
+      "blackCap": true,
+      "buildingId": "war-room",
+      "cutawayLayer": "roof",
+      "solid": false
+    },
+    {
+      "id": "wr-tower-e",
+      "x": -22.2,
+      "z": 7,
+      "width": 0.45,
+      "depth": 10.6,
+      "height": 2.6,
+      "y": 3.45,
+      "floor": 1,
+      "color": "#344250",
+      "material": "frostedConcrete",
+      "blackCap": true,
+      "buildingId": "war-room",
+      "cutawayLayer": "roof",
+      "solid": false
     }
   ],
   "slabs": [
@@ -1485,7 +1703,7 @@
       "y": 3.3,
       "color": "#bfd0e2",
       "material": "snowPacked",
-      "roofProfile": "flat",
+      "roofProfile": "gable",
       "buildingId": "armory",
       "cutawayLayer": "roof"
     },
@@ -1499,7 +1717,7 @@
       "y": 3.3,
       "color": "#c3d4e6",
       "material": "snowPacked",
-      "roofProfile": "flat",
+      "roofProfile": "shed",
       "buildingId": "weapons-lab",
       "cutawayLayer": "roof"
     },
@@ -1515,6 +1733,56 @@
       "material": "pouredConcrete",
       "cutawayLayer": "always",
       "walkableFloor": 1
+    },
+    {
+      "id": "bw-z1-roof",
+      "x": 3.5,
+      "z": 26,
+      "width": 3.6,
+      "depth": 5.4,
+      "thickness": 0.35,
+      "y": 3.25,
+      "color": "#586a7c",
+      "material": "frostedConcrete",
+      "cutawayLayer": "always"
+    },
+    {
+      "id": "cp-canopy",
+      "x": 0,
+      "z": 12.2,
+      "width": 5.4,
+      "depth": 4.2,
+      "thickness": 0.35,
+      "y": 3.15,
+      "color": "#4f6274",
+      "material": "pouredConcrete",
+      "cutawayLayer": "always"
+    },
+    {
+      "id": "skybridge-central",
+      "x": 0,
+      "z": 7,
+      "width": 32.4,
+      "depth": 4.4,
+      "thickness": 0.4,
+      "y": 3.6,
+      "color": "#516273",
+      "material": "pouredConcrete",
+      "cutawayLayer": "always"
+    },
+    {
+      "id": "wr-tower-roof",
+      "x": -29,
+      "z": 7,
+      "width": 14.8,
+      "depth": 11.4,
+      "thickness": 0.4,
+      "y": 6.1,
+      "color": "#cad9e8",
+      "material": "snowPacked",
+      "roofProfile": "flat",
+      "buildingId": "war-room",
+      "cutawayLayer": "roof"
     }
   ],
   "ramps": [
@@ -2026,7 +2294,7 @@
     {
       "id": "fr-propane-tank",
       "kind": "propaneTank",
-      "x": 30,
+      "x": 32.5,
       "z": -3.35,
       "y": 0,
       "width": 1.15,
@@ -2041,36 +2309,36 @@
     {
       "id": "fr-sand-1",
       "kind": "sandbagWall",
-      "x": 36,
-      "z": -2.8,
+      "x": 38,
+      "z": -5.2,
       "y": 0,
-      "width": 3.4,
-      "height": 1.1,
-      "depth": 0.9,
+      "width": 2,
+      "height": 1.65,
+      "depth": 0.85,
       "color": "#8b836f",
       "floor": 0,
       "solid": true,
-      "rotationY": 0
+      "rotationY": 1.5707963267948966
     },
     {
       "id": "fr-sand-2",
       "kind": "sandbagWall",
-      "x": 40,
-      "z": -2.8,
+      "x": 38,
+      "z": -6.8,
       "y": 0,
-      "width": 3.4,
-      "height": 1.1,
-      "depth": 0.9,
+      "width": 2,
+      "height": 1.65,
+      "depth": 0.85,
       "color": "#8b836f",
       "floor": 0,
       "solid": true,
-      "rotationY": 0
+      "rotationY": 1.5707963267948966
     },
     {
       "id": "p-5",
       "kind": "rangeTarget",
-      "x": 27.5,
-      "z": -7.2,
+      "x": 36.2,
+      "z": -5,
       "y": 0,
       "width": 0.75,
       "height": 1.55,
@@ -2078,13 +2346,13 @@
       "color": "#4b5a69",
       "floor": 0,
       "solid": false,
-      "rotationY": 0
+      "rotationY": 1.5707963267948966
     },
     {
       "id": "p-6",
       "kind": "rangeTarget",
-      "x": 30,
-      "z": -7.2,
+      "x": 36.2,
+      "z": -6,
       "y": 0,
       "width": 0.75,
       "height": 1.55,
@@ -2092,13 +2360,13 @@
       "color": "#4b5a69",
       "floor": 0,
       "solid": false,
-      "rotationY": 0
+      "rotationY": 1.5707963267948966
     },
     {
       "id": "p-7",
       "kind": "rangeTarget",
-      "x": 32.5,
-      "z": -7.2,
+      "x": 36.2,
+      "z": -7,
       "y": 0,
       "width": 0.75,
       "height": 1.55,
@@ -2106,7 +2374,7 @@
       "color": "#4b5a69",
       "floor": 0,
       "solid": false,
-      "rotationY": 0
+      "rotationY": 1.5707963267948966
     },
     {
       "id": "prop-hs-cb-1",
@@ -2293,8 +2561,8 @@
     {
       "id": "cy-snowplow",
       "kind": "snowplow",
-      "x": -5,
-      "z": 7,
+      "x": 7.4,
+      "z": 14,
       "y": 0,
       "width": 3,
       "height": 2.3,
@@ -2302,7 +2570,7 @@
       "color": "#d48d26",
       "floor": 0,
       "solid": true,
-      "rotationY": 0.45
+      "rotationY": 0.25
     },
     {
       "id": "cy-gen-1",
@@ -2336,7 +2604,7 @@
     {
       "id": "uy-snowplow",
       "kind": "snowplow",
-      "x": 6,
+      "x": 10.5,
       "z": -17,
       "y": 0,
       "width": 2.8,
@@ -2345,13 +2613,13 @@
       "color": "#c48122",
       "floor": 0,
       "solid": true,
-      "rotationY": -0.6
+      "rotationY": -0.35
     },
     {
       "id": "ext-snowcat",
       "kind": "snowcat",
-      "x": -4.2,
-      "z": -38.8,
+      "x": -3.5,
+      "z": -38.6,
       "y": 0,
       "width": 3.2,
       "height": 2.4,
@@ -3694,8 +3962,8 @@
     {
       "id": "p-115",
       "kind": "jerseyBarrier",
-      "x": -3,
-      "z": -35.5,
+      "x": -9.5,
+      "z": -35.6,
       "y": 0,
       "width": 2.6,
       "height": 0.95,
@@ -3708,8 +3976,8 @@
     {
       "id": "p-116",
       "kind": "jerseyBarrier",
-      "x": 3,
-      "z": -35.5,
+      "x": 9.5,
+      "z": -35.6,
       "y": 0,
       "width": 2.6,
       "height": 0.95,
@@ -5606,6 +5874,602 @@
       "rotationY": 0,
       "buildingId": "weapons-lab",
       "cutawayLayer": "always"
+    },
+    {
+      "id": "fr-bench-1",
+      "kind": "sandbagWall",
+      "x": 23.4,
+      "z": -5.1,
+      "y": 0,
+      "width": 0.7,
+      "height": 0.95,
+      "depth": 1.5,
+      "color": "#807966",
+      "floor": 0,
+      "solid": true,
+      "rotationY": 0
+    },
+    {
+      "id": "fr-bench-2",
+      "kind": "sandbagWall",
+      "x": 23.4,
+      "z": -6.9,
+      "y": 0,
+      "width": 0.7,
+      "height": 0.95,
+      "depth": 1.5,
+      "color": "#807966",
+      "floor": 0,
+      "solid": true,
+      "rotationY": 0
+    },
+    {
+      "id": "ois-heli-pad",
+      "kind": "hazardDecal",
+      "x": 0,
+      "z": -17,
+      "y": 0.014,
+      "width": 7.4,
+      "height": 0.04,
+      "depth": 7.4,
+      "color": "#d8a62a",
+      "floor": 0,
+      "solid": false,
+      "rotationY": 0
+    },
+    {
+      "id": "ois-gate-inner-strip",
+      "kind": "hazardDecal",
+      "x": 0,
+      "z": -4.6,
+      "y": 0.014,
+      "width": 8.8,
+      "height": 0.04,
+      "depth": 0.9,
+      "color": "#d8a62a",
+      "floor": 0,
+      "solid": false,
+      "rotationY": 0
+    },
+    {
+      "id": "ois-gate-outer-strip",
+      "kind": "hazardDecal",
+      "x": 0,
+      "z": -33.2,
+      "y": 0.014,
+      "width": 8.8,
+      "height": 0.04,
+      "depth": 0.9,
+      "color": "#d8a62a",
+      "floor": 0,
+      "solid": false,
+      "rotationY": 0
+    },
+    {
+      "id": "ois-bay-cold",
+      "kind": "hazardDecal",
+      "x": -6,
+      "z": 19.2,
+      "y": 0.014,
+      "width": 4.2,
+      "height": 0.04,
+      "depth": 1.2,
+      "color": "#4da8c4",
+      "floor": 0,
+      "solid": false,
+      "rotationY": 0
+    },
+    {
+      "id": "ois-bay-war",
+      "kind": "hazardDecal",
+      "x": -15.1,
+      "z": 7,
+      "y": 0.014,
+      "width": 1.4,
+      "height": 0.04,
+      "depth": 4,
+      "color": "#d8a62a",
+      "floor": 0,
+      "solid": false,
+      "rotationY": 0
+    },
+    {
+      "id": "ois-bay-pers",
+      "kind": "hazardDecal",
+      "x": 15.1,
+      "z": 7,
+      "y": 0.014,
+      "width": 1.4,
+      "height": 0.04,
+      "depth": 4,
+      "color": "#d8a62a",
+      "floor": 0,
+      "solid": false,
+      "rotationY": 0
+    },
+    {
+      "id": "ois-bay-arm",
+      "kind": "hazardDecal",
+      "x": -17,
+      "z": -17,
+      "y": 0.014,
+      "width": 1.4,
+      "height": 0.04,
+      "depth": 4.2,
+      "color": "#c84a3c",
+      "floor": 0,
+      "solid": false,
+      "rotationY": 0
+    },
+    {
+      "id": "ois-bay-lab",
+      "kind": "hazardDecal",
+      "x": 17,
+      "z": -17,
+      "y": 0.014,
+      "width": 1.4,
+      "height": 0.04,
+      "depth": 4.2,
+      "color": "#4da8c4",
+      "floor": 0,
+      "solid": false,
+      "rotationY": 0
+    },
+    {
+      "id": "ois-extract-pad",
+      "kind": "hazardDecal",
+      "x": 0.4,
+      "z": -38.2,
+      "y": 0.014,
+      "width": 5.2,
+      "height": 0.04,
+      "depth": 3.4,
+      "color": "#46c8e0",
+      "floor": 0,
+      "solid": false,
+      "rotationY": 0
+    },
+    {
+      "id": "cp-desk",
+      "kind": "desk",
+      "x": -0.6,
+      "z": 11.7,
+      "y": 0,
+      "width": 1.8,
+      "height": 0.85,
+      "depth": 0.9,
+      "color": "#23303c",
+      "accentColor": "#4cc9f0",
+      "floor": 0,
+      "solid": true,
+      "rotationY": 0
+    },
+    {
+      "id": "cp-monitor",
+      "kind": "tempDisplay",
+      "x": 0,
+      "z": 10.95,
+      "y": 1.1,
+      "width": 1.5,
+      "height": 0.8,
+      "depth": 0.16,
+      "color": "#101820",
+      "floor": 0,
+      "solid": false,
+      "rotationY": 0
+    },
+    {
+      "id": "cp-chicane-w",
+      "kind": "jerseyBarrier",
+      "x": -5.8,
+      "z": 13.5,
+      "y": 0,
+      "width": 2.8,
+      "height": 1,
+      "depth": 0.65,
+      "color": "#8f9daa",
+      "floor": 0,
+      "solid": true,
+      "rotationY": 0
+    },
+    {
+      "id": "cp-chicane-e",
+      "kind": "jerseyBarrier",
+      "x": 5.8,
+      "z": 10.8,
+      "y": 0,
+      "width": 2.8,
+      "height": 1,
+      "depth": 0.65,
+      "color": "#8f9daa",
+      "floor": 0,
+      "solid": true,
+      "rotationY": 0
+    },
+    {
+      "id": "sb-roof-unit-1",
+      "kind": "roofUnit",
+      "x": -4,
+      "z": 7,
+      "y": 3.65,
+      "width": 2.2,
+      "height": 1.1,
+      "depth": 1.8,
+      "color": "#465664",
+      "floor": 1,
+      "solid": false,
+      "cutawayLayer": "always"
+    },
+    {
+      "id": "sb-srv-1",
+      "kind": "serverRack",
+      "x": 4.2,
+      "z": 7,
+      "y": 3.65,
+      "width": 1.8,
+      "height": 1.9,
+      "depth": 1.1,
+      "color": "#1e2832",
+      "accentColor": "#38d8f5",
+      "floor": 1,
+      "solid": false,
+      "cutawayLayer": "always"
+    },
+    {
+      "color": "#4e5f70",
+      "floor": 1,
+      "solid": false,
+      "rotationY": 0,
+      "cutawayLayer": "roof",
+      "id": "rf-wr-hvac-1",
+      "kind": "roofUnit",
+      "x": -31.5,
+      "z": 7,
+      "y": 6.5,
+      "width": 3,
+      "height": 1.2,
+      "depth": 2.2,
+      "buildingId": "war-room"
+    },
+    {
+      "color": "#4e5f70",
+      "floor": 1,
+      "solid": false,
+      "rotationY": 0,
+      "cutawayLayer": "roof",
+      "id": "rf-wr-mast",
+      "kind": "lightPole",
+      "x": -25.2,
+      "z": 5,
+      "y": 6.5,
+      "width": 0.35,
+      "height": 4.4,
+      "depth": 0.35,
+      "buildingId": "war-room"
+    },
+    {
+      "color": "#101820",
+      "floor": 1,
+      "solid": false,
+      "rotationY": 0,
+      "cutawayLayer": "roof",
+      "id": "rf-wr-disp",
+      "kind": "tempDisplay",
+      "x": -22,
+      "z": 7,
+      "y": 4.5,
+      "width": 0.16,
+      "height": 0.9,
+      "depth": 3.6,
+      "buildingId": "war-room"
+    },
+    {
+      "color": "#4e5f70",
+      "floor": 1,
+      "solid": false,
+      "rotationY": 0,
+      "cutawayLayer": "roof",
+      "id": "rf-cb-hvac-1",
+      "kind": "roofUnit",
+      "x": -20,
+      "z": 29,
+      "y": 3.65,
+      "width": 2.8,
+      "height": 1.1,
+      "depth": 2.2,
+      "buildingId": "cold-block"
+    },
+    {
+      "color": "#4e5f70",
+      "floor": 1,
+      "solid": false,
+      "rotationY": 0,
+      "cutawayLayer": "roof",
+      "id": "rf-cb-hvac-2",
+      "kind": "roofUnit",
+      "x": -6,
+      "z": 32,
+      "y": 3.65,
+      "width": 2.2,
+      "height": 1,
+      "depth": 2,
+      "buildingId": "cold-block"
+    },
+    {
+      "color": "#4e5f70",
+      "floor": 1,
+      "solid": false,
+      "rotationY": 0,
+      "cutawayLayer": "roof",
+      "id": "rf-mh-hvac-1",
+      "kind": "roofUnit",
+      "x": 16,
+      "z": 29,
+      "y": 3.65,
+      "width": 2.6,
+      "height": 1.1,
+      "depth": 2.2,
+      "buildingId": "mess-hall"
+    },
+    {
+      "color": "#4e5f70",
+      "floor": 1,
+      "solid": false,
+      "rotationY": 0,
+      "cutawayLayer": "roof",
+      "id": "rf-pa-hvac-1",
+      "kind": "roofUnit",
+      "x": 25,
+      "z": 7,
+      "y": 3.65,
+      "width": 2.8,
+      "height": 1.15,
+      "depth": 2.4,
+      "buildingId": "personnel-admin"
+    },
+    {
+      "color": "#4e5f70",
+      "floor": 1,
+      "solid": false,
+      "rotationY": 0,
+      "cutawayLayer": "roof",
+      "id": "rf-pa-hvac-2",
+      "kind": "roofUnit",
+      "x": 34,
+      "z": 7,
+      "y": 3.65,
+      "width": 2.4,
+      "height": 1.05,
+      "depth": 2,
+      "buildingId": "personnel-admin"
+    },
+    {
+      "color": "#4e5f70",
+      "floor": 1,
+      "solid": false,
+      "rotationY": 0,
+      "cutawayLayer": "roof",
+      "id": "rf-arm-hvac-1",
+      "kind": "roofUnit",
+      "x": -30,
+      "z": -17,
+      "y": 3.65,
+      "width": 2.6,
+      "height": 1.1,
+      "depth": 2.2,
+      "buildingId": "armory"
+    },
+    {
+      "color": "#4e5f70",
+      "floor": 1,
+      "solid": false,
+      "rotationY": 0,
+      "cutawayLayer": "roof",
+      "id": "rf-lab-hvac-1",
+      "kind": "roofUnit",
+      "x": 30,
+      "z": -17,
+      "y": 3.65,
+      "width": 2.8,
+      "height": 1.2,
+      "depth": 2.2,
+      "buildingId": "weapons-lab"
+    },
+    {
+      "id": "ois-bollard-1",
+      "kind": "bollard",
+      "x": -5.1,
+      "z": 16.5,
+      "y": 0,
+      "width": 0.35,
+      "height": 0.95,
+      "depth": 0.35,
+      "color": "#c9a032",
+      "floor": 0,
+      "solid": true,
+      "rotationY": 0
+    },
+    {
+      "id": "ois-bollard-2",
+      "kind": "bollard",
+      "x": 5.1,
+      "z": 16.5,
+      "y": 0,
+      "width": 0.35,
+      "height": 0.95,
+      "depth": 0.35,
+      "color": "#c9a032",
+      "floor": 0,
+      "solid": true,
+      "rotationY": 0
+    },
+    {
+      "id": "ois-bollard-3",
+      "kind": "bollard",
+      "x": -5.1,
+      "z": 9.5,
+      "y": 0,
+      "width": 0.35,
+      "height": 0.95,
+      "depth": 0.35,
+      "color": "#c9a032",
+      "floor": 0,
+      "solid": true,
+      "rotationY": 0
+    },
+    {
+      "id": "ois-bollard-4",
+      "kind": "bollard",
+      "x": 5.1,
+      "z": 9.5,
+      "y": 0,
+      "width": 0.35,
+      "height": 0.95,
+      "depth": 0.35,
+      "color": "#c9a032",
+      "floor": 0,
+      "solid": true,
+      "rotationY": 0
+    },
+    {
+      "id": "ois-bollard-5",
+      "kind": "bollard",
+      "x": -5.1,
+      "z": -6.2,
+      "y": 0,
+      "width": 0.35,
+      "height": 0.95,
+      "depth": 0.35,
+      "color": "#c9a032",
+      "floor": 0,
+      "solid": true,
+      "rotationY": 0
+    },
+    {
+      "id": "ois-bollard-6",
+      "kind": "bollard",
+      "x": 5.1,
+      "z": -6.2,
+      "y": 0,
+      "width": 0.35,
+      "height": 0.95,
+      "depth": 0.35,
+      "color": "#c9a032",
+      "floor": 0,
+      "solid": true,
+      "rotationY": 0
+    },
+    {
+      "id": "ois-bollard-7",
+      "kind": "bollard",
+      "x": -5.1,
+      "z": -24.8,
+      "y": 0,
+      "width": 0.35,
+      "height": 0.95,
+      "depth": 0.35,
+      "color": "#c9a032",
+      "floor": 0,
+      "solid": true,
+      "rotationY": 0
+    },
+    {
+      "id": "ois-bollard-8",
+      "kind": "bollard",
+      "x": 5.1,
+      "z": -24.8,
+      "y": 0,
+      "width": 0.35,
+      "height": 0.95,
+      "depth": 0.35,
+      "color": "#c9a032",
+      "floor": 0,
+      "solid": true,
+      "rotationY": 0
+    },
+    {
+      "id": "ois-bollard-9",
+      "kind": "bollard",
+      "x": 3.5,
+      "z": 22.7,
+      "y": 0,
+      "width": 0.35,
+      "height": 0.95,
+      "depth": 0.35,
+      "color": "#c9a032",
+      "floor": 0,
+      "solid": true,
+      "rotationY": 0
+    },
+    {
+      "id": "ois-bollard-10",
+      "kind": "bollard",
+      "x": 3.5,
+      "z": 29.3,
+      "y": 0,
+      "width": 0.35,
+      "height": 0.95,
+      "depth": 0.35,
+      "color": "#c9a032",
+      "floor": 0,
+      "solid": true,
+      "rotationY": 0
+    },
+    {
+      "id": "ois-heli-b1",
+      "kind": "jerseyBarrier",
+      "x": -6.8,
+      "z": -13.2,
+      "y": 0,
+      "width": 2.6,
+      "height": 0.95,
+      "depth": 0.65,
+      "color": "#7a8a99",
+      "floor": 0,
+      "solid": true,
+      "rotationY": 0
+    },
+    {
+      "id": "ois-heli-b2",
+      "kind": "jerseyBarrier",
+      "x": 6.8,
+      "z": -20.8,
+      "y": 0,
+      "width": 2.6,
+      "height": 0.95,
+      "depth": 0.65,
+      "color": "#7a8a99",
+      "floor": 0,
+      "solid": true,
+      "rotationY": 0
+    },
+    {
+      "id": "ois-wire-n1",
+      "kind": "barbedWireFence",
+      "x": -18,
+      "z": -35.2,
+      "y": 0,
+      "width": 14,
+      "height": 1.05,
+      "depth": 0.45,
+      "color": "#8ca2b8",
+      "floor": 0,
+      "solid": false,
+      "rotationY": 0
+    },
+    {
+      "id": "ois-wire-n2",
+      "kind": "barbedWireFence",
+      "x": 18,
+      "z": -35.2,
+      "y": 0,
+      "width": 14,
+      "height": 1.05,
+      "depth": 0.45,
+      "color": "#8ca2b8",
+      "floor": 0,
+      "solid": false,
+      "rotationY": 0
     }
   ],
   "lights": [
@@ -5873,20 +6737,20 @@
     {
       "id": "cy-merc-1",
       "name": "Yard Merc A",
-      "x": -10,
-      "z": 9,
+      "x": -10.5,
+      "z": 12.2,
       "floor": 0,
       "waypoints": [
         {
-          "x": -10,
-          "z": 9
+          "x": -10.5,
+          "z": 12.2
         },
         {
-          "x": 10,
-          "z": 9
+          "x": -10.5,
+          "z": 2
         },
         {
-          "x": 10,
+          "x": -5.2,
           "z": 2
         }
       ]
@@ -5894,16 +6758,20 @@
     {
       "id": "cy-merc-2",
       "name": "Yard Merc B",
-      "x": 9,
-      "z": 2,
+      "x": 10.5,
+      "z": 12.2,
       "floor": 0,
       "waypoints": [
         {
-          "x": 9,
+          "x": 10.5,
+          "z": 12.2
+        },
+        {
+          "x": 10.5,
           "z": 2
         },
         {
-          "x": -9,
+          "x": 5.2,
           "z": 2
         }
       ]
@@ -6017,20 +6885,24 @@
       "role": "radio",
       "radioCheckInSec": 22,
       "x": 0,
-      "z": -15,
+      "z": -12.5,
       "floor": 0,
       "waypoints": [
         {
-          "x": 0,
-          "z": -15
+          "x": -5.2,
+          "z": -12.5
         },
         {
-          "x": -8,
-          "z": -19
+          "x": 5.2,
+          "z": -12.5
         },
         {
-          "x": 8,
-          "z": -19
+          "x": 5.2,
+          "z": -21.5
+        },
+        {
+          "x": -5.2,
+          "z": -21.5
         }
       ]
     },
@@ -6093,47 +6965,47 @@
     {
       "id": "fr-shooter-1",
       "name": "Range Shooter 01",
-      "x": 27.5,
+      "x": 22,
       "z": -5.1,
       "floor": 0,
-      "yaw": 3.141592653589793,
+      "yaw": 1.5707963267948966,
       "patrolWaitSec": 4.5,
       "waypoints": [
         {
-          "x": 27.5,
+          "x": 22,
           "z": -5.1
         },
         {
-          "x": 26.2,
+          "x": 21,
           "z": -5.1
         }
       ],
       "firingRangeTarget": {
-        "x": 27.5,
-        "z": -7.2
+        "x": 36.2,
+        "z": -5.1
       }
     },
     {
       "id": "fr-shooter-2",
       "name": "Range Shooter 02",
-      "x": 32.5,
-      "z": -5.1,
+      "x": 22,
+      "z": -6.9,
       "floor": 0,
-      "yaw": 3.141592653589793,
+      "yaw": 1.5707963267948966,
       "patrolWaitSec": 4.2,
       "waypoints": [
         {
-          "x": 32.5,
-          "z": -5.1
+          "x": 22,
+          "z": -6.9
         },
         {
-          "x": 33.8,
-          "z": -5.1
+          "x": 21,
+          "z": -6.9
         }
       ],
       "firingRangeTarget": {
-        "x": 32.5,
-        "z": -7.2
+        "x": 36.2,
+        "z": -6.9
       }
     }
   ],
@@ -6206,8 +7078,8 @@
       "id": "zone-firing-range",
       "kind": "firingRange",
       "x": 30,
-      "z": -2,
-      "radius": 11.5,
+      "z": -5,
+      "radius": 13.5,
       "floor": 0
     }
   ],
@@ -6375,9 +7247,9 @@
     }
   ],
   "extraction": {
-    "x": -3.2,
+    "x": 0.4,
     "z": -38.2,
-    "radius": 4.4
+    "radius": 4.8
   },
   "tools": [
     {
@@ -6469,7 +7341,7 @@
       "id": "breach-inner-propane",
       "kind": "propane",
       "wallId": "wall-inner-propane-gap",
-      "x": 30,
+      "x": 32.5,
       "z": -3.35,
       "floor": 0,
       "requiresTool": "lighter",
