@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import saltgateRaw from '../src/compounds/saltgate-annex.json';
-import { extractCompoundColliders } from '../src/game/collision';
+import { extractCompoundColliders, resolveCircleAABBs } from '../src/game/collision';
 import { createGuardManager } from '../src/game/guards';
 import { buildCompoundNavGrids, buildFloorNavGrid } from '../src/game/navGrid';
 import { createSearchlightManager } from '../src/game/searchlights';
+import { computeVisionConeSamples } from '../src/game/visibility';
 import type { CompoundData } from '../src/types/compound';
 
 const compound = saltgateRaw as unknown as CompoundData;
@@ -160,6 +161,130 @@ describe('saltgate-annex.json integrity, reachability & gameplay invariants', ()
         throw new Error(
           `Detected at t=${((i + 1) * 0.05).toFixed(2)}s! guards=${who.join(',')} sl=${sRes.highestDetection}`,
         );
+      }
+    }
+  });
+
+  it('keeps both Gatehouse Overpass stair landings open on Floor 1 and lets player reach term-gatehouse', () => {
+    const cols = extractCompoundColliders(compound);
+    const radius = 0.42;
+
+    // Walk straight from top of west & east stairs onto the overpass deck without hitting any railing
+    for (const stairX of [-12.6, 12.6]) {
+      for (let z = -27.5; z >= -30.5; z -= 0.25) {
+        const res = resolveCircleAABBs(stairX, z, radius, cols, 1);
+        expect(
+          Math.abs(res.x - stairX),
+          `west/east stair X blocked at (${stairX}, ${z})`,
+        ).toBeLessThan(0.05);
+        expect(
+          Math.abs(res.z - z),
+          `stair entry Z blocked at (${stairX}, ${z})`,
+        ).toBeLessThan(0.05);
+      }
+    }
+
+    // Walk across the entire overpass from west landing through term-gatehouse to east landing
+    for (let x = -12.6; x <= 12.6; x += 0.5) {
+      const res = resolveCircleAABBs(x, -30.5, radius, cols, 1);
+      expect(
+        Math.hypot(res.x - x, res.z - -30.5),
+        `overpass blocked at (${x}, -30.5)`,
+      ).toBeLessThan(0.05);
+    }
+
+    // Floor-1 gatehouse terminal exists and is visible
+    const term = compound.terminalLinks.find((t) => t.id === 'term-gatehouse');
+    expect(term).toBeDefined();
+    expect(term?.floor).toBe(1);
+    const resTerm = resolveCircleAABBs(term!.x, term!.z, radius, cols, 1);
+    expect(Math.hypot(resTerm.x - term!.x, resTerm.z - term!.z)).toBeLessThan(0.05);
+  });
+
+  it('keeps all 3 Saltgate cameras unobstructed with wide readable vision cones', () => {
+    const cols = extractCompoundColliders(compound);
+    for (const cam of compound.cameras) {
+      const inside = cols.filter(
+        (c) =>
+          c.active !== false &&
+          c.floor === cam.floor &&
+          (c.height ?? 0) > 1.2 &&
+          cam.x >= c.minX &&
+          cam.x <= c.maxX &&
+          cam.z >= c.minZ &&
+          cam.z <= c.maxZ,
+      );
+      expect(
+        inside.map((i) => i.id),
+        `camera ${cam.id} embedded inside collider`,
+      ).toEqual([]);
+
+      const samples = computeVisionConeSamples(
+        cam.x,
+        cam.z,
+        cam.yaw,
+        (cam.fovDeg ?? 60) * (Math.PI / 180),
+        cam.range ?? 12,
+        18,
+        cols,
+        cam.floor ?? 0,
+        'full',
+      );
+      const maxFrac = Math.max(...samples.map((s) => s.frac));
+      const avgFrac = samples.reduce((a, s) => a + s.frac, 0) / samples.length;
+      expect(maxFrac, `camera ${cam.id} maxFrac too short`).toBeGreaterThanOrEqual(0.65);
+      expect(avgFrac, `camera ${cam.id} avgFrac too short`).toBeGreaterThanOrEqual(0.45);
+    }
+  });
+
+  it('furnishes all 6 enclosed buildings (>=18 props) and Gatehouse Floor 1 (>=5 props) cleanly', () => {
+    for (const b of compound.buildings) {
+      const fp = b.footprint;
+      const inside = compound.props.filter(
+        (p) => p.x >= fp.minX && p.x <= fp.maxX && p.z >= fp.minZ && p.z <= fp.maxZ,
+      );
+      if (b.id === 'gatehouse') {
+        expect(
+          inside.filter((p) => p.floor === 1).length,
+          'gatehouse should have >=5 floor-1 props',
+        ).toBeGreaterThanOrEqual(5);
+      } else {
+        expect(inside.length, `${b.id} should have >=18 props`).toBeGreaterThanOrEqual(18);
+      }
+    }
+
+    // Run 10s headless patrol with player far outside bounds to verify zero guards get trapped
+    const cols = extractCompoundColliders(compound);
+    const gm = createGuardManager(compound, cols);
+    const starts = gm.guards.map((g) => ({ id: g.id, x: g.x, z: g.z }));
+    const maxMoved = new Map<string, number>();
+    for (let i = 0; i < 200; i++) {
+      gm.update(0.05, {
+        x: -1,
+        y: 0,
+        z: 32.8,
+        floor: 0,
+        crouched: false,
+        moving: false,
+        alive: false,
+      });
+      for (let j = 0; j < gm.guards.length; j++) {
+        const g = gm.guards[j];
+        const s = starts[j];
+        const d = Math.hypot(g.x - s.x, g.z - s.z);
+        if (d > (maxMoved.get(g.id) ?? 0)) maxMoved.set(g.id, d);
+        expect(
+          g.x >= compound.bounds.minX &&
+            g.x <= compound.bounds.maxX &&
+            g.z >= compound.bounds.minZ &&
+            g.z <= compound.bounds.maxZ,
+          `guard ${g.id} left bounds`,
+        ).toBe(true);
+      }
+    }
+    for (const g of gm.guards) {
+      if (g.waypoints.length >= 2) {
+        expect(maxMoved.get(g.id) ?? 0, `guard ${g.id} did not move on patrol`).toBeGreaterThan(0.5);
       }
     }
   });

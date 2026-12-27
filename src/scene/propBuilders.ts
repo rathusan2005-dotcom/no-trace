@@ -1453,13 +1453,13 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
         driftMat,
       );
       mound.position.y = p.height * 0.5;
-      reg(mound, driftMat, 0.32, 1, false, true);
+      reg(mound, driftMat, 0, 1, false, true);
       const cap = new THREE.Mesh(
         new THREE.BoxGeometry(p.width * 0.76, p.height * 0.45, p.depth * 0.72),
         driftMat,
       );
       cap.position.y = p.height * 0.95;
-      reg(cap, driftMat, 0.18, 1, false, true);
+      reg(cap, driftMat, 0, 1, false, true);
       break;
     }
 
@@ -1494,14 +1494,14 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
         );
         const ty = p.height * (0.34 + i * 0.22);
         cone.position.y = ty;
-        reg(cone, foliageMat, 0.55);
+        reg(cone, foliageMat, 0, 1, i === 0, true);
 
         const cap = new THREE.Mesh(
           new THREE.ConeGeometry(tierR * 0.72, tierH * 0.34, 7),
           snowCapMat,
         );
         cap.position.y = ty + tierH * 0.34;
-        reg(cap, snowCapMat, 0.15, 1, false, true);
+        reg(cap, snowCapMat, 0, 1, false, true);
       }
       break;
     }
@@ -1578,15 +1578,28 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
       cab.position.set(0, p.height * 0.82, p.depth * 0.12);
       reg(cab, glassMat, 0.75);
 
-      // Idling white headlights on the ridge Snowcat
+      // Lightweight idling white headlights (emissive lenses + additive beam cones; zero global SpotLight cost)
+      const lensMat = new THREE.MeshBasicMaterial({ color: 0xf4f9ff });
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: 0xe6f3ff,
+        transparent: true,
+        opacity: 0.14,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      });
       for (const sx of [-0.62, 0.62]) {
-        const hl = new THREE.SpotLight(0xf0f7ff, 44, 16, Math.PI * 0.22, 0.62, 1.35);
-        hl.castShadow = false;
-        hl.position.set(sx, p.height * 0.5, p.depth * 0.48);
-        const tgt = new THREE.Object3D();
-        tgt.position.set(sx * 1.4, 0, p.depth * 0.48 + 10);
-        group.add(hl, tgt);
-        hl.target = tgt;
+        const lens = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.08), lensMat);
+        lens.position.set(sx, p.height * 0.5, p.depth * 0.45);
+        group.add(lens);
+
+        const beamGeo = new THREE.ConeGeometry(1.1, 6.5, 10, 1, true);
+        beamGeo.translate(0, -3.25, 0);
+        beamGeo.rotateX(-Math.PI * 0.5);
+        const beam = new THREE.Mesh(beamGeo, beamMat);
+        beam.position.set(sx, p.height * 0.48, p.depth * 0.46);
+        beam.rotation.x = 0.12;
+        group.add(beam);
       }
       break;
     }
@@ -1624,7 +1637,7 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
       const corkMat = new THREE.MeshStandardMaterial({ color: p.color ?? '#8b633c', roughness: 0.92 });
       const frame = new THREE.Mesh(new THREE.BoxGeometry(p.width, p.height, p.depth), frameMat);
       frame.position.y = p.height * 0.5;
-      reg(frame, frameMat, 0.8);
+      reg(frame, frameMat, 0.8, 1, false, true);
       const board = new THREE.Mesh(
         new THREE.BoxGeometry(p.width * 0.9, p.height * 0.84, p.depth + 0.02),
         corkMat,
@@ -1714,7 +1727,7 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
       });
       const box = new THREE.Mesh(new THREE.BoxGeometry(p.width, p.height, p.depth), boxMat);
       box.position.y = p.height * 0.5;
-      reg(box, boxMat, 0.82);
+      reg(box, boxMat, 0.82, 1, false, true);
       const crossMat = new THREE.MeshBasicMaterial({ color: 0x38d97c });
       const c1 = new THREE.Mesh(new THREE.BoxGeometry(p.width * 0.45, 0.04, p.depth * 0.16), crossMat);
       const c2 = new THREE.Mesh(new THREE.BoxGeometry(p.width * 0.16, 0.04, p.depth * 0.45), crossMat);

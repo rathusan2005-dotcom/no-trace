@@ -1438,11 +1438,16 @@ export function createGuardManager(
       for (const g of guards) {
         if (!g.alive || g.state === 'Alert' || g.footprintCooldown > 0) continue;
         let freshest: SnowFootprint | null = null;
+        const maxR = Math.min(g.sightRange, 8.5);
+        const maxRSq = maxR * maxR;
         for (const p of prints) {
           if (!p.isPlayer) continue;
           if (!p.permanent && p.age >= p.fadeSec) continue;
           if (p.floor !== g.floor) continue;
-          if (!isPointInVisionCone(g.x, g.z, g.yaw, g.fovRad, Math.min(g.sightRange, 8.5), p.x, p.z)) {
+          const dx = p.x - g.x;
+          const dz = p.z - g.z;
+          if (dx * dx + dz * dz > maxRSq) continue;
+          if (!isPointInVisionCone(g.x, g.z, g.yaw, g.fovRad, maxR, p.x, p.z)) {
             continue;
           }
           if (!hasLineOfSight(g.x, g.z, p.x, p.z, resolvedColliders, g.floor, true, smokeClouds)) {

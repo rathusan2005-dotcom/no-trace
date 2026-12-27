@@ -416,6 +416,7 @@ export function createGameEngine(
   let toastTone: 'info' | 'warn' | 'alert' = 'info';
   let toastTimer = 0;
   let searchlightAlarmTimer = 0;
+  let footprintCheckTimer = 0;
   let rafId: number | null = null;
   let lastTime = 0;
   let elapsedTime = 0;
@@ -540,6 +541,7 @@ export function createGameEngine(
       if (!inFootprint) continue;
       const runtime = built.cutaways.get(b.id);
       if (!runtime) continue;
+      if (runtime.roof.length === 0) return 1;
       if (floor === 1) {
         return runtime.currentUpperOpacity * (1 - runtime.currentRoofOpacity);
       }
@@ -745,6 +747,7 @@ export function createGameEngine(
     hitFlash = 0;
     focusBlend = 0;
     searchlightAlarmTimer = 0;
+    footprintCheckTimer = 0;
     aimingLure = false;
     compoundAlert = 'Patrol';
     cameraRig.clearTrauma();
@@ -776,6 +779,7 @@ export function createGameEngine(
     }
     searchlightManager.reset();
     searchlightAlarmTimer = 0;
+    footprintCheckTimer = 0;
     focusBlend = 0;
     lastFocusDepleted = false;
     hitFlash = 0;
@@ -2552,10 +2556,14 @@ export function createGameEngine(
       footprintManager.update(simDt);
       atmosphere.syncFootprints(footprintManager.getAllPrints(), getCutawayOpacityAt);
       if (simDt > 0) {
-        guardManager.checkFootprints(
-          footprintManager.getDetectablePlayerPrints(),
-          smokeSystem.getOccluders(),
-        );
+        footprintCheckTimer -= simDt;
+        if (footprintCheckTimer <= 0) {
+          footprintCheckTimer = 0.15;
+          guardManager.checkFootprints(
+            footprintManager.getDetectablePlayerPrints(),
+            smokeSystem.getOccluders(),
+          );
+        }
       }
     }
 

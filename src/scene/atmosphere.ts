@@ -436,11 +436,14 @@ export function createAtmosphereSystem(compound: CompoundData): AtmosphereSystem
     }
   };
 
+  let hadFootprints = true;
   const syncFootprints = (
     prints: readonly SnowFootprint[],
     getCutawayOpacity?: (x: number, z: number, floor: 0 | 1) => number,
   ) => {
     if (!isSnow) return;
+    if (prints.length === 0 && !hadFootprints) return;
+    hadFootprints = prints.length > 0;
     const count = Math.min(FOOTPRINT_MAX, prints.length);
     for (let i = 0; i < FOOTPRINT_MAX; i++) {
       if (i >= count) {
