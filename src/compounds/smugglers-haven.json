@@ -1,0 +1,3936 @@
+{
+  "id": "smugglers-haven",
+  "name": "Smuggler's Haven",
+  "bounds": {
+    "minX": -46,
+    "maxX": 46,
+    "minZ": -34,
+    "maxZ": 34
+  },
+  "spawn": {
+    "x": -33.5,
+    "z": 31,
+    "floor": 0,
+    "yaw": 3.14159
+  },
+  "officeLabel": "2F VAULT",
+  "extractionLabel": "HARBOR PIER · EAST DOCK",
+  "buildings": [
+    {
+      "id": "gatehouse",
+      "name": "Shuttered Bodega",
+      "footprint": {
+        "minX": -41,
+        "maxX": -27,
+        "minZ": 17,
+        "maxZ": 27
+      },
+      "upperFloorY": 3.5,
+      "roofY": 3.5,
+      "doorways": [
+        {
+          "x": -34,
+          "z": 27
+        },
+        {
+          "x": -34,
+          "z": 17
+        },
+        {
+          "x": -27,
+          "z": 22
+        }
+      ]
+    },
+    {
+      "id": "tenement",
+      "name": "Cramped Tenement",
+      "footprint": {
+        "minX": -40,
+        "maxX": -22,
+        "minZ": -5,
+        "maxZ": 12
+      },
+      "upperFloorY": 3.5,
+      "roofY": 7,
+      "doorways": [
+        {
+          "x": -34,
+          "z": 12
+        },
+        {
+          "x": -34,
+          "z": -5
+        },
+        {
+          "x": -22,
+          "z": 5.5
+        }
+      ]
+    },
+    {
+      "id": "chapel",
+      "name": "Abandoned Chapel",
+      "footprint": {
+        "minX": -41,
+        "maxX": -21,
+        "minZ": -30,
+        "maxZ": -12
+      },
+      "upperFloorY": 3.5,
+      "roofY": 5.5,
+      "darkInterior": true,
+      "doorways": [
+        {
+          "x": -34,
+          "z": -12
+        },
+        {
+          "x": -21,
+          "z": -21
+        }
+      ]
+    },
+    {
+      "id": "security-hub",
+      "name": "Security Hub",
+      "footprint": {
+        "minX": -13,
+        "maxX": 4,
+        "minZ": -30,
+        "maxZ": -13
+      },
+      "upperFloorY": 3.5,
+      "roofY": 7,
+      "doorways": [
+        {
+          "x": -13,
+          "z": -21
+        }
+      ]
+    },
+    {
+      "id": "workshop",
+      "name": "Workshop Shed",
+      "footprint": {
+        "minX": -4,
+        "maxX": 10,
+        "minZ": 15,
+        "maxZ": 28
+      },
+      "upperFloorY": 3.5,
+      "roofY": 4.5,
+      "doorways": [
+        {
+          "x": -4,
+          "z": 21.5
+        },
+        {
+          "x": 3,
+          "z": 15
+        },
+        {
+          "x": 10,
+          "z": 21.5
+        }
+      ]
+    },
+    {
+      "id": "container-bridge",
+      "name": "Container Checkpoint",
+      "footprint": {
+        "minX": -6,
+        "maxX": 8,
+        "minZ": -4,
+        "maxZ": 5
+      },
+      "upperFloorY": 3.5,
+      "roofY": 7
+    },
+    {
+      "id": "main-warehouse",
+      "name": "Main Warehouse",
+      "footprint": {
+        "minX": 12,
+        "maxX": 35,
+        "minZ": -26,
+        "maxZ": 18
+      },
+      "upperFloorY": 3.5,
+      "roofY": 7,
+      "doorways": [
+        {
+          "x": 12,
+          "z": 2
+        },
+        {
+          "x": 23.5,
+          "z": 18
+        },
+        {
+          "x": 35,
+          "z": 12
+        }
+      ]
+    }
+  ],
+  "groundZones": [
+    {
+      "id": "gz-harbor-water",
+      "x": 46,
+      "z": 0,
+      "width": 14,
+      "depth": 74,
+      "material": "asphaltWet",
+      "color": "#0c2736",
+      "y": 0.01
+    },
+    {
+      "id": "gz-harbor-pier",
+      "x": 37,
+      "z": 0,
+      "width": 4.4,
+      "depth": 66,
+      "material": "pouredConcrete",
+      "color": "#5a6872",
+      "y": 0.014
+    },
+    {
+      "id": "gz-alley-west",
+      "x": -42.5,
+      "z": 2,
+      "width": 5,
+      "depth": 56,
+      "material": "cobbleAlley",
+      "color": "#5c5550",
+      "y": 0.013
+    },
+    {
+      "id": "gz-alley-central",
+      "x": -13.5,
+      "z": 4,
+      "width": 16,
+      "depth": 26,
+      "material": "cobbleAlley",
+      "color": "#58524d",
+      "y": 0.013
+    },
+    {
+      "id": "gz-courtyard",
+      "x": -15.5,
+      "z": 22.5,
+      "width": 22,
+      "depth": 16,
+      "material": "cobbleAlley",
+      "color": "#635c56",
+      "y": 0.014
+    },
+    {
+      "id": "gz-gatehouse-floor",
+      "x": -34,
+      "z": 22,
+      "width": 14,
+      "depth": 10,
+      "material": "tileInterior",
+      "color": "#54585c",
+      "buildingId": "gatehouse"
+    },
+    {
+      "id": "gz-tenement-floor",
+      "x": -31,
+      "z": 3.5,
+      "width": 18,
+      "depth": 17,
+      "material": "wornWoodPlank",
+      "color": "#5c493a",
+      "buildingId": "tenement"
+    },
+    {
+      "id": "gz-chapel-floor",
+      "x": -31,
+      "z": -21,
+      "width": 20,
+      "depth": 18,
+      "material": "agedStone",
+      "color": "#25262e",
+      "buildingId": "chapel"
+    },
+    {
+      "id": "gz-hub-floor",
+      "x": -4.5,
+      "z": -21.5,
+      "width": 17,
+      "depth": 17,
+      "material": "tileInterior",
+      "color": "#343038",
+      "buildingId": "security-hub"
+    },
+    {
+      "id": "gz-workshop-floor",
+      "x": 3,
+      "z": 21.5,
+      "width": 14,
+      "depth": 13,
+      "material": "pouredConcrete",
+      "color": "#4f5559",
+      "buildingId": "workshop"
+    },
+    {
+      "id": "gz-cb-floor",
+      "x": 1,
+      "z": 0.5,
+      "width": 14,
+      "depth": 9,
+      "material": "asphaltWet",
+      "color": "#3f4d57",
+      "buildingId": "container-bridge"
+    },
+    {
+      "id": "gz-warehouse-floor",
+      "x": 23.5,
+      "z": -4,
+      "width": 23,
+      "depth": 44,
+      "material": "pouredConcrete",
+      "color": "#4d5861",
+      "buildingId": "main-warehouse"
+    }
+  ],
+  "walls": [
+    {
+      "blackCap": false,
+      "id": "fence-north",
+      "x": -3,
+      "z": -33,
+      "width": 84,
+      "depth": 0.5,
+      "height": 3.2,
+      "floor": "all",
+      "material": "weatheredBrick",
+      "color": "#453b37"
+    },
+    {
+      "blackCap": false,
+      "id": "fence-west",
+      "x": -45,
+      "z": 0,
+      "width": 0.5,
+      "depth": 66,
+      "height": 3.2,
+      "floor": "all",
+      "material": "weatheredBrick",
+      "color": "#453b37"
+    },
+    {
+      "blackCap": false,
+      "id": "fence-east-pier",
+      "x": 39,
+      "z": 0,
+      "width": 0.25,
+      "depth": 66,
+      "height": 1.35,
+      "floor": "all",
+      "material": "chainLink",
+      "color": "#5c7486",
+      "isRailing": true,
+      "thickness": 0.25
+    },
+    {
+      "blackCap": false,
+      "id": "fence-south-west",
+      "x": -40.75,
+      "z": 33,
+      "width": 8.5,
+      "depth": 0.5,
+      "height": 2.8,
+      "floor": "all",
+      "material": "chainLink",
+      "color": "#394c5a"
+    },
+    {
+      "blackCap": false,
+      "id": "fence-south-main",
+      "x": 4.25,
+      "z": 33,
+      "width": 69.5,
+      "depth": 0.5,
+      "height": 2.8,
+      "floor": "all",
+      "material": "chainLink",
+      "color": "#394c5a"
+    },
+    {
+      "blackCap": true,
+      "id": "gh-n-w",
+      "x": -38.5,
+      "z": 17,
+      "width": 5,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 0,
+      "material": "weatheredBrick",
+      "color": "#5e473d",
+      "buildingId": "gatehouse"
+    },
+    {
+      "blackCap": true,
+      "id": "gh-n-e",
+      "x": -29.5,
+      "z": 17,
+      "width": 5,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 0,
+      "material": "weatheredBrick",
+      "color": "#5e473d",
+      "buildingId": "gatehouse"
+    },
+    {
+      "blackCap": true,
+      "id": "gh-s-w",
+      "x": -38.5,
+      "z": 27,
+      "width": 5,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 0,
+      "material": "weatheredBrick",
+      "color": "#5e473d",
+      "buildingId": "gatehouse"
+    },
+    {
+      "blackCap": true,
+      "id": "gh-s-e",
+      "x": -29.5,
+      "z": 27,
+      "width": 5,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 0,
+      "material": "weatheredBrick",
+      "color": "#5e473d",
+      "buildingId": "gatehouse"
+    },
+    {
+      "blackCap": true,
+      "id": "gh-w",
+      "x": -41,
+      "z": 22,
+      "width": 0.5,
+      "depth": 10,
+      "height": 3.5,
+      "floor": 0,
+      "material": "weatheredBrick",
+      "color": "#5e473d",
+      "buildingId": "gatehouse"
+    },
+    {
+      "blackCap": true,
+      "id": "gh-e-n",
+      "x": -27,
+      "z": 18.7,
+      "width": 0.5,
+      "depth": 3.3999999999999986,
+      "height": 3.5,
+      "floor": 0,
+      "material": "weatheredBrick",
+      "color": "#5e473d",
+      "buildingId": "gatehouse"
+    },
+    {
+      "blackCap": true,
+      "id": "gh-e-s",
+      "x": -27,
+      "z": 25.3,
+      "width": 0.5,
+      "depth": 3.3999999999999986,
+      "height": 3.5,
+      "floor": 0,
+      "material": "weatheredBrick",
+      "color": "#5e473d",
+      "buildingId": "gatehouse"
+    },
+    {
+      "blackCap": true,
+      "id": "gh-crown-n",
+      "x": -34,
+      "z": 17,
+      "width": 14,
+      "depth": 0.5,
+      "height": 0.75,
+      "floor": 1,
+      "y": 3.5,
+      "material": "weatheredBrick",
+      "color": "#4a3830",
+      "solid": false,
+      "buildingId": "gatehouse",
+      "cutawayLayer": "roof"
+    },
+    {
+      "blackCap": true,
+      "id": "gh-crown-s",
+      "x": -34,
+      "z": 27,
+      "width": 14,
+      "depth": 0.5,
+      "height": 0.75,
+      "floor": 1,
+      "y": 3.5,
+      "material": "weatheredBrick",
+      "color": "#4a3830",
+      "solid": false,
+      "buildingId": "gatehouse",
+      "cutawayLayer": "roof"
+    },
+    {
+      "blackCap": true,
+      "id": "ten-g-n-w",
+      "x": -38,
+      "z": -5,
+      "width": 4,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 0,
+      "material": "weatheredBrick",
+      "color": "#634b40",
+      "buildingId": "tenement"
+    },
+    {
+      "blackCap": true,
+      "id": "ten-g-n-e",
+      "x": -27,
+      "z": -5,
+      "width": 10,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 0,
+      "material": "weatheredBrick",
+      "color": "#634b40",
+      "buildingId": "tenement"
+    },
+    {
+      "blackCap": true,
+      "id": "ten-g-s-w",
+      "x": -38,
+      "z": 12,
+      "width": 4,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 0,
+      "material": "weatheredBrick",
+      "color": "#634b40",
+      "buildingId": "tenement"
+    },
+    {
+      "blackCap": true,
+      "id": "ten-g-s-e",
+      "x": -27,
+      "z": 12,
+      "width": 10,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 0,
+      "material": "weatheredBrick",
+      "color": "#634b40",
+      "buildingId": "tenement"
+    },
+    {
+      "blackCap": true,
+      "id": "ten-g-w",
+      "x": -40,
+      "z": 3.5,
+      "width": 0.5,
+      "depth": 17,
+      "height": 3.5,
+      "floor": 0,
+      "material": "weatheredBrick",
+      "color": "#634b40",
+      "buildingId": "tenement"
+    },
+    {
+      "blackCap": true,
+      "id": "ten-g-e-n",
+      "x": -22,
+      "z": -0.6000000000000001,
+      "width": 0.5,
+      "depth": 8.8,
+      "height": 3.5,
+      "floor": 0,
+      "material": "weatheredBrick",
+      "color": "#634b40",
+      "buildingId": "tenement"
+    },
+    {
+      "blackCap": true,
+      "id": "ten-g-e-s",
+      "x": -22,
+      "z": 9.6,
+      "width": 0.5,
+      "depth": 4.8,
+      "height": 3.5,
+      "floor": 0,
+      "material": "weatheredBrick",
+      "color": "#634b40",
+      "buildingId": "tenement"
+    },
+    {
+      "blackCap": true,
+      "id": "ten-g-part",
+      "x": -35.75,
+      "z": 3.5,
+      "width": 8.5,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 0,
+      "material": "peelingPlaster",
+      "color": "#6e655c",
+      "buildingId": "tenement"
+    },
+    {
+      "blackCap": true,
+      "id": "ten-u-n",
+      "x": -31,
+      "z": -5,
+      "width": 18,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 1,
+      "y": 3.5,
+      "material": "weatheredBrick",
+      "color": "#5c453a",
+      "buildingId": "tenement",
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "blackCap": true,
+      "id": "ten-u-s",
+      "x": -31,
+      "z": 12,
+      "width": 18,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 1,
+      "y": 3.5,
+      "material": "weatheredBrick",
+      "color": "#5c453a",
+      "buildingId": "tenement",
+      "cutawayLayer": "roof"
+    },
+    {
+      "blackCap": true,
+      "id": "ten-u-w",
+      "x": -40,
+      "z": 3.5,
+      "width": 0.5,
+      "depth": 17,
+      "height": 3.5,
+      "floor": 1,
+      "y": 3.5,
+      "material": "weatheredBrick",
+      "color": "#5c453a",
+      "buildingId": "tenement",
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "blackCap": true,
+      "id": "ten-u-e-n",
+      "x": -22,
+      "z": -3.1,
+      "width": 0.5,
+      "depth": 3.8,
+      "height": 3.5,
+      "floor": 1,
+      "y": 3.5,
+      "material": "weatheredBrick",
+      "color": "#5c453a",
+      "buildingId": "tenement",
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "blackCap": true,
+      "id": "ten-u-e-s",
+      "x": -22,
+      "z": 7.1,
+      "width": 0.5,
+      "depth": 9.8,
+      "height": 3.5,
+      "floor": 1,
+      "y": 3.5,
+      "material": "weatheredBrick",
+      "color": "#5c453a",
+      "buildingId": "tenement",
+      "cutawayLayer": "roof"
+    },
+    {
+      "blackCap": false,
+      "id": "ten-u-rail-w",
+      "x": -28,
+      "z": 5.5,
+      "width": 0.25,
+      "depth": 6.6000000000000005,
+      "height": 1.05,
+      "floor": 1,
+      "y": 3.5,
+      "thickness": 0.25,
+      "color": "#455763",
+      "isRailing": true,
+      "buildingId": "tenement",
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "blackCap": true,
+      "id": "ten-crown-n",
+      "x": -31,
+      "z": -5,
+      "width": 18,
+      "depth": 0.5,
+      "height": 3,
+      "floor": 1,
+      "y": 7,
+      "material": "weatheredBrick",
+      "color": "#47332a",
+      "solid": false,
+      "buildingId": "tenement",
+      "cutawayLayer": "roof"
+    },
+    {
+      "blackCap": true,
+      "id": "ten-crown-s",
+      "x": -31,
+      "z": -0.5,
+      "width": 18,
+      "depth": 0.5,
+      "height": 3,
+      "floor": 1,
+      "y": 7,
+      "material": "peelingPlaster",
+      "color": "#47332a",
+      "solid": false,
+      "buildingId": "tenement",
+      "cutawayLayer": "roof"
+    },
+    {
+      "blackCap": true,
+      "id": "ten-crown-w",
+      "x": -40,
+      "z": -2.75,
+      "width": 0.5,
+      "depth": 4.5,
+      "height": 3,
+      "floor": 1,
+      "y": 7,
+      "material": "weatheredBrick",
+      "color": "#47332a",
+      "solid": false,
+      "buildingId": "tenement",
+      "cutawayLayer": "roof"
+    },
+    {
+      "blackCap": true,
+      "id": "ten-crown-e",
+      "x": -22,
+      "z": -2.75,
+      "width": 0.5,
+      "depth": 4.5,
+      "height": 3,
+      "floor": 1,
+      "y": 7,
+      "material": "weatheredBrick",
+      "color": "#47332a",
+      "solid": false,
+      "buildingId": "tenement",
+      "cutawayLayer": "roof"
+    },
+    {
+      "blackCap": true,
+      "id": "ch-n",
+      "x": -31,
+      "z": -30,
+      "width": 20,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 0,
+      "material": "agedStone",
+      "color": "#3e3d47",
+      "buildingId": "chapel"
+    },
+    {
+      "blackCap": true,
+      "id": "ch-s-w",
+      "x": -38.5,
+      "z": -12,
+      "width": 5,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 0,
+      "material": "agedStone",
+      "color": "#3e3d47",
+      "buildingId": "chapel"
+    },
+    {
+      "blackCap": true,
+      "id": "ch-s-e",
+      "x": -26.5,
+      "z": -12,
+      "width": 11,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 0,
+      "material": "agedStone",
+      "color": "#3e3d47",
+      "buildingId": "chapel"
+    },
+    {
+      "blackCap": true,
+      "id": "ch-w",
+      "x": -41,
+      "z": -21,
+      "width": 0.5,
+      "depth": 18,
+      "height": 3.5,
+      "floor": 0,
+      "material": "agedStone",
+      "color": "#3e3d47",
+      "buildingId": "chapel"
+    },
+    {
+      "blackCap": true,
+      "id": "ch-e-n",
+      "x": -21,
+      "z": -26.5,
+      "width": 0.5,
+      "depth": 7,
+      "height": 3.5,
+      "floor": 0,
+      "material": "agedStone",
+      "color": "#3e3d47",
+      "buildingId": "chapel"
+    },
+    {
+      "blackCap": true,
+      "id": "ch-e-s",
+      "x": -21,
+      "z": -15.5,
+      "width": 0.5,
+      "depth": 7,
+      "height": 3.5,
+      "floor": 0,
+      "material": "agedStone",
+      "color": "#3e3d47",
+      "buildingId": "chapel"
+    },
+    {
+      "blackCap": true,
+      "id": "ch-steeple-n",
+      "x": -38.5,
+      "z": -30,
+      "width": 5,
+      "depth": 0.5,
+      "height": 6.2,
+      "floor": 1,
+      "y": 3.5,
+      "material": "agedStone",
+      "color": "#322f40",
+      "solid": false,
+      "buildingId": "chapel",
+      "cutawayLayer": "roof"
+    },
+    {
+      "blackCap": true,
+      "id": "ch-steeple-s",
+      "x": -38.5,
+      "z": -25,
+      "width": 5,
+      "depth": 0.5,
+      "height": 6.2,
+      "floor": 1,
+      "y": 3.5,
+      "material": "agedStone",
+      "color": "#322f40",
+      "solid": false,
+      "buildingId": "chapel",
+      "cutawayLayer": "roof"
+    },
+    {
+      "blackCap": true,
+      "id": "ch-steeple-w",
+      "x": -41,
+      "z": -27.5,
+      "width": 0.5,
+      "depth": 5,
+      "height": 6.2,
+      "floor": 1,
+      "y": 3.5,
+      "material": "agedStone",
+      "color": "#322f40",
+      "solid": false,
+      "buildingId": "chapel",
+      "cutawayLayer": "roof"
+    },
+    {
+      "blackCap": true,
+      "id": "ch-steeple-e",
+      "x": -36,
+      "z": -27.5,
+      "width": 0.5,
+      "depth": 5,
+      "height": 6.2,
+      "floor": 1,
+      "y": 3.5,
+      "material": "agedStone",
+      "color": "#322f40",
+      "solid": false,
+      "buildingId": "chapel",
+      "cutawayLayer": "roof"
+    },
+    {
+      "blackCap": true,
+      "id": "chapel-hub-pass-n",
+      "x": -17,
+      "z": -24.8,
+      "width": 8.399999999999999,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 0,
+      "material": "agedStone",
+      "color": "#393742"
+    },
+    {
+      "blackCap": true,
+      "id": "chapel-hub-pass-s",
+      "x": -17,
+      "z": -17.2,
+      "width": 8.399999999999999,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 0,
+      "material": "agedStone",
+      "color": "#393742"
+    },
+    {
+      "blackCap": true,
+      "id": "hub-g-n",
+      "x": -4.5,
+      "z": -30,
+      "width": 17,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 0,
+      "material": "weatheredBrick",
+      "color": "#45282c",
+      "buildingId": "security-hub"
+    },
+    {
+      "blackCap": true,
+      "id": "hub-g-s",
+      "x": -4.5,
+      "z": -13,
+      "width": 17,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 0,
+      "material": "weatheredBrick",
+      "color": "#45282c",
+      "buildingId": "security-hub"
+    },
+    {
+      "blackCap": true,
+      "id": "hub-g-e",
+      "x": 4,
+      "z": -21.5,
+      "width": 0.5,
+      "depth": 17,
+      "height": 3.5,
+      "floor": 0,
+      "material": "corrugatedSteel",
+      "color": "#34262b",
+      "buildingId": "security-hub"
+    },
+    {
+      "blackCap": true,
+      "id": "hub-g-w-n",
+      "x": -13,
+      "z": -26.5,
+      "width": 0.5,
+      "depth": 7,
+      "height": 3.5,
+      "floor": 0,
+      "material": "agedStone",
+      "color": "#45282c",
+      "buildingId": "security-hub"
+    },
+    {
+      "blackCap": true,
+      "id": "hub-g-w-s",
+      "x": -13,
+      "z": -16,
+      "width": 0.5,
+      "depth": 6,
+      "height": 3.5,
+      "floor": 0,
+      "material": "agedStone",
+      "color": "#45282c",
+      "buildingId": "security-hub"
+    },
+    {
+      "blackCap": true,
+      "id": "hub-u-n",
+      "x": 0,
+      "z": -30,
+      "width": 8,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 1,
+      "y": 3.5,
+      "material": "corrugatedSteel",
+      "color": "#3b2428",
+      "buildingId": "security-hub",
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "blackCap": true,
+      "id": "hub-u-s",
+      "x": 0,
+      "z": -13,
+      "width": 8,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 1,
+      "y": 3.5,
+      "material": "corrugatedSteel",
+      "color": "#3b2428",
+      "buildingId": "security-hub",
+      "cutawayLayer": "roof"
+    },
+    {
+      "blackCap": true,
+      "id": "hub-u-w",
+      "x": -4,
+      "z": -21.5,
+      "width": 0.5,
+      "depth": 17,
+      "height": 3.5,
+      "floor": 1,
+      "y": 3.5,
+      "material": "corrugatedSteel",
+      "color": "#3b2428",
+      "buildingId": "security-hub",
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "blackCap": true,
+      "id": "hub-u-e-n",
+      "x": 4,
+      "z": -26.1,
+      "width": 0.5,
+      "depth": 7.800000000000001,
+      "height": 3.5,
+      "floor": 1,
+      "y": 3.5,
+      "material": "corrugatedSteel",
+      "color": "#3b2428",
+      "buildingId": "security-hub",
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "blackCap": true,
+      "id": "hub-u-e-s",
+      "x": 4,
+      "z": -15.9,
+      "width": 0.5,
+      "depth": 5.800000000000001,
+      "height": 3.5,
+      "floor": 1,
+      "y": 3.5,
+      "material": "corrugatedSteel",
+      "color": "#3b2428",
+      "buildingId": "security-hub",
+      "cutawayLayer": "roof"
+    },
+    {
+      "blackCap": true,
+      "id": "ws-n-w",
+      "x": -1.3,
+      "z": 15,
+      "width": 5.4,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 0,
+      "material": "corrugatedSteel",
+      "color": "#4e4842",
+      "buildingId": "workshop"
+    },
+    {
+      "blackCap": true,
+      "id": "ws-n-e",
+      "x": 7.3,
+      "z": 15,
+      "width": 5.4,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 0,
+      "material": "corrugatedSteel",
+      "color": "#4e4842",
+      "buildingId": "workshop"
+    },
+    {
+      "blackCap": true,
+      "id": "ws-s",
+      "x": 3,
+      "z": 28,
+      "width": 14,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 0,
+      "material": "corrugatedSteel",
+      "color": "#4e4842",
+      "buildingId": "workshop"
+    },
+    {
+      "blackCap": true,
+      "id": "ws-w-n",
+      "x": -4,
+      "z": 17.4,
+      "width": 0.5,
+      "depth": 4.800000000000001,
+      "height": 3.5,
+      "floor": 0,
+      "material": "corrugatedSteel",
+      "color": "#4e4842",
+      "buildingId": "workshop"
+    },
+    {
+      "blackCap": true,
+      "id": "ws-w-s",
+      "x": -4,
+      "z": 25.6,
+      "width": 0.5,
+      "depth": 4.800000000000001,
+      "height": 3.5,
+      "floor": 0,
+      "material": "corrugatedSteel",
+      "color": "#4e4842",
+      "buildingId": "workshop"
+    },
+    {
+      "blackCap": true,
+      "id": "ws-e-n",
+      "x": 10,
+      "z": 17.4,
+      "width": 0.5,
+      "depth": 4.800000000000001,
+      "height": 3.5,
+      "floor": 0,
+      "material": "corrugatedSteel",
+      "color": "#4e4842",
+      "buildingId": "workshop"
+    },
+    {
+      "blackCap": true,
+      "id": "ws-e-s",
+      "x": 10,
+      "z": 25.6,
+      "width": 0.5,
+      "depth": 4.800000000000001,
+      "height": 3.5,
+      "floor": 0,
+      "material": "corrugatedSteel",
+      "color": "#4e4842",
+      "buildingId": "workshop"
+    },
+    {
+      "blackCap": true,
+      "id": "cb-pier-n",
+      "x": 1,
+      "z": -3.2,
+      "width": 14,
+      "depth": 1.6,
+      "height": 3.5,
+      "floor": 0,
+      "thickness": 1.6,
+      "material": "corrugatedSteel",
+      "color": "#2e4e61",
+      "buildingId": "container-bridge"
+    },
+    {
+      "blackCap": true,
+      "id": "cb-pier-s",
+      "x": 1,
+      "z": 4.2,
+      "width": 14,
+      "depth": 1.6,
+      "height": 3.5,
+      "floor": 0,
+      "thickness": 1.6,
+      "material": "corrugatedSteel",
+      "color": "#7a3f28",
+      "buildingId": "container-bridge"
+    },
+    {
+      "blackCap": true,
+      "id": "wh-g-n",
+      "x": 23.5,
+      "z": -26,
+      "width": 23,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 0,
+      "material": "corrugatedSteel",
+      "color": "#2b3d4a",
+      "buildingId": "main-warehouse"
+    },
+    {
+      "blackCap": true,
+      "id": "wh-g-s-w",
+      "x": 16.9,
+      "z": 18,
+      "width": 9.8,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 0,
+      "material": "corrugatedSteel",
+      "color": "#2b3d4a",
+      "buildingId": "main-warehouse"
+    },
+    {
+      "blackCap": true,
+      "id": "wh-g-s-e",
+      "x": 30.1,
+      "z": 18,
+      "width": 9.8,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 0,
+      "material": "corrugatedSteel",
+      "color": "#2b3d4a",
+      "buildingId": "main-warehouse"
+    },
+    {
+      "blackCap": true,
+      "id": "wh-g-w-n",
+      "x": 12,
+      "z": -13.1,
+      "width": 0.5,
+      "depth": 25.8,
+      "height": 3.5,
+      "floor": 0,
+      "material": "corrugatedSteel",
+      "color": "#2b3d4a",
+      "buildingId": "main-warehouse"
+    },
+    {
+      "blackCap": true,
+      "id": "wh-g-w-s",
+      "x": 12,
+      "z": 11.1,
+      "width": 0.5,
+      "depth": 13.8,
+      "height": 3.5,
+      "floor": 0,
+      "material": "corrugatedSteel",
+      "color": "#2b3d4a",
+      "buildingId": "main-warehouse"
+    },
+    {
+      "blackCap": true,
+      "id": "wh-g-e-n",
+      "x": 35,
+      "z": -8,
+      "width": 0.5,
+      "depth": 36,
+      "height": 3.5,
+      "floor": 0,
+      "material": "corrugatedSteel",
+      "color": "#2b3d4a",
+      "buildingId": "main-warehouse"
+    },
+    {
+      "blackCap": true,
+      "id": "wh-g-e-s",
+      "x": 35,
+      "z": 16,
+      "width": 0.5,
+      "depth": 4,
+      "height": 3.5,
+      "floor": 0,
+      "material": "corrugatedSteel",
+      "color": "#2b3d4a",
+      "buildingId": "main-warehouse"
+    },
+    {
+      "blackCap": true,
+      "id": "wh-u-n",
+      "x": 23.5,
+      "z": -26,
+      "width": 23,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 1,
+      "y": 3.5,
+      "material": "corrugatedSteel",
+      "color": "#2b3d4a",
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "blackCap": true,
+      "id": "wh-u-s",
+      "x": 20.5,
+      "z": 14,
+      "width": 17,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 1,
+      "y": 3.5,
+      "material": "corrugatedSteel",
+      "color": "#2b3d4a",
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "roof"
+    },
+    {
+      "blackCap": true,
+      "id": "wh-u-w-1",
+      "x": 12,
+      "z": -24.1,
+      "width": 0.5,
+      "depth": 3.8000000000000007,
+      "height": 3.5,
+      "floor": 1,
+      "y": 3.5,
+      "material": "corrugatedSteel",
+      "color": "#2b3d4a",
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "blackCap": true,
+      "id": "wh-u-w-2",
+      "x": 12,
+      "z": -10,
+      "width": 0.5,
+      "depth": 17.6,
+      "height": 3.5,
+      "floor": 1,
+      "y": 3.5,
+      "material": "corrugatedSteel",
+      "color": "#2b3d4a",
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "blackCap": true,
+      "id": "wh-u-w-3",
+      "x": 12,
+      "z": 8.1,
+      "width": 0.5,
+      "depth": 11.8,
+      "height": 3.5,
+      "floor": 1,
+      "y": 3.5,
+      "material": "corrugatedSteel",
+      "color": "#2b3d4a",
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "blackCap": true,
+      "id": "wh-u-e-n",
+      "x": 35,
+      "z": -11,
+      "width": 0.5,
+      "depth": 30,
+      "height": 3.5,
+      "floor": 1,
+      "y": 3.5,
+      "material": "corrugatedSteel",
+      "color": "#2b3d4a",
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "roof"
+    },
+    {
+      "blackCap": true,
+      "id": "wh-u-parapet-r",
+      "x": 29,
+      "z": 9,
+      "width": 0.3,
+      "depth": 10,
+      "height": 1.05,
+      "floor": 1,
+      "y": 3.5,
+      "thickness": 0.3,
+      "color": "#394854",
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "blackCap": true,
+      "id": "wh-u-parapet-n",
+      "x": 25,
+      "z": 4,
+      "width": 8,
+      "depth": 0.3,
+      "height": 1.05,
+      "floor": 1,
+      "y": 3.5,
+      "thickness": 0.3,
+      "color": "#394854",
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "blackCap": true,
+      "id": "wh-vault-w-n",
+      "x": 23,
+      "z": -23.1,
+      "width": 0.5,
+      "depth": 5.800000000000001,
+      "height": 3.5,
+      "floor": 1,
+      "y": 3.5,
+      "material": "pouredConcrete",
+      "color": "#263440",
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "blackCap": true,
+      "id": "wh-vault-w-s",
+      "x": 23,
+      "z": -15.4,
+      "width": 0.5,
+      "depth": 2.8000000000000007,
+      "height": 3.5,
+      "floor": 1,
+      "y": 3.5,
+      "material": "pouredConcrete",
+      "color": "#263440",
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "blackCap": true,
+      "id": "wh-vault-s",
+      "x": 29,
+      "z": -14,
+      "width": 12,
+      "depth": 0.5,
+      "height": 3.5,
+      "floor": 1,
+      "y": 3.5,
+      "material": "pouredConcrete",
+      "color": "#263440",
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "blackCap": true,
+      "id": "wh-crown-n",
+      "x": 23.5,
+      "z": -26,
+      "width": 23,
+      "depth": 0.5,
+      "height": 3,
+      "floor": 1,
+      "y": 7,
+      "material": "corrugatedSteel",
+      "color": "#243542",
+      "solid": false,
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "roof"
+    },
+    {
+      "blackCap": true,
+      "id": "wh-crown-s",
+      "x": 23.5,
+      "z": -18.5,
+      "width": 23,
+      "depth": 0.5,
+      "height": 3,
+      "floor": 1,
+      "y": 7,
+      "material": "corrugatedSteel",
+      "color": "#243542",
+      "solid": false,
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "roof"
+    },
+    {
+      "blackCap": true,
+      "id": "wh-crown-w",
+      "x": 12,
+      "z": -22.25,
+      "width": 0.5,
+      "depth": 7.5,
+      "height": 3,
+      "floor": 1,
+      "y": 7,
+      "material": "corrugatedSteel",
+      "color": "#243542",
+      "solid": false,
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "roof"
+    },
+    {
+      "blackCap": true,
+      "id": "wh-crown-e",
+      "x": 35,
+      "z": -22.25,
+      "width": 0.5,
+      "depth": 7.5,
+      "height": 3,
+      "floor": 1,
+      "y": 7,
+      "material": "corrugatedSteel",
+      "color": "#243542",
+      "solid": false,
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "roof"
+    }
+  ],
+  "slabs": [
+    {
+      "id": "gh-roof",
+      "x": -34,
+      "z": 22,
+      "width": 14.4,
+      "depth": 10.4,
+      "thickness": 0.3,
+      "y": 3.5,
+      "color": "#3f3834",
+      "material": "pouredConcrete",
+      "roofProfile": "flat",
+      "buildingId": "gatehouse",
+      "cutawayLayer": "roof"
+    },
+    {
+      "id": "ten-u-west",
+      "x": -34,
+      "z": 3.5,
+      "width": 12,
+      "depth": 17,
+      "thickness": 0.25,
+      "y": 3.5,
+      "color": "#5c493a",
+      "material": "wornWoodPlank",
+      "buildingId": "tenement",
+      "cutawayLayer": "upperFloor",
+      "walkableFloor": 1
+    },
+    {
+      "id": "ten-u-north",
+      "x": -25,
+      "z": -1.4,
+      "width": 6,
+      "depth": 7.2,
+      "thickness": 0.25,
+      "y": 3.5,
+      "color": "#5c493a",
+      "material": "wornWoodPlank",
+      "buildingId": "tenement",
+      "cutawayLayer": "upperFloor",
+      "walkableFloor": 1
+    },
+    {
+      "id": "ten-u-south",
+      "x": -25,
+      "z": 10.4,
+      "width": 6,
+      "depth": 3.2,
+      "thickness": 0.25,
+      "y": 3.5,
+      "color": "#5c493a",
+      "material": "wornWoodPlank",
+      "buildingId": "tenement",
+      "cutawayLayer": "upperFloor",
+      "walkableFloor": 1
+    },
+    {
+      "id": "ten-u-east",
+      "x": -23.6,
+      "z": 5.5,
+      "width": 3.2,
+      "depth": 6.6,
+      "thickness": 0.25,
+      "y": 3.5,
+      "color": "#5c493a",
+      "material": "wornWoodPlank",
+      "buildingId": "tenement",
+      "cutawayLayer": "upperFloor",
+      "walkableFloor": 1
+    },
+    {
+      "id": "ten-roof",
+      "x": -31,
+      "z": 3.5,
+      "width": 18.4,
+      "depth": 17.4,
+      "thickness": 0.3,
+      "y": 7,
+      "color": "#382d28",
+      "material": "pouredConcrete",
+      "roofProfile": "flat",
+      "buildingId": "tenement",
+      "cutawayLayer": "roof"
+    },
+    {
+      "id": "ten-crown-roof",
+      "x": -31,
+      "z": -2.75,
+      "width": 18.4,
+      "depth": 4.9,
+      "thickness": 0.25,
+      "y": 10,
+      "color": "#2b221e",
+      "material": "corrugatedSteel",
+      "roofProfile": "flat",
+      "buildingId": "tenement",
+      "cutawayLayer": "roof"
+    },
+    {
+      "id": "ch-gable-roof",
+      "x": -31,
+      "z": -21,
+      "width": 20.6,
+      "depth": 18.6,
+      "thickness": 0.35,
+      "y": 3.5,
+      "color": "#2b2936",
+      "material": "agedStone",
+      "roofProfile": "gable",
+      "buildingId": "chapel",
+      "cutawayLayer": "roof"
+    },
+    {
+      "id": "ch-steeple-cap",
+      "x": -38.5,
+      "z": -27.5,
+      "width": 5.4,
+      "depth": 5.4,
+      "thickness": 0.3,
+      "y": 9.7,
+      "color": "#221e2e",
+      "material": "corrugatedSteel",
+      "roofProfile": "gable",
+      "buildingId": "chapel",
+      "cutawayLayer": "roof"
+    },
+    {
+      "id": "hub-u-north",
+      "x": 0,
+      "z": -27.5,
+      "width": 8,
+      "depth": 5,
+      "thickness": 0.25,
+      "y": 3.5,
+      "color": "#2b2c33",
+      "material": "metalGrating",
+      "buildingId": "security-hub",
+      "cutawayLayer": "upperFloor",
+      "walkableFloor": 1
+    },
+    {
+      "id": "hub-u-east",
+      "x": 2.5,
+      "z": -21.75,
+      "width": 3,
+      "depth": 6.5,
+      "thickness": 0.25,
+      "y": 3.5,
+      "color": "#2b2c33",
+      "material": "metalGrating",
+      "buildingId": "security-hub",
+      "cutawayLayer": "upperFloor",
+      "walkableFloor": 1
+    },
+    {
+      "id": "hub-u-south",
+      "x": 0,
+      "z": -15.75,
+      "width": 8,
+      "depth": 5.5,
+      "thickness": 0.25,
+      "y": 3.5,
+      "color": "#2b2c33",
+      "material": "metalGrating",
+      "buildingId": "security-hub",
+      "cutawayLayer": "upperFloor",
+      "walkableFloor": 1
+    },
+    {
+      "id": "hub-u-west",
+      "x": -3,
+      "z": -21.75,
+      "width": 2,
+      "depth": 6.5,
+      "thickness": 0.25,
+      "y": 3.5,
+      "color": "#2b2c33",
+      "material": "metalGrating",
+      "buildingId": "security-hub",
+      "cutawayLayer": "upperFloor",
+      "walkableFloor": 1
+    },
+    {
+      "id": "hub-roof",
+      "x": -4.5,
+      "z": -21.5,
+      "width": 17.4,
+      "depth": 17.4,
+      "thickness": 0.3,
+      "y": 7,
+      "color": "#2c1e22",
+      "material": "corrugatedSteel",
+      "roofProfile": "flat",
+      "buildingId": "security-hub",
+      "cutawayLayer": "roof"
+    },
+    {
+      "id": "ws-shed-roof",
+      "x": 3,
+      "z": 21.5,
+      "width": 14.4,
+      "depth": 13.4,
+      "thickness": 0.25,
+      "y": 3.5,
+      "color": "#463f38",
+      "material": "corrugatedSteel",
+      "roofProfile": "shed",
+      "buildingId": "workshop",
+      "cutawayLayer": "roof"
+    },
+    {
+      "id": "cb-upper-deck",
+      "x": 1,
+      "z": 0.5,
+      "width": 14.4,
+      "depth": 9,
+      "thickness": 0.22,
+      "y": 3.5,
+      "color": "#3c5261",
+      "material": "metalGrating",
+      "buildingId": "container-bridge",
+      "cutawayLayer": "always",
+      "walkableFloor": 1
+    },
+    {
+      "id": "bridge-makeshift-plank",
+      "x": -14,
+      "z": 0.5,
+      "width": 16.4,
+      "depth": 3.4,
+      "thickness": 0.22,
+      "y": 3.5,
+      "color": "#6d533c",
+      "material": "wornWoodPlank",
+      "cutawayLayer": "always",
+      "walkableFloor": 1
+    },
+    {
+      "id": "bridge-mid-catwalk",
+      "x": 10,
+      "z": 0.5,
+      "width": 4.4,
+      "depth": 3.4,
+      "thickness": 0.22,
+      "y": 3.5,
+      "color": "#465866",
+      "material": "metalGrating",
+      "cutawayLayer": "always",
+      "walkableFloor": 1
+    },
+    {
+      "id": "bridge-north-catwalk",
+      "x": 8,
+      "z": -20.5,
+      "width": 8.4,
+      "depth": 3.4,
+      "thickness": 0.22,
+      "y": 3.5,
+      "color": "#465866",
+      "material": "metalGrating",
+      "cutawayLayer": "always",
+      "walkableFloor": 1
+    },
+    {
+      "id": "wh-u-north",
+      "x": 23.5,
+      "z": -18,
+      "width": 23,
+      "depth": 16,
+      "thickness": 0.25,
+      "y": 3.5,
+      "color": "#374652",
+      "material": "pouredConcrete",
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "upperFloor",
+      "walkableFloor": 1
+    },
+    {
+      "id": "wh-u-west",
+      "x": 16.5,
+      "z": 2,
+      "width": 9,
+      "depth": 24,
+      "thickness": 0.25,
+      "y": 3.5,
+      "color": "#344450",
+      "material": "metalGrating",
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "upperFloor",
+      "walkableFloor": 1
+    },
+    {
+      "id": "wh-u-mid-east",
+      "x": 28,
+      "z": -3,
+      "width": 14,
+      "depth": 14,
+      "thickness": 0.25,
+      "y": 3.5,
+      "color": "#344450",
+      "material": "metalGrating",
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "upperFloor",
+      "walkableFloor": 1
+    },
+    {
+      "id": "wh-u-se",
+      "x": 25,
+      "z": 9,
+      "width": 8,
+      "depth": 10,
+      "thickness": 0.25,
+      "y": 3.5,
+      "color": "#344450",
+      "material": "metalGrating",
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "upperFloor",
+      "walkableFloor": 1
+    },
+    {
+      "id": "wh-roof",
+      "x": 23.5,
+      "z": -4,
+      "width": 23.4,
+      "depth": 44.4,
+      "thickness": 0.35,
+      "y": 7,
+      "color": "#202e38",
+      "material": "corrugatedSteel",
+      "roofProfile": "flat",
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "roof"
+    },
+    {
+      "id": "wh-crown-roof",
+      "x": 23.5,
+      "z": -22.25,
+      "width": 23.4,
+      "depth": 7.9,
+      "thickness": 0.25,
+      "y": 10,
+      "color": "#1b262f",
+      "material": "corrugatedSteel",
+      "roofProfile": "flat",
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "roof"
+    }
+  ],
+  "ramps": [
+    {
+      "id": "tenement-ramp",
+      "minX": -28,
+      "maxX": -25.2,
+      "minZ": 2.2,
+      "maxZ": 8.8,
+      "startY": 0,
+      "endY": 3.5,
+      "axis": "z",
+      "direction": -1,
+      "buildingId": "tenement"
+    },
+    {
+      "id": "hub-ramp",
+      "minX": -2,
+      "maxX": 1,
+      "minZ": -25,
+      "maxZ": -18.5,
+      "startY": 0,
+      "endY": 3.5,
+      "axis": "z",
+      "direction": -1,
+      "buildingId": "security-hub"
+    },
+    {
+      "id": "warehouse-ramp",
+      "minX": 29,
+      "maxX": 32.5,
+      "minZ": 4,
+      "maxZ": 10.5,
+      "startY": 0,
+      "endY": 3.5,
+      "axis": "z",
+      "direction": -1,
+      "buildingId": "main-warehouse"
+    }
+  ],
+  "props": [
+    {
+      "id": "gh-bay-shutter",
+      "kind": "bayShutter",
+      "x": -34,
+      "z": 27,
+      "y": 2.6,
+      "width": 4.1,
+      "height": 0.9,
+      "depth": 0.35,
+      "color": "#4d5b66",
+      "floor": 0,
+      "solid": false,
+      "blocksSight": false,
+      "buildingId": "gatehouse"
+    },
+    {
+      "id": "gh-desk",
+      "kind": "desk",
+      "x": -38.8,
+      "z": 19.6,
+      "width": 2.4,
+      "height": 0.9,
+      "depth": 1,
+      "color": "#4a3b30",
+      "floor": 0,
+      "solid": true,
+      "accentColor": "#5ec2d4",
+      "buildingId": "gatehouse"
+    },
+    {
+      "id": "gh-crate",
+      "kind": "crate",
+      "x": -29.2,
+      "z": 25,
+      "width": 1.4,
+      "height": 1.1,
+      "depth": 1.4,
+      "color": "#6b533b",
+      "floor": 0,
+      "solid": true,
+      "buildingId": "gatehouse"
+    },
+    {
+      "id": "gh-wardrobe",
+      "kind": "woodenWardrobe",
+      "x": -39.6,
+      "z": 24.4,
+      "width": 1.2,
+      "height": 2.2,
+      "depth": 1.6,
+      "color": "#4f3a2c",
+      "floor": 0,
+      "solid": true,
+      "buildingId": "gatehouse"
+    },
+    {
+      "id": "ten-wardrobe-1f",
+      "kind": "woodenWardrobe",
+      "x": -38.8,
+      "z": 7.8,
+      "width": 1.2,
+      "height": 2.2,
+      "depth": 1.5,
+      "color": "#4f3a2c",
+      "floor": 0,
+      "solid": true,
+      "buildingId": "tenement"
+    },
+    {
+      "id": "ten-wardrobe-2f",
+      "kind": "woodenWardrobe",
+      "x": -38.5,
+      "z": -2.6,
+      "y": 3.5,
+      "width": 1.3,
+      "height": 2.2,
+      "depth": 1.3,
+      "color": "#4f3a2c",
+      "floor": 1,
+      "solid": true,
+      "buildingId": "tenement",
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "id": "ten-crate-2f",
+      "kind": "crate",
+      "x": -34,
+      "z": 4,
+      "y": 3.5,
+      "width": 1.6,
+      "height": 1.1,
+      "depth": 1.6,
+      "color": "#6b533b",
+      "floor": 1,
+      "solid": true,
+      "buildingId": "tenement",
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "id": "ten-desk-1f",
+      "kind": "desk",
+      "x": -37.2,
+      "z": -2.5,
+      "width": 2.2,
+      "height": 0.9,
+      "depth": 1,
+      "color": "#4a3b30",
+      "floor": 0,
+      "solid": true,
+      "accentColor": "#ffbe44",
+      "buildingId": "tenement"
+    },
+    {
+      "id": "ten-hvac",
+      "kind": "roofUnit",
+      "x": -27,
+      "z": 7.5,
+      "y": 7.3,
+      "width": 2,
+      "height": 1.1,
+      "depth": 1.8,
+      "color": "#394650",
+      "floor": 1,
+      "solid": false,
+      "buildingId": "tenement",
+      "cutawayLayer": "roof"
+    },
+    {
+      "id": "ch-bw-1",
+      "kind": "boardedWindow",
+      "x": -26.5,
+      "z": -11.8,
+      "y": 1.8,
+      "width": 1.8,
+      "height": 2,
+      "depth": 0.2,
+      "color": "#3d2c1e",
+      "floor": 0,
+      "solid": false,
+      "blocksSight": false,
+      "buildingId": "chapel"
+    },
+    {
+      "id": "ch-bw-2",
+      "kind": "boardedWindow",
+      "x": -38.5,
+      "z": -11.8,
+      "y": 1.8,
+      "width": 1.8,
+      "height": 2,
+      "depth": 0.2,
+      "color": "#3d2c1e",
+      "floor": 0,
+      "solid": false,
+      "blocksSight": false,
+      "buildingId": "chapel"
+    },
+    {
+      "id": "ch-altar",
+      "kind": "altar",
+      "x": -31,
+      "z": -27.6,
+      "width": 3.2,
+      "height": 1.05,
+      "depth": 1.3,
+      "color": "#4d4a57",
+      "floor": 0,
+      "solid": true,
+      "buildingId": "chapel"
+    },
+    {
+      "id": "ch-pew-1",
+      "kind": "pew",
+      "x": -35.8,
+      "z": -17.8,
+      "width": 3.4,
+      "height": 1,
+      "depth": 0.85,
+      "color": "#4a3629",
+      "floor": 0,
+      "solid": true,
+      "buildingId": "chapel"
+    },
+    {
+      "id": "ch-pew-2",
+      "kind": "pew",
+      "x": -26.5,
+      "z": -17.8,
+      "width": 3.4,
+      "height": 1,
+      "depth": 0.85,
+      "color": "#4a3629",
+      "floor": 0,
+      "solid": true,
+      "buildingId": "chapel"
+    },
+    {
+      "id": "ch-pew-3",
+      "kind": "pew",
+      "x": -35.8,
+      "z": -22.2,
+      "width": 3.4,
+      "height": 1,
+      "depth": 0.85,
+      "color": "#4a3629",
+      "floor": 0,
+      "solid": true,
+      "buildingId": "chapel"
+    },
+    {
+      "id": "ch-pillar-w",
+      "kind": "pillar",
+      "x": -32.8,
+      "z": -24.8,
+      "width": 0.9,
+      "height": 3.5,
+      "depth": 0.9,
+      "color": "#454352",
+      "floor": 0,
+      "solid": true,
+      "buildingId": "chapel"
+    },
+    {
+      "id": "ch-pillar-e",
+      "kind": "pillar",
+      "x": -28,
+      "z": -24.8,
+      "width": 0.9,
+      "height": 3.5,
+      "depth": 0.9,
+      "color": "#454352",
+      "floor": 0,
+      "solid": true,
+      "buildingId": "chapel"
+    },
+    {
+      "id": "ch-confessional",
+      "kind": "confessional",
+      "x": -39.6,
+      "z": -20.5,
+      "width": 1.4,
+      "height": 2.3,
+      "depth": 1.8,
+      "color": "#3b2b22",
+      "floor": 0,
+      "solid": true,
+      "buildingId": "chapel"
+    },
+    {
+      "id": "ch-c1",
+      "kind": "candleCluster",
+      "x": -36,
+      "z": -15.2,
+      "width": 0.55,
+      "height": 0.65,
+      "depth": 0.55,
+      "color": "#d4b886",
+      "floor": 0,
+      "solid": false,
+      "blocksSight": false,
+      "accentColor": "#ffaa44",
+      "buildingId": "chapel"
+    },
+    {
+      "id": "ch-c2",
+      "kind": "candleCluster",
+      "x": -36,
+      "z": -25.2,
+      "width": 0.55,
+      "height": 0.65,
+      "depth": 0.55,
+      "color": "#d4b886",
+      "floor": 0,
+      "solid": false,
+      "blocksSight": false,
+      "accentColor": "#ffaa44",
+      "buildingId": "chapel"
+    },
+    {
+      "id": "ch-c3",
+      "kind": "candleCluster",
+      "x": -26.5,
+      "z": -24,
+      "width": 0.55,
+      "height": 0.65,
+      "depth": 0.55,
+      "color": "#d4b886",
+      "floor": 0,
+      "solid": false,
+      "blocksSight": false,
+      "accentColor": "#ffaa44",
+      "buildingId": "chapel"
+    },
+    {
+      "id": "ch-c4",
+      "kind": "candleCluster",
+      "x": -24.5,
+      "z": -15.5,
+      "width": 0.55,
+      "height": 0.65,
+      "depth": 0.55,
+      "color": "#d4b886",
+      "floor": 0,
+      "solid": false,
+      "blocksSight": false,
+      "accentColor": "#ffaa44",
+      "buildingId": "chapel"
+    },
+    {
+      "id": "hub-rack-1",
+      "kind": "serverRack",
+      "x": -9.5,
+      "z": -27.2,
+      "width": 2.2,
+      "height": 2.4,
+      "depth": 1,
+      "color": "#1b2028",
+      "floor": 0,
+      "solid": true,
+      "accentColor": "#ff3b30",
+      "buildingId": "security-hub"
+    },
+    {
+      "id": "hub-rack-2",
+      "kind": "serverRack",
+      "x": -9.5,
+      "z": -15.6,
+      "width": 2.2,
+      "height": 2.4,
+      "depth": 1,
+      "color": "#1b2028",
+      "floor": 0,
+      "solid": true,
+      "accentColor": "#4cc9f0",
+      "buildingId": "security-hub"
+    },
+    {
+      "id": "hub-desk",
+      "kind": "desk",
+      "x": -5.5,
+      "z": -26.8,
+      "width": 2.8,
+      "height": 0.9,
+      "depth": 1.1,
+      "color": "#2b323a",
+      "floor": 0,
+      "solid": true,
+      "accentColor": "#ff3b30",
+      "buildingId": "security-hub"
+    },
+    {
+      "id": "hub-locker",
+      "kind": "locker",
+      "x": -11.4,
+      "z": -14.8,
+      "width": 1.2,
+      "height": 2.2,
+      "depth": 1.2,
+      "color": "#2e3c47",
+      "floor": 0,
+      "solid": true,
+      "accentColor": "#5ec2d4",
+      "buildingId": "security-hub"
+    },
+    {
+      "id": "hub-roof-shed",
+      "kind": "roofUnit",
+      "x": -6.5,
+      "z": -24.5,
+      "y": 7.3,
+      "width": 4.5,
+      "height": 2,
+      "depth": 3.8,
+      "color": "#3b2428",
+      "floor": 1,
+      "solid": false,
+      "buildingId": "security-hub",
+      "cutawayLayer": "roof"
+    },
+    {
+      "id": "hub-mast",
+      "kind": "lightPole",
+      "x": -6.5,
+      "z": -24.5,
+      "y": 9.2,
+      "width": 0.3,
+      "height": 5.5,
+      "depth": 0.3,
+      "color": "#45353a",
+      "floor": 1,
+      "solid": false,
+      "blocksSight": false,
+      "accentColor": "#ff2e38",
+      "buildingId": "security-hub",
+      "cutawayLayer": "roof"
+    },
+    {
+      "id": "ws-desk",
+      "kind": "desk",
+      "x": 6.5,
+      "z": 25.8,
+      "width": 2.6,
+      "height": 0.9,
+      "depth": 1,
+      "color": "#4f3e30",
+      "floor": 0,
+      "solid": true,
+      "accentColor": "#ffbe44",
+      "buildingId": "workshop"
+    },
+    {
+      "id": "ws-drums",
+      "kind": "oilDrum",
+      "x": 0.2,
+      "z": 25.6,
+      "width": 1.4,
+      "height": 1.1,
+      "depth": 1.4,
+      "color": "#6b3e2e",
+      "floor": 0,
+      "solid": true,
+      "buildingId": "workshop"
+    },
+    {
+      "id": "ws-pallets",
+      "kind": "palletStack",
+      "x": 7.5,
+      "z": 17.6,
+      "width": 2,
+      "height": 0.95,
+      "depth": 1.6,
+      "color": "#6b533b",
+      "floor": 0,
+      "solid": true,
+      "buildingId": "workshop"
+    },
+    {
+      "id": "ws-locker",
+      "kind": "locker",
+      "x": -2.4,
+      "z": 26.2,
+      "width": 1.2,
+      "height": 2.2,
+      "depth": 1.2,
+      "color": "#334854",
+      "floor": 0,
+      "solid": true,
+      "accentColor": "#5ec2d4",
+      "buildingId": "workshop"
+    },
+    {
+      "id": "cb-rail-n",
+      "kind": "bridgeRail",
+      "x": 1,
+      "z": -3.8,
+      "y": 3.5,
+      "width": 14,
+      "height": 1.1,
+      "depth": 0.2,
+      "color": "#5c7486",
+      "floor": 1,
+      "solid": true,
+      "blocksSight": false,
+      "cutawayLayer": "always"
+    },
+    {
+      "id": "cb-rail-s",
+      "kind": "bridgeRail",
+      "x": 1,
+      "z": 4.8,
+      "y": 3.5,
+      "width": 14,
+      "height": 1.1,
+      "depth": 0.2,
+      "color": "#5c7486",
+      "floor": 1,
+      "solid": true,
+      "blocksSight": false,
+      "cutawayLayer": "always"
+    },
+    {
+      "id": "cb-rail-wn",
+      "kind": "bridgeRail",
+      "x": -6,
+      "z": -2.5,
+      "y": 3.5,
+      "width": 0.2,
+      "height": 1.1,
+      "depth": 2.6,
+      "color": "#5c7486",
+      "floor": 1,
+      "solid": true,
+      "blocksSight": false,
+      "cutawayLayer": "always"
+    },
+    {
+      "id": "cb-rail-ws",
+      "kind": "bridgeRail",
+      "x": -6,
+      "z": 3.5,
+      "y": 3.5,
+      "width": 0.2,
+      "height": 1.1,
+      "depth": 2.6,
+      "color": "#5c7486",
+      "floor": 1,
+      "solid": true,
+      "blocksSight": false,
+      "cutawayLayer": "always"
+    },
+    {
+      "id": "cb-rail-en",
+      "kind": "bridgeRail",
+      "x": 8,
+      "z": -2.5,
+      "y": 3.5,
+      "width": 0.2,
+      "height": 1.1,
+      "depth": 2.6,
+      "color": "#5c7486",
+      "floor": 1,
+      "solid": true,
+      "blocksSight": false,
+      "cutawayLayer": "always"
+    },
+    {
+      "id": "cb-rail-es",
+      "kind": "bridgeRail",
+      "x": 8,
+      "z": 3.5,
+      "y": 3.5,
+      "width": 0.2,
+      "height": 1.1,
+      "depth": 2.6,
+      "color": "#5c7486",
+      "floor": 1,
+      "solid": true,
+      "blocksSight": false,
+      "cutawayLayer": "always"
+    },
+    {
+      "id": "cb-crate-1f",
+      "kind": "crate",
+      "x": 1,
+      "z": -1.6,
+      "y": 3.5,
+      "width": 1.6,
+      "height": 1.05,
+      "depth": 1.2,
+      "color": "#6b533b",
+      "floor": 1,
+      "solid": true,
+      "cutawayLayer": "always"
+    },
+    {
+      "id": "plank-rail-n",
+      "kind": "bridgeRail",
+      "x": -14,
+      "z": -1.1,
+      "y": 3.5,
+      "width": 16,
+      "height": 1.05,
+      "depth": 0.2,
+      "color": "#6b5038",
+      "floor": 1,
+      "solid": true,
+      "blocksSight": false,
+      "cutawayLayer": "always"
+    },
+    {
+      "id": "plank-rail-s",
+      "kind": "bridgeRail",
+      "x": -14,
+      "z": 2.1,
+      "y": 3.5,
+      "width": 16,
+      "height": 1.05,
+      "depth": 0.2,
+      "color": "#6b5038",
+      "floor": 1,
+      "solid": true,
+      "blocksSight": false,
+      "cutawayLayer": "always"
+    },
+    {
+      "id": "mid-rail-n",
+      "kind": "bridgeRail",
+      "x": 10,
+      "z": -1.1,
+      "y": 3.5,
+      "width": 4.2,
+      "height": 1.05,
+      "depth": 0.2,
+      "color": "#5c7486",
+      "floor": 1,
+      "solid": true,
+      "blocksSight": false,
+      "cutawayLayer": "always"
+    },
+    {
+      "id": "mid-rail-s",
+      "kind": "bridgeRail",
+      "x": 10,
+      "z": 2.1,
+      "y": 3.5,
+      "width": 4.2,
+      "height": 1.05,
+      "depth": 0.2,
+      "color": "#5c7486",
+      "floor": 1,
+      "solid": true,
+      "blocksSight": false,
+      "cutawayLayer": "always"
+    },
+    {
+      "id": "north-rail-n",
+      "kind": "bridgeRail",
+      "x": 8,
+      "z": -22.1,
+      "y": 3.5,
+      "width": 8.2,
+      "height": 1.05,
+      "depth": 0.2,
+      "color": "#5c7486",
+      "floor": 1,
+      "solid": true,
+      "blocksSight": false,
+      "cutawayLayer": "always"
+    },
+    {
+      "id": "north-rail-s",
+      "kind": "bridgeRail",
+      "x": 8,
+      "z": -18.9,
+      "y": 3.5,
+      "width": 8.2,
+      "height": 1.05,
+      "depth": 0.2,
+      "color": "#5c7486",
+      "floor": 1,
+      "solid": true,
+      "blocksSight": false,
+      "cutawayLayer": "always"
+    },
+    {
+      "id": "wh-bay-shutter",
+      "kind": "bayShutter",
+      "x": 12,
+      "z": 2,
+      "y": 2.6,
+      "width": 0.35,
+      "height": 0.9,
+      "depth": 4.5,
+      "color": "#4d5b66",
+      "floor": 0,
+      "solid": false,
+      "blocksSight": false,
+      "buildingId": "main-warehouse"
+    },
+    {
+      "id": "wh-bay-hazard",
+      "kind": "hazardDecal",
+      "x": 11.4,
+      "z": 2,
+      "y": 0.024,
+      "width": 0.45,
+      "height": 0.02,
+      "depth": 4.4,
+      "color": "#c98b2c",
+      "floor": 0,
+      "solid": false,
+      "blocksSight": false
+    },
+    {
+      "id": "wh-cont-1",
+      "kind": "container",
+      "x": 21,
+      "z": -12,
+      "width": 6.2,
+      "height": 2.6,
+      "depth": 2.6,
+      "color": "#2c4f63",
+      "floor": 0,
+      "solid": true,
+      "buildingId": "main-warehouse"
+    },
+    {
+      "id": "wh-cont-2",
+      "kind": "container",
+      "x": 21,
+      "z": -4,
+      "width": 6.2,
+      "height": 2.6,
+      "depth": 2.6,
+      "color": "#8a4229",
+      "floor": 0,
+      "solid": true,
+      "buildingId": "main-warehouse"
+    },
+    {
+      "id": "wh-pillar-1",
+      "kind": "pillar",
+      "x": 18,
+      "z": 10,
+      "width": 0.9,
+      "height": 3.5,
+      "depth": 0.9,
+      "color": "#455460",
+      "floor": 0,
+      "solid": true,
+      "buildingId": "main-warehouse"
+    },
+    {
+      "id": "wh-crate-1",
+      "kind": "crate",
+      "x": 17.5,
+      "z": -20,
+      "width": 1.8,
+      "height": 1.1,
+      "depth": 1.6,
+      "color": "#6b533b",
+      "floor": 0,
+      "solid": true,
+      "buildingId": "main-warehouse"
+    },
+    {
+      "id": "wh-crate-2f",
+      "kind": "crate",
+      "x": 17.5,
+      "z": -7.5,
+      "y": 3.5,
+      "width": 1.8,
+      "height": 1.1,
+      "depth": 1.4,
+      "color": "#6b533b",
+      "floor": 1,
+      "solid": true,
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "id": "wh-vault-desk",
+      "kind": "desk",
+      "x": 31.5,
+      "z": -21.5,
+      "y": 3.5,
+      "width": 2.8,
+      "height": 0.9,
+      "depth": 1.2,
+      "color": "#394650",
+      "floor": 1,
+      "solid": true,
+      "accentColor": "#6ce0f0",
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "id": "wh-locker-1f-a",
+      "kind": "locker",
+      "x": 14,
+      "z": -24.2,
+      "width": 1.2,
+      "height": 2.2,
+      "depth": 1.2,
+      "color": "#334854",
+      "floor": 0,
+      "solid": true,
+      "accentColor": "#5ec2d4",
+      "buildingId": "main-warehouse"
+    },
+    {
+      "id": "wh-locker-1f-b",
+      "kind": "locker",
+      "x": 14,
+      "z": 15.8,
+      "width": 1.2,
+      "height": 2.2,
+      "depth": 1.2,
+      "color": "#334854",
+      "floor": 0,
+      "solid": true,
+      "accentColor": "#5ec2d4",
+      "buildingId": "main-warehouse"
+    },
+    {
+      "id": "wh-locker-2f",
+      "kind": "locker",
+      "x": 14,
+      "z": -13,
+      "y": 3.5,
+      "width": 1.2,
+      "height": 2.2,
+      "depth": 1.2,
+      "color": "#334854",
+      "floor": 1,
+      "solid": true,
+      "accentColor": "#5ec2d4",
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "id": "wh-roof-hvac",
+      "kind": "roofUnit",
+      "x": 26,
+      "z": 4,
+      "y": 7.3,
+      "width": 2.8,
+      "height": 1.3,
+      "depth": 2.4,
+      "color": "#394650",
+      "floor": 1,
+      "solid": false,
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "roof"
+    },
+    {
+      "id": "pilaster-w-1",
+      "kind": "pillar",
+      "x": -40.7,
+      "z": 10.5,
+      "width": 1,
+      "height": 3.2,
+      "depth": 0.9,
+      "color": "#59443a",
+      "floor": 0,
+      "solid": true
+    },
+    {
+      "id": "pilaster-w-2",
+      "kind": "pillar",
+      "x": -44.2,
+      "z": 4.5,
+      "width": 1,
+      "height": 3.2,
+      "depth": 0.9,
+      "color": "#59443a",
+      "floor": 0,
+      "solid": true
+    },
+    {
+      "id": "pilaster-w-3",
+      "kind": "pillar",
+      "x": -40.7,
+      "z": -2,
+      "width": 1,
+      "height": 3.2,
+      "depth": 0.9,
+      "color": "#59443a",
+      "floor": 0,
+      "solid": true
+    },
+    {
+      "id": "pilaster-w-4",
+      "kind": "pillar",
+      "x": -44.2,
+      "z": -8.5,
+      "width": 1,
+      "height": 3.2,
+      "depth": 0.9,
+      "color": "#59443a",
+      "floor": 0,
+      "solid": true
+    },
+    {
+      "id": "jb-central-1",
+      "kind": "jerseyBarrier",
+      "x": -16.5,
+      "z": 6.5,
+      "width": 2.8,
+      "height": 1.05,
+      "depth": 0.75,
+      "color": "#616c75",
+      "floor": 0,
+      "solid": true
+    },
+    {
+      "id": "jb-central-2",
+      "kind": "jerseyBarrier",
+      "x": -11,
+      "z": -7.5,
+      "width": 2.8,
+      "height": 1.05,
+      "depth": 0.75,
+      "color": "#616c75",
+      "floor": 0,
+      "solid": true
+    },
+    {
+      "id": "courtyard-sedan",
+      "kind": "car",
+      "x": -16,
+      "z": 22.8,
+      "width": 4.8,
+      "height": 1.45,
+      "depth": 2.1,
+      "color": "#1a232b",
+      "floor": 0,
+      "solid": true,
+      "accentColor": "#e63946"
+    },
+    {
+      "id": "dumpster-courtyard-w",
+      "kind": "dumpster",
+      "x": -24.2,
+      "z": 16,
+      "width": 2.2,
+      "height": 1.4,
+      "depth": 1.4,
+      "color": "#2b443e",
+      "floor": 0,
+      "solid": true
+    },
+    {
+      "id": "dumpster-courtyard-e",
+      "kind": "dumpster",
+      "x": -7.8,
+      "z": 16,
+      "width": 2.2,
+      "height": 1.4,
+      "depth": 1.4,
+      "color": "#2b443e",
+      "floor": 0,
+      "solid": true
+    },
+    {
+      "id": "dumpster-yard-s",
+      "kind": "dumpster",
+      "x": 16,
+      "z": 25.2,
+      "width": 2.2,
+      "height": 1.4,
+      "depth": 1.4,
+      "color": "#2b443e",
+      "floor": 0,
+      "solid": true
+    },
+    {
+      "id": "extract-van",
+      "kind": "van",
+      "x": 32,
+      "z": 30.2,
+      "width": 5.2,
+      "height": 2.2,
+      "depth": 2.3,
+      "color": "#212b33",
+      "floor": 0,
+      "solid": true
+    },
+    {
+      "id": "bollard-1",
+      "kind": "bollard",
+      "x": 38,
+      "z": -24,
+      "width": 0.55,
+      "height": 0.85,
+      "depth": 0.55,
+      "color": "#394650",
+      "floor": 0,
+      "solid": true
+    },
+    {
+      "id": "bollard-2",
+      "kind": "bollard",
+      "x": 38,
+      "z": -10,
+      "width": 0.55,
+      "height": 0.85,
+      "depth": 0.55,
+      "color": "#394650",
+      "floor": 0,
+      "solid": true
+    },
+    {
+      "id": "bollard-3",
+      "kind": "bollard",
+      "x": 38,
+      "z": 4,
+      "width": 0.55,
+      "height": 0.85,
+      "depth": 0.55,
+      "color": "#394650",
+      "floor": 0,
+      "solid": true
+    },
+    {
+      "id": "bollard-4",
+      "kind": "bollard",
+      "x": 38,
+      "z": 18,
+      "width": 0.55,
+      "height": 0.85,
+      "depth": 0.55,
+      "color": "#394650",
+      "floor": 0,
+      "solid": true
+    },
+    {
+      "id": "pole-lamp-entry",
+      "kind": "lightPole",
+      "x": -28,
+      "z": 29.5,
+      "width": 0.3,
+      "height": 6.2,
+      "depth": 0.3,
+      "color": "#2b3640",
+      "floor": 0,
+      "solid": true,
+      "blocksSight": false,
+      "accentColor": "#ffcf86"
+    },
+    {
+      "id": "pole-lamp-courtyard",
+      "kind": "lightPole",
+      "x": -14,
+      "z": 27.5,
+      "width": 0.3,
+      "height": 6.2,
+      "depth": 0.3,
+      "color": "#2b3640",
+      "floor": 0,
+      "solid": true,
+      "blocksSight": false,
+      "accentColor": "#ffcf86"
+    },
+    {
+      "id": "pole-lamp-alley-mid",
+      "kind": "lightPole",
+      "x": -14,
+      "z": 10.5,
+      "width": 0.3,
+      "height": 6.2,
+      "depth": 0.3,
+      "color": "#2b3640",
+      "floor": 0,
+      "solid": true,
+      "blocksSight": false,
+      "accentColor": "#ffcf86"
+    },
+    {
+      "id": "pole-lamp-wh-bay",
+      "kind": "lightPole",
+      "x": 9,
+      "z": 8.5,
+      "width": 0.3,
+      "height": 6.2,
+      "depth": 0.3,
+      "color": "#2b3640",
+      "floor": 0,
+      "solid": true,
+      "blocksSight": false,
+      "accentColor": "#ffcf86"
+    },
+    {
+      "id": "pole-lamp-rear-dock",
+      "kind": "lightPole",
+      "x": 20,
+      "z": 24,
+      "width": 0.3,
+      "height": 6.2,
+      "depth": 0.3,
+      "color": "#2b3640",
+      "floor": 0,
+      "solid": true,
+      "blocksSight": false,
+      "accentColor": "#ffcf86"
+    },
+    {
+      "id": "pole-lamp-pier",
+      "kind": "lightPole",
+      "x": 37.2,
+      "z": 20,
+      "width": 0.3,
+      "height": 6.2,
+      "depth": 0.3,
+      "color": "#2b3640",
+      "floor": 0,
+      "solid": true,
+      "blocksSight": false,
+      "accentColor": "#ffcf86"
+    }
+  ],
+  "lights": [
+    {
+      "id": "lamp-entry",
+      "kind": "sodium",
+      "x": -27.75,
+      "y": 6,
+      "z": 29.75,
+      "targetX": -32,
+      "targetZ": 25.5,
+      "color": "#ffae52",
+      "intensity": 3,
+      "distance": 32,
+      "decay": 1.4
+    },
+    {
+      "id": "lamp-courtyard",
+      "kind": "sodium",
+      "x": -13.75,
+      "y": 6,
+      "z": 27.75,
+      "targetX": -16,
+      "targetZ": 21.5,
+      "color": "#ffae52",
+      "intensity": 3.4,
+      "distance": 32,
+      "decay": 1.4
+    },
+    {
+      "id": "lamp-alley-mid",
+      "kind": "sodium",
+      "x": -13.75,
+      "y": 6,
+      "z": 10.75,
+      "targetX": -13,
+      "targetZ": 3,
+      "color": "#ffae52",
+      "intensity": 3,
+      "distance": 32,
+      "decay": 1.4
+    },
+    {
+      "id": "lamp-wh-bay",
+      "kind": "sodium",
+      "x": 9.25,
+      "y": 6,
+      "z": 8.75,
+      "targetX": 13,
+      "targetZ": 2,
+      "color": "#ffae52",
+      "intensity": 3.4,
+      "distance": 32,
+      "decay": 1.4
+    },
+    {
+      "id": "lamp-rear-dock",
+      "kind": "sodium",
+      "x": 20.25,
+      "y": 6,
+      "z": 24.25,
+      "targetX": 23.5,
+      "targetZ": 18,
+      "color": "#ffae52",
+      "intensity": 3,
+      "distance": 32,
+      "decay": 1.4
+    },
+    {
+      "id": "lamp-pier",
+      "kind": "sodium",
+      "x": 37.45,
+      "y": 6,
+      "z": 20.25,
+      "targetX": 34.5,
+      "targetZ": 25.5,
+      "color": "#ffae52",
+      "intensity": 3,
+      "distance": 32,
+      "decay": 1.4
+    },
+    {
+      "id": "candle-chapel-sw",
+      "kind": "candle",
+      "x": -36,
+      "y": 0.85,
+      "z": -15.2,
+      "color": "#ff9e42",
+      "intensity": 2.6,
+      "distance": 3.6,
+      "radius": 3.6,
+      "flicker": true,
+      "buildingId": "chapel"
+    },
+    {
+      "id": "candle-chapel-nw",
+      "kind": "candle",
+      "x": -36,
+      "y": 0.85,
+      "z": -25.2,
+      "color": "#ff9e42",
+      "intensity": 2.6,
+      "distance": 3.6,
+      "radius": 3.6,
+      "flicker": true,
+      "buildingId": "chapel"
+    },
+    {
+      "id": "candle-chapel-ne",
+      "kind": "candle",
+      "x": -26.5,
+      "y": 0.85,
+      "z": -24,
+      "color": "#ff9e42",
+      "intensity": 2.6,
+      "distance": 3.6,
+      "radius": 3.6,
+      "flicker": true,
+      "buildingId": "chapel"
+    },
+    {
+      "id": "candle-chapel-se",
+      "kind": "candle",
+      "x": -24.5,
+      "y": 0.85,
+      "z": -15.5,
+      "color": "#ff9e42",
+      "intensity": 2.6,
+      "distance": 3.6,
+      "radius": 3.6,
+      "flicker": true,
+      "buildingId": "chapel"
+    },
+    {
+      "id": "hub-crimson-1",
+      "kind": "crimson",
+      "x": -6,
+      "y": 2.8,
+      "z": -22.5,
+      "color": "#ff2e38",
+      "intensity": 3.6,
+      "distance": 18,
+      "buildingId": "security-hub"
+    },
+    {
+      "id": "hub-crimson-2",
+      "kind": "crimson",
+      "x": -1.5,
+      "y": 6.2,
+      "z": -21.5,
+      "color": "#ff2e38",
+      "intensity": 2.6,
+      "distance": 14,
+      "buildingId": "security-hub",
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "id": "gh-interior",
+      "kind": "interior",
+      "x": -34,
+      "y": 2.7,
+      "z": 22,
+      "color": "#9ec4db",
+      "intensity": 1.9,
+      "distance": 14,
+      "buildingId": "gatehouse"
+    },
+    {
+      "id": "gh-window-shaft",
+      "kind": "windowShaft",
+      "x": -29,
+      "y": 1.2,
+      "z": 20.5,
+      "targetX": -33,
+      "targetZ": 22.5,
+      "color": "#ffbe6b",
+      "intensity": 1,
+      "distance": 9,
+      "buildingId": "gatehouse"
+    },
+    {
+      "id": "ten-interior-1f",
+      "kind": "interior",
+      "x": -32,
+      "y": 2.7,
+      "z": 4,
+      "color": "#e6c192",
+      "intensity": 2.1,
+      "distance": 16,
+      "buildingId": "tenement"
+    },
+    {
+      "id": "ten-interior-2f",
+      "kind": "interior",
+      "x": -32,
+      "y": 6.2,
+      "z": 4,
+      "color": "#d4b387",
+      "intensity": 2,
+      "distance": 16,
+      "buildingId": "tenement",
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "id": "ws-interior",
+      "kind": "interior",
+      "x": 3,
+      "y": 2.7,
+      "z": 21.5,
+      "color": "#ffbe6b",
+      "intensity": 2.5,
+      "distance": 14,
+      "buildingId": "workshop"
+    },
+    {
+      "id": "wh-interior-1f",
+      "kind": "interior",
+      "x": 22,
+      "y": 2.9,
+      "z": 2,
+      "color": "#8ab8d0",
+      "intensity": 2.6,
+      "distance": 28,
+      "buildingId": "main-warehouse"
+    },
+    {
+      "id": "wh-interior-2f",
+      "kind": "interior",
+      "x": 26,
+      "y": 6.2,
+      "z": -18,
+      "color": "#8ecae6",
+      "intensity": 2.5,
+      "distance": 24,
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "upperFloor"
+    }
+  ],
+  "guards": [
+    {
+      "id": "guard-tenement",
+      "name": "Tenement Lookout",
+      "role": "patrol",
+      "keyholderCandidate": true,
+      "x": -34,
+      "z": 7.5,
+      "floor": 0,
+      "buildingId": "tenement",
+      "waypoints": [
+        {
+          "x": -34,
+          "z": 7.5
+        },
+        {
+          "x": -30,
+          "z": 7.5
+        },
+        {
+          "x": -30,
+          "z": -1.5
+        },
+        {
+          "x": -34,
+          "z": -1.5
+        }
+      ],
+      "patrolVariants": [
+        [
+          {
+            "x": -34,
+            "z": 7.5
+          },
+          {
+            "x": -30,
+            "z": 7.5
+          },
+          {
+            "x": -30,
+            "z": -1.5
+          },
+          {
+            "x": -34,
+            "z": -1.5
+          }
+        ],
+        [
+          {
+            "x": -34,
+            "z": 10
+          },
+          {
+            "x": -24,
+            "z": 10
+          },
+          {
+            "x": -34,
+            "z": 6
+          }
+        ]
+      ]
+    },
+    {
+      "id": "guard-workshop",
+      "name": "Workshop Runner",
+      "role": "patrol",
+      "keyholderCandidate": true,
+      "x": 2,
+      "z": 18,
+      "floor": 0,
+      "buildingId": "workshop",
+      "waypoints": [
+        {
+          "x": 2,
+          "z": 18
+        },
+        {
+          "x": 2,
+          "z": 23
+        },
+        {
+          "x": 7,
+          "z": 21
+        }
+      ],
+      "patrolVariants": [
+        [
+          {
+            "x": 2,
+            "z": 18
+          },
+          {
+            "x": 2,
+            "z": 23
+          },
+          {
+            "x": 7,
+            "z": 21
+          }
+        ],
+        [
+          {
+            "x": -10.5,
+            "z": 18.5
+          },
+          {
+            "x": -10.5,
+            "z": 26
+          },
+          {
+            "x": -20.5,
+            "z": 26
+          }
+        ]
+      ]
+    },
+    {
+      "id": "guard-checkpoint",
+      "name": "Checkpoint Captain",
+      "role": "patrol",
+      "keyholderCandidate": true,
+      "x": -2,
+      "z": 0.5,
+      "floor": 0,
+      "buildingId": "container-bridge",
+      "waypoints": [
+        {
+          "x": -2,
+          "z": 0.5
+        },
+        {
+          "x": 5.5,
+          "z": 0.5
+        },
+        {
+          "x": 5.5,
+          "z": 9
+        },
+        {
+          "x": -8,
+          "z": 9
+        }
+      ],
+      "patrolVariants": [
+        [
+          {
+            "x": -2,
+            "z": 0.5
+          },
+          {
+            "x": 5.5,
+            "z": 0.5
+          },
+          {
+            "x": 5.5,
+            "z": 9
+          },
+          {
+            "x": -8,
+            "z": 9
+          }
+        ],
+        [
+          {
+            "x": -15,
+            "z": 1
+          },
+          {
+            "x": -15,
+            "z": -10
+          },
+          {
+            "x": -8,
+            "z": -10
+          }
+        ]
+      ]
+    },
+    {
+      "id": "guard-chapel",
+      "name": "Chapel Watcher",
+      "role": "patrol",
+      "x": -31,
+      "z": -20,
+      "floor": 0,
+      "buildingId": "chapel",
+      "waypoints": [
+        {
+          "x": -31,
+          "z": -20
+        },
+        {
+          "x": -31,
+          "z": -15
+        },
+        {
+          "x": -24.5,
+          "z": -16.5
+        },
+        {
+          "x": -24.5,
+          "z": -23
+        }
+      ],
+      "patrolVariants": [
+        [
+          {
+            "x": -31,
+            "z": -20
+          },
+          {
+            "x": -31,
+            "z": -15
+          },
+          {
+            "x": -24.5,
+            "z": -16.5
+          },
+          {
+            "x": -24.5,
+            "z": -23
+          }
+        ],
+        [
+          {
+            "x": -34,
+            "z": -25
+          },
+          {
+            "x": -26,
+            "z": -25
+          },
+          {
+            "x": -26,
+            "z": -19
+          }
+        ]
+      ]
+    },
+    {
+      "id": "guard-sec-operator",
+      "name": "Hub Operator",
+      "role": "security",
+      "x": -5.5,
+      "z": -22.2,
+      "floor": 0,
+      "yaw": 0,
+      "buildingId": "security-hub",
+      "waypoints": [
+        {
+          "x": -5.5,
+          "z": -22.2
+        }
+      ]
+    },
+    {
+      "id": "guard-bridge-lookout",
+      "name": "Bridge Lookout",
+      "role": "patrol",
+      "x": -2,
+      "z": 0.5,
+      "floor": 1,
+      "buildingId": "container-bridge",
+      "waypoints": [
+        {
+          "x": -2,
+          "z": 0.5
+        },
+        {
+          "x": 6.5,
+          "z": 0.5
+        },
+        {
+          "x": 15.5,
+          "z": 0.5
+        }
+      ],
+      "patrolVariants": [
+        [
+          {
+            "x": -2,
+            "z": 0.5
+          },
+          {
+            "x": 6.5,
+            "z": 0.5
+          },
+          {
+            "x": 15.5,
+            "z": 0.5
+          }
+        ],
+        [
+          {
+            "x": -16,
+            "z": 0.5
+          },
+          {
+            "x": -2,
+            "z": 0.5
+          },
+          {
+            "x": 6,
+            "z": 0.5
+          }
+        ]
+      ]
+    },
+    {
+      "id": "guard-yard-south",
+      "name": "South Yard Patrol",
+      "role": "patrol",
+      "x": 16,
+      "z": 21,
+      "floor": 0,
+      "waypoints": [
+        {
+          "x": 16,
+          "z": 21
+        },
+        {
+          "x": 28,
+          "z": 21
+        },
+        {
+          "x": 28,
+          "z": 27
+        },
+        {
+          "x": 16,
+          "z": 27
+        }
+      ],
+      "patrolVariants": [
+        [
+          {
+            "x": 16,
+            "z": 21
+          },
+          {
+            "x": 28,
+            "z": 21
+          },
+          {
+            "x": 28,
+            "z": 27
+          },
+          {
+            "x": 16,
+            "z": 27
+          }
+        ],
+        [
+          {
+            "x": 12.5,
+            "z": 13
+          },
+          {
+            "x": 12.5,
+            "z": 26
+          },
+          {
+            "x": 24,
+            "z": 26
+          }
+        ]
+      ]
+    },
+    {
+      "id": "guard-wh-ground",
+      "name": "Warehouse Floor",
+      "role": "patrol",
+      "x": 17.5,
+      "z": 2,
+      "floor": 0,
+      "buildingId": "main-warehouse",
+      "waypoints": [
+        {
+          "x": 17.5,
+          "z": 2
+        },
+        {
+          "x": 28,
+          "z": 2
+        },
+        {
+          "x": 28,
+          "z": -9
+        },
+        {
+          "x": 15,
+          "z": -9
+        }
+      ],
+      "patrolVariants": [
+        [
+          {
+            "x": 17.5,
+            "z": 2
+          },
+          {
+            "x": 28,
+            "z": 2
+          },
+          {
+            "x": 28,
+            "z": -9
+          },
+          {
+            "x": 15,
+            "z": -9
+          }
+        ],
+        [
+          {
+            "x": 19,
+            "z": 14
+          },
+          {
+            "x": 27.5,
+            "z": 14
+          },
+          {
+            "x": 27.5,
+            "z": 2
+          }
+        ]
+      ]
+    },
+    {
+      "id": "guard-wh-2f",
+      "name": "Mezzanine Guard",
+      "role": "patrol",
+      "x": 18,
+      "z": -20.5,
+      "floor": 1,
+      "buildingId": "main-warehouse",
+      "waypoints": [
+        {
+          "x": 18,
+          "z": -20.5
+        },
+        {
+          "x": 18,
+          "z": -12
+        },
+        {
+          "x": 28,
+          "z": -12
+        }
+      ],
+      "patrolVariants": [
+        [
+          {
+            "x": 18,
+            "z": -20.5
+          },
+          {
+            "x": 18,
+            "z": -12
+          },
+          {
+            "x": 28,
+            "z": -12
+          }
+        ],
+        [
+          {
+            "x": 15,
+            "z": 6
+          },
+          {
+            "x": 14.5,
+            "z": -8
+          },
+          {
+            "x": 26,
+            "z": -8
+          }
+        ]
+      ]
+    },
+    {
+      "id": "guard-pier",
+      "name": "Pier Sentry",
+      "role": "patrol",
+      "x": 36.8,
+      "z": 8,
+      "floor": 0,
+      "waypoints": [
+        {
+          "x": 36.8,
+          "z": 8
+        },
+        {
+          "x": 36.8,
+          "z": -12
+        },
+        {
+          "x": 36.8,
+          "z": 22
+        }
+      ],
+      "patrolVariants": [
+        [
+          {
+            "x": 36.8,
+            "z": 8
+          },
+          {
+            "x": 36.8,
+            "z": -12
+          },
+          {
+            "x": 36.8,
+            "z": 22
+          }
+        ],
+        [
+          {
+            "x": 36.8,
+            "z": 24
+          },
+          {
+            "x": 36.8,
+            "z": 4
+          }
+        ]
+      ]
+    }
+  ],
+  "cameras": [
+    {
+      "id": "cam-checkpoint",
+      "x": 7.4,
+      "y": 2.8,
+      "z": 2.6,
+      "floor": 0,
+      "yaw": -2.2,
+      "sweepDeg": 65,
+      "range": 11.5,
+      "fovDeg": 54,
+      "terminalId": "term-hub",
+      "buildingId": "container-bridge"
+    },
+    {
+      "id": "cam-wh-bay",
+      "x": 12.6,
+      "y": 2.8,
+      "z": -0.6,
+      "floor": 0,
+      "yaw": 1.9,
+      "sweepDeg": 70,
+      "range": 11.5,
+      "fovDeg": 54,
+      "terminalId": "term-hub",
+      "buildingId": "main-warehouse"
+    },
+    {
+      "id": "cam-wh-floor",
+      "x": 34,
+      "y": 2.8,
+      "z": -10.5,
+      "floor": 0,
+      "yaw": -2.3,
+      "sweepDeg": 72,
+      "range": 12,
+      "fovDeg": 54,
+      "terminalId": "term-hub",
+      "buildingId": "main-warehouse"
+    },
+    {
+      "id": "cam-pier-dock",
+      "x": 34.4,
+      "y": 2.8,
+      "z": 17.5,
+      "floor": 0,
+      "yaw": 0.7,
+      "sweepDeg": 72,
+      "range": 11.5,
+      "fovDeg": 54,
+      "terminalId": "term-hub"
+    }
+  ],
+  "hidingSpots": [
+    {
+      "id": "hs-gatehouse",
+      "propId": "gh-wardrobe",
+      "x": -38,
+      "z": 24.4,
+      "floor": 0
+    },
+    {
+      "id": "hs-ten-1f",
+      "propId": "ten-wardrobe-1f",
+      "x": -37.1,
+      "z": 7.8,
+      "floor": 0
+    },
+    {
+      "id": "hs-ten-2f",
+      "propId": "ten-wardrobe-2f",
+      "x": -36.8,
+      "z": -2.6,
+      "floor": 1
+    },
+    {
+      "id": "hs-chapel-conf",
+      "propId": "ch-confessional",
+      "x": -37.9,
+      "z": -20.5,
+      "floor": 0
+    },
+    {
+      "id": "hs-hub-locker",
+      "propId": "hub-locker",
+      "x": -9.8,
+      "z": -14.8,
+      "floor": 0
+    },
+    {
+      "id": "hs-ws-locker",
+      "propId": "ws-locker",
+      "x": -0.7,
+      "z": 26.2,
+      "floor": 0
+    },
+    {
+      "id": "hs-wh-1f-a",
+      "propId": "wh-locker-1f-a",
+      "x": 15.6,
+      "z": -24.2,
+      "floor": 0
+    },
+    {
+      "id": "hs-wh-1f-b",
+      "propId": "wh-locker-1f-b",
+      "x": 15.6,
+      "z": 15.8,
+      "floor": 0
+    },
+    {
+      "id": "hs-wh-2f",
+      "propId": "wh-locker-2f",
+      "x": 15.6,
+      "z": -13,
+      "floor": 1
+    },
+    {
+      "id": "hs-dump-cw",
+      "propId": "dumpster-courtyard-w",
+      "x": -24.2,
+      "z": 14.3,
+      "floor": 0
+    },
+    {
+      "id": "hs-dump-ce",
+      "propId": "dumpster-courtyard-e",
+      "x": -7.8,
+      "z": 14.3,
+      "floor": 0
+    },
+    {
+      "id": "hs-dump-ys",
+      "propId": "dumpster-yard-s",
+      "x": 16,
+      "z": 23.4,
+      "floor": 0
+    }
+  ],
+  "terminalLinks": [
+    {
+      "id": "term-hub",
+      "x": -5.5,
+      "z": -24.8,
+      "floor": 0,
+      "cameraIds": [
+        "cam-checkpoint",
+        "cam-wh-bay",
+        "cam-wh-floor",
+        "cam-pier-dock"
+      ],
+      "doorIds": [
+        "door-rear-dock"
+      ]
+    }
+  ],
+  "lockedDoors": [
+    {
+      "id": "door-rear-dock",
+      "label": "Dock Key or Security Hub",
+      "x": 23.5,
+      "z": 18,
+      "width": 3.4,
+      "depth": 0.45,
+      "height": 3.3,
+      "floor": 0,
+      "buildingId": "main-warehouse",
+      "unlockBy": "terminal-or-pickup"
+    },
+    {
+      "id": "door-vault-office",
+      "label": "Vault Key (Keyholder)",
+      "x": 23,
+      "z": -18.5,
+      "y": 3.5,
+      "width": 0.45,
+      "depth": 3.4,
+      "height": 3.3,
+      "floor": 1,
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "upperFloor",
+      "unlockBy": "keyholder"
+    }
+  ],
+  "keyPickups": [
+    {
+      "id": "key-dock-shortcut",
+      "label": "Rear Dock Key",
+      "x": 6.5,
+      "z": 24.4,
+      "floor": 0,
+      "doorIds": [
+        "door-rear-dock"
+      ],
+      "buildingId": "workshop"
+    }
+  ],
+  "objective": {
+    "id": "obj-manifest",
+    "label": "SMUGGLER MANIFEST",
+    "x": 31.5,
+    "z": -21.5,
+    "floor": 1
+  },
+  "extraction": {
+    "x": 35.5,
+    "z": 27.5,
+    "radius": 3.2
+  }
+}
