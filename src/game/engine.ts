@@ -439,15 +439,33 @@ export function createGameEngine(
       case 'pickupBriefcase': {
         if (objectiveCtrl.pickupBriefcase()) {
           audio.playBriefcasePickup();
-          showToast('BRIEFCASE SECURED · EXTRACT AT VAN', 'info', 3.8);
+          showToast(
+            `BRIEFCASE SECURED · EXTRACT AT ${compound.extractionLabel ?? 'VAN'}`,
+            'info',
+            3.8,
+          );
         }
         break;
       }
       case 'disableTerminal': {
+        const term = compound.terminalLinks.find((t) => t.id === currentPrompt!.targetId);
         const count = cameraManager.disableTerminal(currentPrompt.targetId);
+        const newlyUnlocked = term?.doorIds?.length
+          ? objectiveCtrl.unlockDoors(term.doorIds)
+          : [];
+        for (const doorId of newlyUnlocked) {
+          built.setDoorUnlocked(doorId, true);
+        }
         audio.playTerminalDisable();
         runStats.recordTerminalDisabled(count);
-        if (count > 0) {
+        if (newlyUnlocked.length > 0) {
+          audio.playKeyUnlock();
+          showToast(
+            `SECURITY HUB · ${count} CAMERAS OFF & DOCK UNLOCKED`,
+            'info',
+            3.8,
+          );
+        } else if (count > 0) {
           showToast(
             `SECURITY TERMINAL · ${count} CAMERAS DISABLED`,
             'info',
@@ -455,6 +473,21 @@ export function createGameEngine(
           );
         } else {
           showToast('SECURITY TERMINAL · CAMERAS OFFLINE', 'info', 2.4);
+        }
+        break;
+      }
+      case 'pickupKey': {
+        const res = objectiveCtrl.pickupKey(currentPrompt.targetId);
+        if (res.pickedUp) {
+          for (const doorId of res.doorIds) {
+            built.setDoorUnlocked(doorId, true);
+          }
+          audio.playKeyUnlock();
+          showToast(
+            `${res.label.toUpperCase()} ACQUIRED · SHORTCUT UNLOCKED`,
+            'info',
+            3.4,
+          );
         }
         break;
       }
@@ -582,10 +615,8 @@ export function createGameEngine(
         }
         showToast('GOD MODE ON · INVINCIBLE & UNDETECTABLE', 'info', 2.4);
       } else {
-        if (!objectiveCtrl.officeUnlocked) {
-          for (const door of compound.lockedDoors ?? []) {
-            built.setDoorUnlocked(door.id, false);
-          }
+        for (const door of compound.lockedDoors ?? []) {
+          built.setDoorUnlocked(door.id, objectiveCtrl.isDoorUnlocked(door.id));
         }
         showToast('GOD MODE OFF', 'info', 1.6);
       }
@@ -1341,6 +1372,7 @@ export function createGameEngine(
       playerFloor: player.floor,
       getCutawayOpacity: getCutawayOpacityAt,
       getSpotCount: bodyManager.getSpotCount,
+      isKeyPickedUp: objectiveCtrl.isKeyPickedUp,
       dt,
     });
 

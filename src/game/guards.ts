@@ -95,6 +95,7 @@ export interface GuardRuntime {
   id: string;
   name: string;
   role: GuardRole;
+  keyholderCandidate: boolean;
   isKeyholder: boolean;
   alive: boolean;
   hp: number;
@@ -136,7 +137,7 @@ export interface GuardRuntime {
 
 export interface GuardManager {
   readonly guards: readonly GuardRuntime[];
-  reset(): void;
+  reset(rng?: () => number): void;
   setKeyholder(guardId: string | null): void;
   getSecurityGuard(): GuardRuntime | null;
   damageGuard(guardId: string, shooterX: number, shooterZ: number): GuardDamageResult;
@@ -185,28 +186,51 @@ function floorElevationY(compound: CompoundData, floor: FloorLevel): number {
   return compound.buildings[0]?.upperFloorY ?? 3.5;
 }
 
-function createGuardFromDef(def: GuardSpawnDef, compound: CompoundData): GuardRuntime {
+function createGuardFromDef(
+  def: GuardSpawnDef,
+  compound: CompoundData,
+  rng: () => number = Math.random,
+): GuardRuntime {
+  const role: GuardRole = def.role ?? 'patrol';
+  let chosenWaypoints: Vec2[] = def.waypoints;
+  let spawnX = def.x;
+  let spawnZ = def.z;
+
+  if (role !== 'security' && def.patrolVariants && def.patrolVariants.length > 0) {
+    const idx = Math.min(
+      def.patrolVariants.length - 1,
+      Math.max(0, Math.floor(rng() * def.patrolVariants.length)),
+    );
+    const variant = def.patrolVariants[idx];
+    if (variant && variant.length > 0) {
+      chosenWaypoints = variant;
+      spawnX = variant[0].x;
+      spawnZ = variant[0].z;
+    }
+  }
+
   const waypoints =
-    def.waypoints.length > 0
-      ? def.waypoints.map((p) => ({ x: p.x, z: p.z }))
-      : [{ x: def.x, z: def.z }];
+    chosenWaypoints.length > 0
+      ? chosenWaypoints.map((p) => ({ x: p.x, z: p.z }))
+      : [{ x: spawnX, z: spawnZ }];
 
   let initialYaw = def.yaw ?? 0;
   if (def.yaw === undefined && waypoints.length > 1) {
     const next = waypoints[1];
-    initialYaw = Math.atan2(next.x - def.x, next.z - def.z);
+    initialYaw = Math.atan2(next.x - spawnX, next.z - spawnZ);
   }
 
   return {
     id: def.id,
     name: def.name ?? def.id,
-    role: def.role ?? 'patrol',
+    role,
+    keyholderCandidate: Boolean(def.keyholderCandidate),
     isKeyholder: false,
     alive: true,
     hp: 2,
-    x: def.x,
+    x: spawnX,
     y: floorElevationY(compound, def.floor),
-    z: def.z,
+    z: spawnZ,
     floor: def.floor,
     yaw: initialYaw,
     buildingId: def.buildingId,
@@ -232,7 +256,7 @@ function createGuardFromDef(def: GuardSpawnDef, compound: CompoundData): GuardRu
     hasFiredFirstShot: false,
     hitStaggerTimer: 0,
     stuckTimer: 0,
-    stuckAnchor: { x: def.x, z: def.z },
+    stuckAnchor: { x: spawnX, z: spawnZ },
     stuckRepaths: 0,
     repathCooldown: 0,
     lastPathGoal: null,
@@ -250,10 +274,10 @@ export function createGuardManager(
 
   const guards: GuardRuntime[] = [];
 
-  const reset = () => {
+  const reset = (rng: () => number = Math.random) => {
     guards.length = 0;
     for (const def of compound.guards) {
-      guards.push(createGuardFromDef(def, compound));
+      guards.push(createGuardFromDef(def, compound, rng));
     }
   };
 

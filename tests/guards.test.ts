@@ -341,4 +341,61 @@ describe('Guard AI 2-stage detection, low cover, footsteps, lure & Alert cooldow
     });
     expect(mgr.guards[0].canSeePlayer).toBe(true);
   });
+
+  it('randomizes patrolVariants routes on reset(rng) while keeping security guards fixed', () => {
+    const c: CompoundData = {
+      id: 'patrol-var-test',
+      name: 'Patrol Variant Test',
+      bounds: { minX: -20, maxX: 20, minZ: -20, maxZ: 20 },
+      spawn: { x: 0, z: 0, floor: 0, yaw: 0 },
+      buildings: [],
+      walls: [],
+      slabs: [],
+      ramps: [],
+      props: [],
+      lights: [],
+      guards: [
+        {
+          id: 'g-patrol',
+          x: -5,
+          z: 0,
+          floor: 0,
+          waypoints: [{ x: -5, z: 0 }, { x: -5, z: 5 }],
+          patrolVariants: [
+            [{ x: -5, z: 0 }, { x: -5, z: 5 }],
+            [{ x: 8, z: -2 }, { x: 8, z: 6 }],
+          ],
+        },
+        {
+          id: 'g-sec',
+          role: 'security',
+          x: 0,
+          z: -10,
+          floor: 0,
+          waypoints: [{ x: 0, z: -10 }],
+          patrolVariants: [
+            [{ x: 0, z: -10 }],
+            [{ x: 12, z: -10 }],
+          ],
+        },
+      ],
+      cameras: [],
+      hidingSpots: [],
+      terminalLinks: [],
+      objective: null,
+      extraction: null,
+    };
+
+    const mgr = createGuardManager(c);
+    mgr.reset(() => 0);
+    expect(mgr.guards[0].x).toBeCloseTo(-5, 3);
+    expect(mgr.guards[0].waypoints[1]).toEqual({ x: -5, z: 5 });
+    expect(mgr.guards[1].x).toBeCloseTo(0, 3);
+
+    mgr.reset(() => 0.99);
+    expect(mgr.guards[0].x).toBeCloseTo(8, 3);
+    expect(mgr.guards[0].z).toBeCloseTo(-2, 3);
+    expect(mgr.guards[0].waypoints[1]).toEqual({ x: 8, z: 6 });
+    expect(mgr.guards[1].x).toBeCloseTo(0, 3);
+  });
 });

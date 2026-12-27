@@ -11,6 +11,7 @@ export interface ObjectiveVisuals {
     playerFloor: FloorLevel;
     getCutawayOpacity: (x: number, z: number, floor: FloorLevel) => number;
     getSpotCount: (spotId: string) => number;
+    isKeyPickedUp?: (keyId: string) => boolean;
     dt: number;
   }): void;
   dispose(): void;
@@ -159,6 +160,53 @@ export function createObjectiveVisuals(compound: CompoundData): ObjectiveVisuals
     termRings.push({ x: term.x, z: term.z, floor: term.floor, mesh, mat });
   }
 
+  // --- 5. OPTIONAL KEY PICKUP BEACONS (e.g. Workshop shortcut key) ---
+  const keyPickupsVisual: {
+    id: string;
+    x: number;
+    z: number;
+    floor: FloorLevel;
+    group: THREE.Group;
+    mats: THREE.Material[];
+  }[] = [];
+  const keyGeo = new THREE.BoxGeometry(0.42, 0.08, 0.22);
+  const keyRingGeo = new THREE.RingGeometry(0.32, 0.44, 24).rotateX(-Math.PI / 2);
+
+  for (const k of compound.keyPickups ?? []) {
+    const deskProp = compound.props.find(
+      (p) =>
+        (p.floor === 'all' || p.floor === k.floor) &&
+        Math.hypot(p.x - k.x, p.z - k.z) < 1.2,
+    );
+    const baseY = (k.floor === 1 ? 3.52 : 0) + (deskProp ? deskProp.height + 0.04 : 0.1);
+    const group = new THREE.Group();
+    group.name = `key-pickup-${k.id}`;
+    group.position.set(k.x, baseY, k.z);
+
+    const kMat = new THREE.MeshStandardMaterial({
+      color: 0xffc864,
+      emissive: 0xd98f1e,
+      emissiveIntensity: 0.9,
+      roughness: 0.3,
+      metalness: 0.7,
+      transparent: true,
+    });
+    const keyMesh = new THREE.Mesh(keyGeo, kMat);
+    keyMesh.position.y = 0.08;
+    const rMat = new THREE.MeshBasicMaterial({
+      color: 0xffc864,
+      transparent: true,
+      opacity: 0.7,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const rMesh = new THREE.Mesh(keyRingGeo, rMat);
+    rMesh.position.y = 0.02;
+    group.add(keyMesh, rMesh);
+    root.add(group);
+    keyPickupsVisual.push({ id: k.id, x: k.x, z: k.z, floor: k.floor, group, mats: [kMat, rMat] });
+  }
+
   let elapsed = 0;
 
   return {
@@ -171,6 +219,7 @@ export function createObjectiveVisuals(compound: CompoundData): ObjectiveVisuals
       playerFloor,
       getCutawayOpacity,
       getSpotCount,
+      isKeyPickedUp,
       dt,
     }) {
       elapsed += Math.max(0, dt);
@@ -224,15 +273,33 @@ export function createObjectiveVisuals(compound: CompoundData): ObjectiveVisuals
           tr.mat.opacity = 0.48 * pulse * cut;
         }
       }
+
+      // Key pickup beacons hide once collected
+      for (const kv of keyPickupsVisual) {
+        const collected = isKeyPickedUp ? isKeyPickedUp(kv.id) : false;
+        const cut = getCutawayOpacity(kv.x, kv.z, kv.floor);
+        kv.group.visible = !collected && cut > 0.05;
+        if (kv.group.visible) {
+          kv.group.children[0].rotation.y = elapsed * 1.4;
+          for (const m of kv.mats) {
+            m.opacity = (m instanceof THREE.MeshBasicMaterial ? 0.72 * pulse : 1) * cut;
+          }
+        }
+      }
     },
 
     dispose() {
       spotRingGeo.dispose();
+      keyGeo.dispose();
+      keyRingGeo.dispose();
       extractRingMat.dispose();
       extractInnerMat.dispose();
       for (const m of briefcaseMats) m.dispose();
       for (const sr of spotRings) sr.mat.dispose();
       for (const tr of termRings) tr.mat.dispose();
+      for (const kv of keyPickupsVisual) {
+        for (const m of kv.mats) m.dispose();
+      }
     },
   };
 }

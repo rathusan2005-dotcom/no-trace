@@ -99,4 +99,96 @@ describe('Keyholder, locked 2F office, briefcase & extraction objectives', () =>
     });
     expect(takedownPrompt?.kind).toBe('takedown');
   });
+
+  it('supports multi-door unlocks (terminal/pickup vs keyholder), keyholderCandidate pool, and custom labels', () => {
+    const multi: CompoundData = {
+      ...dockyard,
+      officeLabel: '2F VAULT',
+      extractionLabel: 'HARBOR PIER · EAST DOCK',
+      guards: [
+        { id: 'g-sec', role: 'security', x: 0, z: 0, floor: 0, waypoints: [{ x: 0, z: 0 }] },
+        { id: 'g-normal', x: 2, z: 0, floor: 0, waypoints: [{ x: 2, z: 0 }] },
+        { id: 'g-cand-a', keyholderCandidate: true, x: 4, z: 0, floor: 0, waypoints: [{ x: 4, z: 0 }] },
+        { id: 'g-cand-b', keyholderCandidate: true, x: 6, z: 0, floor: 0, waypoints: [{ x: 6, z: 0 }] },
+      ],
+      lockedDoors: [
+        {
+          id: 'door-vault',
+          label: 'Vault Key',
+          x: 10,
+          z: 0,
+          width: 2,
+          depth: 0.4,
+          height: 2.5,
+          floor: 1,
+          unlockBy: 'keyholder',
+        },
+        {
+          id: 'door-dock',
+          label: 'Dock Key or Security Hub',
+          x: 12,
+          z: 0,
+          width: 2,
+          depth: 0.4,
+          height: 2.5,
+          floor: 0,
+          unlockBy: 'terminal-or-pickup',
+        },
+      ],
+      keyPickups: [
+        {
+          id: 'key-dock',
+          label: 'Rear Dock Key',
+          x: 5,
+          z: 5,
+          floor: 0,
+          doorIds: ['door-dock'],
+        },
+      ],
+    };
+
+    const gm = createGuardManager(multi);
+    const obj = createObjectiveController(multi);
+
+    // Strictly selects from keyholderCandidate guards
+    for (let i = 0; i < 6; i++) {
+      const picked = obj.reset(gm.guards, () => i / 6);
+      expect(['g-cand-a', 'g-cand-b']).toContain(picked);
+    }
+
+    expect(obj.getObjectiveBanner()).toContain('2F VAULT');
+    const kh = obj.keyholderGuardId!;
+
+    // Neutralizing Keyholder unlocks ONLY vault door, not rear dock
+    const unlock = obj.onGuardNeutralized(kh);
+    expect(unlock.unlockedOffice).toBe(true);
+    expect(unlock.doorIds).toEqual(['door-vault']);
+    expect(obj.isDoorUnlocked('door-vault')).toBe(true);
+    expect(obj.isDoorUnlocked('door-dock')).toBe(false);
+
+    // Key pickup prompt & unlock
+    const prompt = obj.resolveInteractPrompt({
+      playerX: 5.2,
+      playerZ: 5.1,
+      playerFloor: 0,
+      draggedBodyId: null,
+      availableHidingSpot: null,
+      takedownTarget: null,
+      draggableBody: null,
+      isTerminalDisabled: () => false,
+    });
+    expect(prompt?.kind).toBe('pickupKey');
+    expect(prompt?.label).toContain('REAR DOCK KEY');
+
+    const pickedKey = obj.pickupKey('key-dock');
+    expect(pickedKey.pickedUp).toBe(true);
+    expect(obj.isKeyPickedUp('key-dock')).toBe(true);
+    expect(obj.isDoorUnlocked('door-dock')).toBe(true);
+
+    // unlockDoors from terminal is idempotent
+    expect(obj.unlockDoors(['door-dock'])).toEqual([]);
+
+    obj.pickupBriefcase();
+    expect(obj.getObjectiveBanner()).toContain('HARBOR PIER');
+  });
 });
