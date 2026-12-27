@@ -73,7 +73,88 @@ export function getMissionIntroLines(compoundId: string): DialogueLine[] {
       },
     ];
   }
+  if (compoundId === 'saltgate-annex') {
+    return [
+      {
+        id: 'm3-intro-1',
+        speaker: 'GHOST',
+        voice: 'ghost_quiet',
+        text: "Still breathing. Voss didn't use a bullet.",
+        anchor: { kind: 'player' },
+        tone: 'whisper',
+        charsPerSec: 17,
+        holdSec: 3.1,
+      },
+    ];
+  }
   return [];
+}
+
+export function getObjectivePickupLines(
+  compoundId: string,
+  objectiveId: string,
+): DialogueLine[] {
+  if (compoundId === 'saltgate-annex' && objectiveId === 'obj-erased') {
+    return [
+      {
+        id: 'm3-obj-erased',
+        speaker: 'GHOST',
+        voice: 'ghost_quiet',
+        text: "They're already signing the next one.",
+        anchor: { kind: 'player' },
+        tone: 'whisper',
+        charsPerSec: 18,
+        holdSec: 3.0,
+      },
+    ];
+  }
+  if (compoundId === 'saltgate-annex' && objectiveId === 'obj-dockyard') {
+    return [
+      {
+        id: 'm3-obj-dockyard',
+        speaker: 'GHOST',
+        voice: 'ghost_quiet',
+        text: 'And they turned the Dockyard into a cage.',
+        anchor: { kind: 'player' },
+        tone: 'whisper',
+        charsPerSec: 18,
+        holdSec: 3.1,
+      },
+    ];
+  }
+  return [];
+}
+
+export function getArmoryRecoveryLines(hasFullHp: boolean): DialogueLine[] {
+  return [
+    {
+      id: 'm3-armory-9mm',
+      speaker: 'GHOST',
+      voice: 'ghost',
+      text: hasFullHp
+        ? 'My piece. Tagged for the next guy. Full pulse—time to finish this.'
+        : 'My piece. Tagged for the next guy. Still need a medkit.',
+      anchor: { kind: 'player' },
+      tone: 'normal',
+      charsPerSec: 21,
+      holdSec: 3.2,
+    },
+  ];
+}
+
+export function getFiringRangeNoLighterLines(): DialogueLine[] {
+  return [
+    {
+      id: 'm3-range-lighter',
+      speaker: 'GHOST',
+      voice: 'ghost_quiet',
+      text: 'Range gunfire covers a blast. Need a lighter.',
+      anchor: { kind: 'player' },
+      tone: 'whisper',
+      charsPerSec: 21,
+      holdSec: 2.8,
+    },
+  ];
 }
 
 export function getVaultPickupLines(compoundId: string): DialogueLine[] {
@@ -113,6 +194,20 @@ export function getMissionOutroLines(
         tone: 'radio',
         sfxBefore: 'radio_click',
         charsPerSec: 23,
+        holdSec: 3.4,
+      },
+    ];
+  }
+  if (compoundId === 'saltgate-annex') {
+    return [
+      {
+        id: 'm3-outro-1',
+        speaker: 'GHOST',
+        voice: 'ghost',
+        text: "Voss thinks I'm dead. Good. That makes me a ghost again.",
+        anchor: { kind: 'player' },
+        tone: 'normal',
+        charsPerSec: 19,
         holdSec: 3.4,
       },
     ];

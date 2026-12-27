@@ -68,6 +68,10 @@ describe('campaign progress persistence', () => {
     );
     p = loadCampaignProgress(store);
     expect(p.betrayalSeen).toBe(true);
+    expect(getDefaultSelectedMissionId(p)).toBe('saltgate-annex');
+    const m3 = CAMPAIGN_MISSIONS.find((m) => m.id === 'saltgate-annex')!;
+    expect(m3.playable).toBe(true);
+    expect(m3.loreTotal).toBe(5);
 
     resetCampaignProgress(store);
     const cleared = loadCampaignProgress(store);

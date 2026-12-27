@@ -48,9 +48,10 @@ export const CAMPAIGN_MISSIONS: readonly CampaignMissionDef[] = [
     name: 'Saltgate Annex',
     codename: 'START FROM NOTHING',
     location: 'NORTHERN ALPINE BLACK-SITE',
-    briefing: 'CLASSIFIED — COMING IN v3.0.0',
-    loreTotal: 0,
-    playable: false,
+    briefing:
+      'Left for dead in an alpine OIS cold-hold. Escape the Cold Block with nothing, uncover what Voss is planning next, recover your gear, and vanish into the ridge storm.',
+    loreTotal: 5,
+    playable: true,
   },
 ];
 
@@ -220,5 +221,6 @@ export function resetCampaignProgress(
 }
 
 export function getDefaultSelectedMissionId(progress: CampaignProgress): string {
+  if (progress.missions['smugglers-haven']?.completed) return 'saltgate-annex';
   return progress.missions.dockyard?.completed ? 'smugglers-haven' : 'dockyard';
 }

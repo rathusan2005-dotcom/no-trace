@@ -41,6 +41,15 @@ export interface HudState {
   hasLoud45?: boolean;
   loud45Ammo?: number;
   loud45Suppressed?: boolean;
+  hasSniper?: boolean;
+  sniperAmmo?: number;
+  hasReconDrone?: boolean;
+  droneActive?: boolean;
+  droneSignal?: number;
+  hasWireCutters?: boolean;
+  hasLighter?: boolean;
+  checkpointActive?: boolean;
+  statusOverride?: string;
   empCharges?: number;
   empMaxCharges?: number;
   smokeCharges?: number;
@@ -66,7 +75,7 @@ export interface HudCallbacks {
   compounds?: readonly { id: string; name: string }[];
   onSelectCompound?: (compoundId: string) => void;
   onCycleVisualMode?: () => void;
-  onSelectTool?: (tool: 'silenced9mm' | 'loud45' | 'emp' | 'smoke') => void;
+  onSelectTool?: (tool: 'silenced9mm' | 'loud45' | 'emp' | 'smoke' | 'drone' | 'sniper') => void;
   onToggleMute?: () => void;
   onOpenDossier?: () => void;
   onOpenPause?: () => void;
@@ -87,6 +96,8 @@ type WeaponCardIcon =
   | 'emp'
   | 'smoke'
   | 'lure'
+  | 'sniper'
+  | 'drone'
   | 'unarmed';
 
 const WEAPON_SVGS: Record<WeaponCardIcon, string> = {
@@ -131,6 +142,24 @@ const WEAPON_SVGS: Record<WeaponCardIcon, string> = {
     <path d="M72 12 A18 18 0 0 1 72 28" fill="none" stroke="currentColor" stroke-width="1.8" opacity="0.7"/>
     <path d="M32 7 A26 26 0 0 0 32 33" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.4"/>
     <path d="M80 7 A26 26 0 0 1 80 33" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.4"/>
+  </svg>`,
+  sniper: `<svg viewBox="0 0 112 40" class="hud-weapon-svg" aria-hidden="true">
+    <rect x="68" y="13" width="40" height="5" rx="1" fill="currentColor"/>
+    <rect x="14" y="13" width="54" height="6" fill="currentColor"/>
+    <rect x="34" y="7" width="22" height="5" rx="1" fill="currentColor"/>
+    <path d="M12 13 L6 23 L16 23 L22 19 Z" fill="currentColor"/>
+    <path d="M38 19 L34 29 L41 29 L44 19 Z" fill="currentColor"/>
+  </svg>`,
+  drone: `<svg viewBox="0 0 112 40" class="hud-weapon-svg" aria-hidden="true">
+    <rect x="48" y="15" width="16" height="10" rx="2" fill="currentColor"/>
+    <line x1="28" y1="12" x2="48" y2="18" stroke="currentColor" stroke-width="2.5"/>
+    <line x1="84" y1="12" x2="64" y2="18" stroke="currentColor" stroke-width="2.5"/>
+    <line x1="28" y1="28" x2="48" y2="22" stroke="currentColor" stroke-width="2.5"/>
+    <line x1="84" y1="28" x2="64" y2="22" stroke="currentColor" stroke-width="2.5"/>
+    <ellipse cx="28" cy="12" rx="10" ry="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/>
+    <ellipse cx="84" cy="12" rx="10" ry="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/>
+    <ellipse cx="28" cy="28" rx="10" ry="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/>
+    <ellipse cx="84" cy="28" rx="10" ry="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/>
   </svg>`,
   unarmed: `<svg viewBox="0 0 112 40" class="hud-weapon-svg" aria-hidden="true">
     <rect x="38" y="13" width="36" height="14" rx="4" fill="none" stroke="currentColor" stroke-width="2"/>
@@ -563,8 +592,9 @@ export function createHud(
 
       const summary = state.runSummary;
       const erasedOverride = Boolean(state.erasedOverride);
+      const statusOverride = state.statusOverride ?? '';
       const summaryKey = summary
-        ? `${erasedOverride}:${summary.rating}:${summary.formattedTime}:${summary.alertsTriggered}:${summary.unhiddenBodies}:${summary.camerasDestroyed}:${summary.shotsFired}`
+        ? `${erasedOverride}:${statusOverride}:${summary.rating}:${summary.formattedTime}:${summary.alertsTriggered}:${summary.unhiddenBodies}:${summary.camerasDestroyed}:${summary.shotsFired}`
         : '';
       if (summary && summaryKey !== lastSummaryKey) {
         extractedCardEl.classList.toggle(
@@ -586,6 +616,12 @@ export function createHud(
           extractedSubtitleEl.textContent = `ACTUAL RATING: ${summary.title} · BETRAYED BY OIS`;
           extractedNoteEl.textContent = 'TO BE CONTINUED · MISSION 03: SALTGATE ANNEX';
           if (dossierSwitchEl) dossierSwitchEl.style.display = 'none';
+        } else if (statusOverride) {
+          extractedKickerEl.textContent = `INFILTRATION REPORT · ${compoundName.toUpperCase()}`;
+          extractedRatingEl.textContent = summary.title;
+          extractedSubtitleEl.textContent = `STATUS: ${statusOverride} · ${summary.subtitle}`;
+          extractedNoteEl.textContent = summary.note;
+          if (dossierSwitchEl) dossierSwitchEl.style.display = '';
         } else {
           extractedKickerEl.textContent = `INFILTRATION REPORT · ${compoundName.toUpperCase()}`;
           extractedRatingEl.textContent = summary.title;
@@ -668,15 +704,21 @@ export function createHud(
         lastWeaponHudVisible = weaponHudVisible;
       }
 
-      const aimHintMode = state.aimingLure
-        ? 'lure'
-        : activeTool === 'smoke' && state.alive && !state.extracted
-          ? 'smoke'
-          : '';
+      const aimHintMode = state.droneActive
+        ? `drone:${Math.round((state.droneSignal ?? 1) * 100)}`
+        : state.aimingLure
+          ? 'lure'
+          : activeTool === 'smoke' && state.alive && !state.extracted
+            ? 'smoke'
+            : '';
       if (aimHintMode !== lastAimHintMode) {
         aimHintEl.classList.toggle('hud-aim-hint--visible', aimHintMode !== '');
         aimHintEl.setAttribute('aria-hidden', aimHintMode !== '' ? 'false' : 'true');
-        if (aimHintMode === 'smoke') {
+        if (aimHintMode.startsWith('drone:')) {
+          const pctSig = aimHintMode.split(':')[1];
+          aimHintEl.innerHTML =
+            `RECON DRONE LIVE · SIGNAL ${pctSig}% · <kbd>5</kbd> / <kbd>ESC</kbd> EXIT`;
+        } else if (aimHintMode === 'smoke') {
           aimHintEl.innerHTML =
             'CLICK <kbd>LMB</kbd> THROW SMOKE · <kbd>ESC</kbd> / <kbd>RMB</kbd> CANCEL';
         } else if (aimHintMode === 'lure') {
@@ -684,6 +726,16 @@ export function createHud(
             'RELEASE <kbd>Q</kbd> THROW LURE · <kbd>ESC</kbd> / <kbd>RMB</kbd> CANCEL';
         }
         lastAimHintMode = aimHintMode;
+      }
+
+      // Update downed hint copy when Checkpoint 1 is active
+      if (!state.alive) {
+        const subEl = downedEl.querySelector('.hud-downed-sub');
+        if (subEl) {
+          subEl.innerHTML = state.checkpointActive
+            ? 'PRESS <kbd>R</kbd> CHECKPOINT 1 · HOLD <kbd>R</kbd> FULL RESTART'
+            : 'PRESS <kbd>R</kbd> TO RETRY';
+        }
       }
 
       // GTA-style bottom-right weapon card
@@ -723,6 +775,17 @@ export function createHud(
         cardAmmoText = String(smokeCharges).padStart(2, '0');
         cardName = 'SMOKE CANISTER';
         cardTone = smokeCharges === 0 ? 'empty' : 'smoke';
+      } else if (activeTool === 'sniper') {
+        const sa = state.sniperAmmo ?? 0;
+        cardIcon = 'sniper';
+        cardAmmoText = String(sa).padStart(2, '0');
+        cardName = 'SNIPER · SUPPRESSED';
+        cardTone = sa === 0 ? 'empty' : sa === 1 ? 'low' : 'normal';
+      } else if (activeTool === 'drone' || state.droneActive) {
+        cardIcon = 'drone';
+        cardAmmoText = `${Math.round((state.droneSignal ?? 1) * 100)}%`;
+        cardName = 'RECON DRONE';
+        cardTone = 'emp';
       }
 
       const weaponCardKey = `${cardIcon}:${cardAmmoText}:${cardName}:${cardTone}`;

@@ -1,15 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import {
   createBetrayalCutscene,
+  getArmoryRecoveryLines,
+  getFiringRangeNoLighterLines,
   getMissionIntroLines,
   getMissionOutroLines,
+  getObjectivePickupLines,
   getVaultPickupLines,
 } from '../src/game/cutscenes';
 
 describe('cutscenes & mission 2 betrayal state machine', () => {
-  it('provides intro, vault pickup, and outro scripts for M1 and M2', () => {
+  it('provides intro, vault pickup, and outro scripts for M1, M2, and M3', () => {
     expect(getMissionIntroLines('dockyard').length).toBe(3);
     expect(getMissionIntroLines('smugglers-haven').length).toBe(3);
+    expect(getMissionIntroLines('saltgate-annex')[0].text).toContain('Still breathing');
+    expect(getObjectivePickupLines('saltgate-annex', 'obj-erased')[0].text).toContain('next one');
+    expect(getObjectivePickupLines('saltgate-annex', 'obj-dockyard')[0].text).toContain('Dockyard');
+    expect(getArmoryRecoveryLines(true)[0].text).toContain('Full pulse');
+    expect(getArmoryRecoveryLines(false)[0].text).toContain('medkit');
+    expect(getFiringRangeNoLighterLines()[0].text).toContain('lighter');
+    expect(getMissionOutroLines('saltgate-annex', 'NO_TRACE')[0].text).toContain('ghost again');
     expect(getVaultPickupLines('smugglers-haven').length).toBe(1);
     expect(getVaultPickupLines('dockyard').length).toBe(0);
     expect(getMissionOutroLines('dockyard', 'NO_TRACE').length).toBe(1);
