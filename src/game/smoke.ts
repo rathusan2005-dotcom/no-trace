@@ -81,6 +81,8 @@ export interface SmokeSystem {
   ): boolean;
   update(dt: number): SmokeDeployEvent[];
   getOccluders(): SmokeOccluder[];
+  addCharges(n: number): void;
+  restoreCharges(charges: number, maxCharges: number): void;
   reset(charges?: number): void;
 }
 
@@ -313,6 +315,18 @@ export function createSmokeSystem(initialCharges = 2): SmokeSystem {
         }
       }
       return occluders;
+    },
+
+    addCharges(n: number) {
+      const delta = Math.max(0, Math.floor(n));
+      charges += delta;
+      maxCharges = Math.max(maxCharges, charges);
+    },
+
+    restoreCharges(nextCharges: number, nextMaxCharges: number) {
+      maxCharges = Math.max(0, Math.floor(nextMaxCharges));
+      charges = Math.max(0, Math.floor(nextCharges));
+      cooldownRemaining = 0;
     },
 
     reset(nextCharges?: number) {

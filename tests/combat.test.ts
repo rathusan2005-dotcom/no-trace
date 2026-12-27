@@ -10,6 +10,8 @@ import {
   PISTOL_COOLDOWN_SEC,
   PISTOL_MAX_RANGE,
   PISTOL_SHOT_NOISE_RADIUS,
+  SNIPER_GUARD_HIT_RADIUS,
+  SNIPER_MAX_RANGE,
 } from '../src/game/combat';
 import { createGuardManager } from '../src/game/guards';
 import type { AABBCollider, CompoundData } from '../src/types/compound';
@@ -227,5 +229,36 @@ describe('Silenced pistol combat, aim laser & E silent takedowns', () => {
     const fortyFiveHit = gm.damageGuard(g2.id, g2.x, g2.z - 4, { lethalOneShot: true });
     expect(fortyFiveHit.neutralized).toBe(true);
     expect(g2.alive).toBe(false);
+  });
+
+  it('sniper computeAimLaser reaches 28m on same floor and never hits guards on another floor', () => {
+    const compound: CompoundData = {
+      ...makeCombatCompound(),
+      guards: [
+        { id: 'far-f0', x: 0, z: 24, floor: 0, yaw: Math.PI, waypoints: [{ x: 0, z: 24 }] },
+        { id: 'near-f1', x: 0, z: 10, floor: 1, yaw: Math.PI, waypoints: [{ x: 0, z: 10 }] },
+      ],
+    };
+    const gm = createGuardManager(compound);
+    expect(SNIPER_MAX_RANGE).toBe(28.0);
+    const hit = computeAimLaser(
+      0,
+      0,
+      0,
+      0,
+      0,
+      false,
+      [],
+      gm.guards,
+      [],
+      SNIPER_MAX_RANGE,
+      SNIPER_GUARD_HIT_RADIUS,
+    );
+    expect(hit.hitKind).toBe('guard');
+    expect(hit.targetId).toBe('far-f0');
+
+    // Standard pistol max range (18m) cannot reach 24m
+    const shortHit = computeAimLaser(0, 0, 0, 0, 0, false, [], gm.guards, [], PISTOL_MAX_RANGE);
+    expect(shortHit.hitKind).toBe('none');
   });
 });

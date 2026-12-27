@@ -14,6 +14,9 @@ export const EMP_SHOT_NOISE_RADIUS = 1.6;
 
 export const GUARD_HIT_RADIUS_9MM = 0.45;
 export const GUARD_HIT_RADIUS_45 = 0.56;
+export const SNIPER_MAX_RANGE = 28.0;
+export const SNIPER_GUARD_HIT_RADIUS = 0.52;
+export const SNIPER_COOLDOWN_SEC = 0.65;
 const CAMERA_HIT_RADIUS = 0.55;
 
 export interface ShootableCamera {
@@ -62,6 +65,7 @@ export interface CombatController {
     maxRange?: number,
     shotNoiseRadius?: number,
     guardHitRadius?: number,
+    cooldownOverride?: number,
   ): PistolFireResult;
 }
 
@@ -231,6 +235,7 @@ export function createCombatController(): CombatController {
       maxRange = PISTOL_MAX_RANGE,
       shotNoiseRadius = PISTOL_SHOT_NOISE_RADIUS,
       guardHitRadius = GUARD_HIT_RADIUS_9MM,
+      cooldownOverride = PISTOL_COOLDOWN_SEC,
     ): PistolFireResult {
       const laser = computeAimLaser(
         originX,
@@ -255,7 +260,7 @@ export function createCombatController(): CombatController {
         };
       }
 
-      cooldown = PISTOL_COOLDOWN_SEC;
+      cooldown = cooldownOverride;
       return {
         ...laser,
         fired: true,
@@ -271,6 +276,8 @@ export interface EmpDartController {
   readonly maxCharges: number;
   canFire(): boolean;
   update(dt: number): void;
+  addCharges(n: number): void;
+  restoreState(charges: number, maxCharges: number): void;
   reset(charges?: number): void;
   fire(
     originX: number,
@@ -304,6 +311,16 @@ export function createEmpDartController(initialCharges = 1): EmpDartController {
       if (cooldown > 0) {
         cooldown = Math.max(0, cooldown - Math.max(0, dt));
       }
+    },
+    addCharges(n: number) {
+      const delta = Math.max(0, Math.floor(n));
+      charges += delta;
+      maxCharges = Math.max(maxCharges, charges);
+    },
+    restoreState(nextCharges: number, nextMaxCharges: number) {
+      maxCharges = Math.max(0, Math.floor(nextMaxCharges));
+      charges = Math.max(0, Math.floor(nextCharges));
+      cooldown = 0;
     },
     reset(nextCharges?: number) {
       if (nextCharges !== undefined) {

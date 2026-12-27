@@ -161,4 +161,101 @@ describe('loadout & loot controller', () => {
     expect(ctrl.isSuppressorCollected(sup.id)).toBe(false);
     expect(ctrl.getDrops()).toHaveLength(0);
   });
+
+  it('starts unarmed with 0 tools, collects M3 tools/sniper/drone, isolates ammo boxes from sniper, restores snapshot, and fully clears on reset', () => {
+    const m3Compound: CompoundData = {
+      ...dockyard,
+      loadout: { startsUnarmed: true, empDarts: 0, smokeCanisters: 0 },
+      tools: [
+        { id: 't-wire', kind: 'wireCutters', label: 'Wire Cutters', x: 0, z: 0, floor: 0 },
+        { id: 't-light', kind: 'lighter', label: 'Lighter', x: 1, z: 0, floor: 0 },
+        { id: 't-aid', kind: 'firstAid', label: 'First-Aid Kit', x: 2, z: 0, floor: 0 },
+        { id: 't-9mm', kind: 'signature9mm', label: 'Signature 9MM', x: 3, z: 0, floor: 0 },
+        { id: 't-drone', kind: 'reconDrone', label: 'Recon Drone', x: 4, z: 0, floor: 0 },
+        { id: 't-sniper', kind: 'sniper', label: 'Suppressed Sniper', x: 5, z: 0, floor: 0 },
+        { id: 't-crate', kind: 'gadgetCrate', label: 'OIS Field Crate', x: 6, z: 0, floor: 0 },
+      ],
+      ammoBoxes: [
+        { id: 'ammo-9', x: 7, z: 0, floor: 0, caliber: '9mm', amount: 4 },
+      ],
+    };
+
+    const ctrl = createLoadoutController(m3Compound);
+    expect(ctrl.getSnapshot()).toMatchObject({
+      startsUnarmed: true,
+      hasSilenced9mm: false,
+      hasWireCutters: false,
+      hasLighter: false,
+      hasReconDrone: false,
+      hasSniper: false,
+      sniperAmmo: 0,
+    });
+
+    expect(ctrl.findInteractableTool(0, 0, 0)?.id).toBe('t-wire');
+    expect(ctrl.collectTool('t-wire')?.tone).toBe('tool');
+    expect(ctrl.collectTool('t-light')?.tone).toBe('tool');
+    expect(ctrl.collectTool('t-9mm')?.tone).toBe('silenced9mm');
+    expect(ctrl.collectTool('t-drone')?.tone).toBe('drone');
+    expect(ctrl.collectTool('t-sniper')?.tone).toBe('sniper');
+    expect(ctrl.collectTool('t-crate')?.tone).toBe('tool');
+
+    expect(ctrl.getSnapshot()).toMatchObject({
+      hasWireCutters: true,
+      hasLighter: true,
+      hasSilenced9mm: true,
+      silenced9mmAmmo: 8,
+      hasReconDrone: true,
+      hasSniper: true,
+      sniperAmmo: 3,
+    });
+
+    // Sniper consumes up to 3 suppressed shots (4.2m) and ammo box never refills sniper
+    expect(ctrl.consumeFirearmShot('sniper')).toEqual({
+      ok: true,
+      suppressed: true,
+      noiseRadius: SILENCED_PISTOL_NOISE_RADIUS,
+      weapon: 'sniper',
+      remainingAmmo: 2,
+    });
+    expect(ctrl.consumeFirearmShot('sniper').ok).toBe(true);
+    expect(ctrl.consumeFirearmShot('sniper').ok).toBe(true);
+    expect(ctrl.consumeFirearmShot('sniper')).toEqual({
+      ok: false,
+      reason: 'empty',
+      weapon: 'sniper',
+    });
+
+    ctrl.collectAmmoBox('ammo-9');
+    expect(ctrl.getSnapshot().sniperAmmo).toBe(0);
+    expect(ctrl.getSnapshot().silenced9mmAmmo).toBe(12);
+
+    // Snapshot captures Drone/Sniper and keeps firstAid uncollected
+    const snap = ctrl.getSnapshot();
+    expect(snap.collectedToolIds).not.toContain('t-aid');
+
+    // Full reset clears EVERY M3 flag cleanly (simulating full restart / switching to M1/M2)
+    ctrl.reset();
+    expect(ctrl.getSnapshot()).toMatchObject({
+      hasWireCutters: false,
+      hasLighter: false,
+      hasSilenced9mm: false,
+      hasReconDrone: false,
+      hasSniper: false,
+      sniperAmmo: 0,
+      collectedToolIds: [],
+    });
+
+    // Restoring Checkpoint 1 snapshot preserves Drone/Sniper and uncollected firstAid
+    ctrl.restoreSnapshot(snap);
+    expect(ctrl.getSnapshot()).toMatchObject({
+      hasWireCutters: true,
+      hasLighter: true,
+      hasSilenced9mm: true,
+      hasReconDrone: true,
+      hasSniper: true,
+      sniperAmmo: 0,
+    });
+    expect(ctrl.isToolCollected('t-aid')).toBe(false);
+    expect(ctrl.findInteractableTool(2, 0, 0)?.id).toBe('t-aid');
+  });
 });
