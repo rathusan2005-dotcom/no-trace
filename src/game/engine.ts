@@ -178,6 +178,9 @@ export function createGameEngine(
   let rafId: number | null = null;
   let lastTime = 0;
   let elapsedTime = 0;
+  let flashlightOn = false;
+  let lastLocationName = '';
+  let locationBannerTimer = 0;
   let godMode =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('god') === '1';
@@ -298,6 +301,10 @@ export function createGameEngine(
     currentPrompt = null;
     toastText = null;
     toastTimer = 0;
+    lastLocationName = '';
+    locationBannerTimer = 0;
+    flashlightOn = false;
+    playerMesh.setFlashlight(false);
 
     guardManager.reset();
     combatCtrl.reset();
@@ -545,6 +552,12 @@ export function createGameEngine(
     audio.unlock();
 
     const code = e.code;
+    if (code === 'KeyF' && !e.repeat) {
+      flashlightOn = !flashlightOn;
+      playerMesh.setFlashlight(flashlightOn);
+      showToast(flashlightOn ? 'FLASHLIGHT ON' : 'FLASHLIGHT OFF', 'info', 1.4);
+      return;
+    }
     if (code === 'KeyG' && !e.repeat) {
       godMode = !godMode;
       if (godMode) {
@@ -1298,6 +1311,22 @@ export function createGameEngine(
 
     cameraRig.update(player.x, player.y, player.z, dt, leadX, leadZ);
 
+    let currentLocationName = 'EXTERIOR';
+    if (insideBuildingName) {
+      currentLocationName =
+        player.floor === 1
+          ? `${insideBuildingName.toUpperCase()} · 2F`
+          : insideBuildingName.toUpperCase();
+    } else if (player.floor === 1) {
+      currentLocationName = 'FLOOR 2';
+    }
+    if (currentLocationName !== lastLocationName) {
+      lastLocationName = currentLocationName;
+      locationBannerTimer = 2.4;
+    } else if (locationBannerTimer > 0) {
+      locationBannerTimer = Math.max(0, locationBannerTimer - dt);
+    }
+
     hud.update({
       compoundName: compound.name,
       floor: player.floor,
@@ -1307,6 +1336,7 @@ export function createGameEngine(
       stamina: staminaState.stamina,
       staminaExhausted: staminaState.exhausted,
       insideBuildingName,
+      locationBannerText: locationBannerTimer > 0 ? currentLocationName : null,
       resetActive: resetState.active,
       resetProgress: resetState.progress,
       hp: player.hp,

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 export interface PlayerVisual {
   root: THREE.Group;
   setState(x: number, y: number, z: number, yaw: number, crouched: boolean, dt: number): void;
+  setFlashlight(enabled: boolean): void;
 }
 
 function addInkOutline(mesh: THREE.Mesh, color = 0x05070a): void {
@@ -31,6 +32,21 @@ export function createPlayerMesh(): PlayerVisual {
   ring.position.y = 0.03;
   root.add(ring);
 
+  // Always-visible X-ray pass ring so the player is never lost behind buildings/containers
+  const xrayRingMat = new THREE.MeshBasicMaterial({
+    color: 0x89a9ba,
+    transparent: true,
+    opacity: 0.36,
+    side: THREE.DoubleSide,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const xrayRing = new THREE.Mesh(ringGeo, xrayRingMat);
+  xrayRing.name = 'player-xray-ring';
+  xrayRing.position.y = 0.035;
+  xrayRing.renderOrder = 30;
+  root.add(xrayRing);
+
   const chevronShape = new THREE.Shape();
   chevronShape.moveTo(0, 0.72);
   chevronShape.lineTo(-0.16, 0.5);
@@ -47,6 +63,21 @@ export function createPlayerMesh(): PlayerVisual {
   const chevron = new THREE.Mesh(chevronGeo, chevronMat);
   chevron.position.y = 0.035;
   root.add(chevron);
+
+  // Always-visible facing chevron X-ray pass
+  const xrayChevronMat = new THREE.MeshBasicMaterial({
+    color: 0xffad4d,
+    transparent: true,
+    opacity: 0.52,
+    side: THREE.DoubleSide,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const xrayChevron = new THREE.Mesh(chevronGeo, xrayChevronMat);
+  xrayChevron.name = 'player-xray-chevron';
+  xrayChevron.position.y = 0.04;
+  xrayChevron.renderOrder = 31;
+  root.add(xrayChevron);
 
   // Articulated body pivot so crouch smoothly compresses and tilts forward
   const body = new THREE.Group();
@@ -111,6 +142,68 @@ export function createPlayerMesh(): PlayerVisual {
   addInkOutline(pistol);
   body.add(pistol);
 
+  // --- TOGGLABLE TACTICAL FLASHLIGHT (rotates with player yaw, lowers on crouch) ---
+  const flashlight = new THREE.SpotLight(
+    0xdceeff,
+    0,
+    19,
+    Math.PI * 0.22,
+    0.68,
+    1.45,
+  );
+  flashlight.name = 'player-flashlight';
+  flashlight.castShadow = false;
+  flashlight.position.set(0.22, 1.08, 0.55);
+  const flashTarget = new THREE.Object3D();
+  flashTarget.position.set(0.22, 0.3, 9.0);
+  body.add(flashlight, flashTarget);
+  flashlight.target = flashTarget;
+
+  // Soft additive volumetric flashlight beam cone
+  const beamLen = 7.5;
+  const beamGeo = new THREE.ConeGeometry(2.3, beamLen, 20, 1, true);
+  beamGeo.translate(0, -beamLen * 0.5, 0);
+  const beamDir = new THREE.Vector3(0, -0.78, 8.45).normalize();
+  beamGeo.applyQuaternion(
+    new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), beamDir),
+  );
+  const beamMat = new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(0xcce4ff) } },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
+      void main() {
+        vUv = uv;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vNormalView = normalize(normalMatrix * normal);
+        vViewDir = normalize(-mvPos.xyz);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
+      void main() {
+        float vert = smoothstep(0.0, 0.45, vUv.y) * smoothstep(1.0, 0.85, vUv.y);
+        float edge = pow(abs(dot(vNormalView, vViewDir)), 1.6);
+        float alpha = vert * edge * 0.14;
+        gl_FragColor = vec4(uColor, alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+  const flashBeam = new THREE.Mesh(beamGeo, beamMat);
+  flashBeam.name = 'player-flashlight-beam';
+  flashBeam.position.set(0.22, 1.08, 0.55);
+  flashBeam.visible = false;
+  body.add(flashBeam);
+
   let crouchBlend = 0;
 
   return {
@@ -129,9 +222,19 @@ export function createPlayerMesh(): PlayerVisual {
       body.rotation.x = crouchBlend * 0.18;
 
       // Shift tactical ring tint between standing slate and stealth teal
-      ringMat.color.setHex(crouched ? 0x58c4d4 : 0x89a9ba);
+      const ringHex = crouched ? 0x58c4d4 : 0x89a9ba;
+      ringMat.color.setHex(ringHex);
       ringMat.opacity = 0.5 + crouchBlend * 0.28;
       ring.scale.setScalar(1 - crouchBlend * 0.12);
+
+      xrayRingMat.color.setHex(ringHex);
+      xrayRingMat.opacity = 0.36 + crouchBlend * 0.16;
+      xrayRing.scale.setScalar(1 - crouchBlend * 0.12);
+    },
+
+    setFlashlight(enabled: boolean) {
+      flashlight.intensity = enabled ? 92 : 0;
+      flashBeam.visible = enabled;
     },
   };
 }

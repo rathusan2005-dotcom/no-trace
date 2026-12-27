@@ -45,9 +45,9 @@ const CAM_CONE_FRAG = /* glsl */ `
   varying float vFrac;
   void main() {
     float radialFade = pow(clamp(1.0 - vFrac, 0.0, 1.0), 1.65);
-    float normalPeak = mix(0.20, 0.52, uAlertBoost);
-    float normalAlpha = normalPeak * (0.10 + 0.90 * radialFade);
-    float focusAlpha = mix(0.72, 0.58, vFrac * 0.4);
+    float normalPeak = mix(0.11, 0.38, uAlertBoost);
+    float normalAlpha = normalPeak * (0.08 + 0.92 * radialFade);
+    float focusAlpha = mix(0.56, 0.44, vFrac * 0.4);
     float alpha = mix(normalAlpha, focusAlpha, uFocus) * uCutaway;
     gl_FragColor = vec4(uColor, alpha);
   }

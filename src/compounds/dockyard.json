@@ -811,6 +811,58 @@
       "floor": "all",
       "solid": true
     },
+    {
+      "id": "flood-pole-nw",
+      "kind": "lightPole",
+      "x": -16.5,
+      "z": -13.5,
+      "width": 0.35,
+      "height": 6.0,
+      "depth": 0.35,
+      "color": "#222c34",
+      "accentColor": "#ffaa44",
+      "floor": "all",
+      "solid": true
+    },
+    {
+      "id": "flood-pole-north-mid",
+      "kind": "lightPole",
+      "x": -3.2,
+      "z": -11.5,
+      "width": 0.35,
+      "height": 5.8,
+      "depth": 0.35,
+      "color": "#222c34",
+      "accentColor": "#ffaa44",
+      "floor": "all",
+      "solid": true
+    },
+    {
+      "id": "flood-pole-sw",
+      "kind": "lightPole",
+      "x": -21.5,
+      "z": 9.5,
+      "width": 0.35,
+      "height": 5.6,
+      "depth": 0.35,
+      "color": "#222c34",
+      "accentColor": "#ffaa44",
+      "floor": "all",
+      "solid": true
+    },
+    {
+      "id": "flood-pole-ne",
+      "kind": "lightPole",
+      "x": 21.5,
+      "z": -5.5,
+      "width": 0.35,
+      "height": 5.8,
+      "depth": 0.35,
+      "color": "#222c34",
+      "accentColor": "#ffaa44",
+      "floor": "all",
+      "solid": true
+    },
 
     {
       "id": "roof-hvac-1",
@@ -923,6 +975,58 @@
       "color": "#ffa03c",
       "intensity": 130,
       "distance": 28,
+      "decay": 1.5
+    },
+    {
+      "id": "sodium-nw-alley",
+      "kind": "sodium",
+      "x": -15.95,
+      "y": 5.82,
+      "z": -13.4,
+      "targetX": -13.5,
+      "targetZ": -11.0,
+      "color": "#ffaa48",
+      "intensity": 120,
+      "distance": 28,
+      "decay": 1.5
+    },
+    {
+      "id": "sodium-north-mid",
+      "kind": "sodium",
+      "x": -2.65,
+      "y": 5.62,
+      "z": -11.4,
+      "targetX": -5.2,
+      "targetZ": -8.5,
+      "color": "#ffaa44",
+      "intensity": 115,
+      "distance": 26,
+      "decay": 1.5
+    },
+    {
+      "id": "sodium-sw-van",
+      "kind": "sodium",
+      "x": -20.95,
+      "y": 5.42,
+      "z": 9.6,
+      "targetX": -18.5,
+      "targetZ": 11.2,
+      "color": "#ffa644",
+      "intensity": 110,
+      "distance": 26,
+      "decay": 1.5
+    },
+    {
+      "id": "sodium-ne-apron",
+      "kind": "sodium",
+      "x": 22.05,
+      "y": 5.62,
+      "z": -5.4,
+      "targetX": 19.5,
+      "targetZ": -3.0,
+      "color": "#ffa644",
+      "intensity": 110,
+      "distance": 26,
       "decay": 1.5
     },
     {

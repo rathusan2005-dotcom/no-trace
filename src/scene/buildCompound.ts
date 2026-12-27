@@ -141,6 +141,39 @@ function createRoofGeometry(s: SlabDef): THREE.BufferGeometry {
   return new THREE.BoxGeometry(s.width, s.thickness, s.depth);
 }
 
+function createZoneEdgeAlphaMap(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const img = ctx.createImageData(size, size);
+  const d = img.data;
+  const feather = 0.075;
+  for (let y = 0; y < size; y++) {
+    const v = y / (size - 1);
+    const ey = Math.min(v, 1 - v);
+    const ay = Math.max(0, Math.min(1, ey / feather));
+    const sy = ay * ay * (3 - 2 * ay);
+    for (let x = 0; x < size; x++) {
+      const u = x / (size - 1);
+      const ex = Math.min(u, 1 - u);
+      const ax = Math.max(0, Math.min(1, ex / feather));
+      const sx = ax * ax * (3 - 2 * ax);
+      const val = Math.round(sx * sy * 255);
+      const i = (y * size + x) * 4;
+      d[i] = val;
+      d[i + 1] = val;
+      d[i + 2] = val;
+      d[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return new THREE.CanvasTexture(canvas);
+}
+
 function createWindowShaftTexture(): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
@@ -163,6 +196,7 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
 
   const materials = createMaterialRegistry();
   const shaftTexture = createWindowShaftTexture();
+  const zoneAlphaMap = createZoneEdgeAlphaMap();
   const colliders: AABBCollider[] = extractCompoundColliders(compound);
   const cutaways = new Map<string, BuildingCutawayRuntime>();
   const overheadSpans: OverheadSpanRuntime[] = [];
@@ -250,9 +284,14 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
     }
     const zoneMat = materials.createSurfaceMaterial(gz.material, {
       color: gz.color,
-      repeatX: Math.max(1, Math.round(gz.width / 4)),
-      repeatY: Math.max(1, Math.round(gz.depth / 4)),
+      repeatX: Math.max(1, Math.round(gz.width / 6)),
+      repeatY: Math.max(1, Math.round(gz.depth / 6)),
     });
+    if (zoneAlphaMap) {
+      zoneMat.alphaMap = zoneAlphaMap;
+      zoneMat.transparent = true;
+      zoneMat.depthWrite = false;
+    }
     const zoneMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(gz.width, gz.depth),
       zoneMat,
@@ -609,11 +648,11 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   }
 
   // --- NOIR LIGHTING RIG (04, 05, 06, 07, 08 INSPO) ---
-  // Deep Prussian-teal nocturnal fill keeps unlit silhouettes readable while letting lamps dominate
-  const hemi = new THREE.HemisphereLight(0x4c8ca8, 0x101e28, 0.78);
+  // Balanced cool slate-teal fill separates cast shadows clearly from unlit ambient zones
+  const hemi = new THREE.HemisphereLight(0x5e9cb8, 0x1c303e, 0.98);
   root.add(hemi);
 
-  const moonKey = new THREE.DirectionalLight(0x7cb0d4, 0.68);
+  const moonKey = new THREE.DirectionalLight(0x8cc0e0, 0.78);
   moonKey.position.set(14, 34, 24);
   moonKey.castShadow = true;
   moonKey.shadow.mapSize.set(2048, 2048);
@@ -950,6 +989,7 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
     dispose() {
       materials.dispose();
       shaftTexture?.dispose();
+      zoneAlphaMap?.dispose();
     },
   };
 }

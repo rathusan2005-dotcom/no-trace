@@ -74,149 +74,169 @@ function toTexture(canvas: HTMLCanvasElement, srgb: boolean): THREE.CanvasTextur
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
   if (srgb) {
     tex.colorSpace = THREE.SRGBColorSpace;
   }
   return tex;
 }
 
+/**
+ * Generates a seamlessly tileable [0, 1] periodic value-noise grid using bilinear smoothstep.
+ */
+function createPeriodicNoiseGrid(period: number, seed: number): Float32Array {
+  const grid = new Float32Array(period * period);
+  const rand = makeRng(seed);
+  for (let i = 0; i < grid.length; i++) {
+    grid[i] = rand();
+  }
+  return grid;
+}
+
+function samplePeriodic(
+  grid: Float32Array,
+  period: number,
+  u: number,
+  v: number,
+): number {
+  const x = u * period;
+  const y = v * period;
+  const x0 = Math.floor(x) % period;
+  const y0 = Math.floor(y) % period;
+  const x1 = (x0 + 1) % period;
+  const y1 = (y0 + 1) % period;
+  const fx = x - Math.floor(x);
+  const fy = y - Math.floor(y);
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const n00 = grid[y0 * period + x0];
+  const n10 = grid[y0 * period + x1];
+  const n01 = grid[y1 * period + x0];
+  const n11 = grid[y1 * period + x1];
+  const nx0 = n00 + (n10 - n00) * sx;
+  const nx1 = n01 + (n11 - n01) * sx;
+  return nx0 + (nx1 - nx0) * sy;
+}
+
 function buildAsphaltWet(): TextureSet {
-  const base = createCanvas(512, 512);
-  const rough = createCanvas(512, 512);
-  const bump = createCanvas(512, 512);
+  const size = 1024;
+  const base = createCanvas(size, size);
+  const rough = createCanvas(size, size);
+  const bump = createCanvas(size, size);
   const rand = makeRng(1337);
 
-  if (base) {
+  if (base && rough && bump) {
     const [, ctx] = base;
-    ctx.fillStyle = '#23313c';
-    ctx.fillRect(0, 0, 512, 512);
-
-    // Rich Prussian-slate concrete slab patchwork
-    for (let y = 0; y < 512; y += 128) {
-      for (let x = 0; x < 512; x += 128) {
-        const shade = 34 + ((x * 7 + y * 13) % 16);
-        ctx.fillStyle = `rgb(${shade}, ${shade + 14}, ${shade + 24})`;
-        ctx.fillRect(x + 2, y + 2, 124, 124);
-      }
-    }
-
-    // Heavy tactile mineral grit & grime speckle
-    for (let i = 0; i < 8200; i++) {
-      const gx = rand() * 512;
-      const gy = rand() * 512;
-      ctx.fillStyle = rand() > 0.52 ? 'rgba(175,212,232,0.065)' : 'rgba(4,8,12,0.22)';
-      ctx.fillRect(gx, gy, 2, 2);
-    }
-
-    // Broad organic damp concrete washes (no circular polka-dot puddles)
-    const pRand = makeRng(4242);
-    for (let i = 0; i < 20; i++) {
-      const px = pRand() * 512;
-      const py = pRand() * 512;
-      const rx = 56 + pRand() * 116;
-      const ry = 26 + pRand() * 70;
-      const angle = pRand() * Math.PI;
-      ctx.save();
-      ctx.translate(px, py);
-      ctx.rotate(angle);
-      ctx.scale(1, ry / rx);
-      const grad = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
-      grad.addColorStop(0, 'rgba(8, 16, 24, 0.36)');
-      grad.addColorStop(0.62, 'rgba(12, 22, 32, 0.16)');
-      grad.addColorStop(1, 'rgba(12, 22, 32, 0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(0, 0, rx, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // Crisp concrete expansion joints
-    ctx.strokeStyle = 'rgba(4, 8, 12, 0.78)';
-    ctx.lineWidth = 2.6;
-    for (let i = 0; i <= 512; i += 128) {
-      ctx.beginPath();
-      ctx.moveTo(i, 0);
-      ctx.lineTo(i, 512);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(0, i);
-      ctx.lineTo(512, i);
-      ctx.stroke();
-    }
-
-    // Deeper noir asphalt cracks
-    ctx.strokeStyle = 'rgba(3, 6, 10, 0.72)';
-    ctx.lineWidth = 1.6;
-    for (let c = 0; c < 14; c++) {
-      let cx = rand() * 512;
-      let cy = rand() * 512;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      for (let s = 0; s < 7; s++) {
-        cx += (rand() - 0.5) * 52;
-        cy += (rand() - 0.5) * 52;
-        ctx.lineTo(cx, cy);
-      }
-      ctx.stroke();
-    }
-  }
-
-  if (rough) {
     const [, rctx] = rough;
-    // Gritty damp asphalt base roughness ~0.72..0.84
-    rctx.fillStyle = 'rgb(196,196,196)';
-    rctx.fillRect(0, 0, 512, 512);
-
-    const pRand = makeRng(4242);
-    // Broad stretched wet sheen bands (0.26..0.58 roughness = RGB 66..148) so lamps & neon gleam
-    for (let i = 0; i < 22; i++) {
-      const px = pRand() * 512;
-      const py = pRand() * 512;
-      const rx = 64 + pRand() * 128;
-      const ry = 30 + pRand() * 78;
-      const angle = pRand() * Math.PI;
-      const inner = Math.round(72 + pRand() * 54);
-      rctx.save();
-      rctx.translate(px, py);
-      rctx.rotate(angle);
-      rctx.scale(1, ry / rx);
-      const grad = rctx.createRadialGradient(0, 0, rx * 0.1, 0, 0, rx);
-      grad.addColorStop(0, `rgba(${inner},${inner},${inner},0.72)`);
-      grad.addColorStop(0.58, `rgba(${inner + 28},${inner + 28},${inner + 28},0.34)`);
-      grad.addColorStop(1, 'rgba(196,196,196,0)');
-      rctx.fillStyle = grad;
-      rctx.beginPath();
-      rctx.arc(0, 0, rx, 0, Math.PI * 2);
-      rctx.fill();
-      rctx.restore();
-    }
-
-    // Subtle mineral micro-roughness grain
-    const gRand = makeRng(9091);
-    for (let i = 0; i < 2800; i++) {
-      const gx = gRand() * 512;
-      const gy = gRand() * 512;
-      const v = gRand() > 0.5 ? 236 : 168;
-      rctx.fillStyle = `rgba(${v},${v},${v},0.16)`;
-      rctx.fillRect(gx, gy, 3, 3);
-    }
-  }
-
-  if (bump) {
     const [, bctx] = bump;
-    bctx.fillStyle = 'rgb(140,140,140)';
-    bctx.fillRect(0, 0, 512, 512);
-    bctx.strokeStyle = 'rgb(40,40,40)';
-    bctx.lineWidth = 3;
-    for (let i = 0; i <= 512; i += 128) {
+
+    // Seamless periodic multi-octave noise (broad damp washes, mid wear, fine asphalt aggregate)
+    const gMacro = createPeriodicNoiseGrid(4, 1001);
+    const gMed = createPeriodicNoiseGrid(12, 2003);
+    const gFine = createPeriodicNoiseGrid(48, 3007);
+    const gMicro = createPeriodicNoiseGrid(128, 4019);
+
+    const bImg = ctx.createImageData(size, size);
+    const rImg = rctx.createImageData(size, size);
+    const mImg = bctx.createImageData(size, size);
+    const bd = bImg.data;
+    const rd = rImg.data;
+    const md = mImg.data;
+
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const macro = samplePeriodic(gMacro, 4, u, v);
+        const med = samplePeriodic(gMed, 12, u, v);
+        const fine = samplePeriodic(gFine, 48, u, v);
+        const micro = samplePeriodic(gMicro, 128, u, v);
+
+        // Organic asphalt fBm height
+        const fbm = macro * 0.42 + med * 0.30 + fine * 0.18 + micro * 0.10;
+        // Soft damp sheen field (continuous, zero circular spots or blocky dots)
+        const wet = Math.max(0, Math.min(1, (macro * 0.65 + med * 0.35 - 0.36) * 2.1));
+
+        // Base color: rich cool Prussian-slate asphalt gently darkened in damp zones
+        const grain = (fine - 0.5) * 14 + (micro - 0.5) * 16;
+        const baseL = 44 + fbm * 22 - wet * 16 + grain;
+        const r = Math.max(12, Math.min(140, Math.round(baseL * 0.88)));
+        const g = Math.max(18, Math.min(155, Math.round(baseL * 1.02)));
+        const b = Math.max(24, Math.min(170, Math.round(baseL * 1.15)));
+
+        // Roughness: smooth continuous transition 0.34 (wet sheen) .. 0.86 (matte damp asphalt)
+        const roughVal = Math.max(
+          84,
+          Math.min(226, Math.round((0.84 - wet * 0.44) * 255 + (micro - 0.5) * 24)),
+        );
+
+        // Subtle aggregate bump
+        const bumpVal = Math.max(
+          20,
+          Math.min(235, Math.round(128 + (fine - 0.5) * 60 + (micro - 0.5) * 58)),
+        );
+
+        const idx = (y * size + x) * 4;
+        bd[idx] = r;
+        bd[idx + 1] = g;
+        bd[idx + 2] = b;
+        bd[idx + 3] = 255;
+
+        rd[idx] = roughVal;
+        rd[idx + 1] = roughVal;
+        rd[idx + 2] = roughVal;
+        rd[idx + 3] = 255;
+
+        md[idx] = bumpVal;
+        md[idx + 1] = bumpVal;
+        md[idx + 2] = bumpVal;
+        md[idx + 3] = 255;
+      }
+    }
+
+    ctx.putImageData(bImg, 0, 0);
+    rctx.putImageData(rImg, 0, 0);
+    bctx.putImageData(mImg, 0, 0);
+
+    // Subtle soft expansion seams (no stark grid cuts)
+    const drawSeams = (target: CanvasRenderingContext2D, style: string, lw: number) => {
+      target.strokeStyle = style;
+      target.lineWidth = lw;
+      for (let i = 0; i <= size; i += size / 2) {
+        target.beginPath();
+        target.moveTo(i, 0);
+        target.lineTo(i, size);
+        target.stroke();
+        target.beginPath();
+        target.moveTo(0, i);
+        target.lineTo(size, i);
+        target.stroke();
+      }
+    };
+    drawSeams(ctx, 'rgba(6, 10, 14, 0.34)', 3);
+    drawSeams(bctx, 'rgb(72, 72, 72)', 3.5);
+
+    // Delicate organic hairline cracks (subtle, low contrast)
+    ctx.strokeStyle = 'rgba(5, 9, 13, 0.42)';
+    ctx.lineWidth = 1.6;
+    bctx.strokeStyle = 'rgb(64, 64, 64)';
+    bctx.lineWidth = 2.0;
+    for (let c = 0; c < 10; c++) {
+      let cx = 80 + rand() * (size - 160);
+      let cy = 80 + rand() * (size - 160);
+      ctx.beginPath();
       bctx.beginPath();
-      bctx.moveTo(i, 0);
-      bctx.lineTo(i, 512);
-      bctx.stroke();
-      bctx.beginPath();
-      bctx.moveTo(0, i);
-      bctx.lineTo(512, i);
+      ctx.moveTo(cx, cy);
+      bctx.moveTo(cx, cy);
+      for (let s = 0; s < 9; s++) {
+        cx += (rand() - 0.5) * 44;
+        cy += (rand() - 0.5) * 44;
+        ctx.lineTo(cx, cy);
+        bctx.lineTo(cx, cy);
+      }
+      ctx.stroke();
       bctx.stroke();
     }
   }
@@ -225,10 +245,10 @@ function buildAsphaltWet(): TextureSet {
     map: base ? toTexture(base[0], true) : null,
     roughnessMap: rough ? toTexture(rough[0], false) : null,
     bumpMap: bump ? toTexture(bump[0], false) : null,
-    defaultColor: 0xb6c8d4,
+    defaultColor: 0xc2d0da,
     defaultRoughness: 1.0,
-    defaultMetalness: 0.16,
-    defaultBumpScale: 0.025,
+    defaultMetalness: 0.14,
+    defaultBumpScale: 0.032,
   };
 }
 
@@ -572,53 +592,65 @@ function buildCobbleAlley(): TextureSet {
 }
 
 function buildPouredConcrete(): TextureSet {
-  const base = createCanvas(256, 256);
-  const bump = createCanvas(256, 256);
-  const rand = makeRng(8101);
+  const size = 512;
+  const base = createCanvas(size, size);
+  const bump = createCanvas(size, size);
 
   if (base && bump) {
     const [, ctx] = base;
     const [, bctx] = bump;
-    ctx.fillStyle = '#53626d';
-    ctx.fillRect(0, 0, 256, 256);
-    bctx.fillStyle = 'rgb(145,145,145)';
-    bctx.fillRect(0, 0, 256, 256);
+    const gMacro = createPeriodicNoiseGrid(4, 8101);
+    const gMed = createPeriodicNoiseGrid(16, 8117);
+    const gFine = createPeriodicNoiseGrid(64, 8147);
 
-    for (let i = 0; i < 4200; i++) {
-      const gx = rand() * 256;
-      const gy = rand() * 256;
-      ctx.fillStyle = rand() > 0.5 ? 'rgba(200,222,235,0.075)' : 'rgba(6,10,14,0.22)';
-      ctx.fillRect(gx, gy, 2, 2);
-    }
+    const bImg = ctx.createImageData(size, size);
+    const mImg = bctx.createImageData(size, size);
+    const bd = bImg.data;
+    const md = mImg.data;
 
-    // Heavier weathered formwork seam lines & damp edge staining
-    ctx.strokeStyle = 'rgba(8,14,20,0.62)';
-    ctx.lineWidth = 2.4;
-    ctx.strokeRect(1, 1, 126, 126);
-    ctx.strokeRect(129, 1, 126, 126);
-    ctx.strokeRect(1, 129, 126, 126);
-    ctx.strokeRect(129, 129, 126, 126);
-    bctx.strokeStyle = 'rgb(60,60,60)';
-    bctx.lineWidth = 2;
-    bctx.strokeRect(1, 1, 254, 254);
-
-    ctx.fillStyle = 'rgba(16,22,28,0.55)';
-    for (const tx of [24, 104, 152, 232]) {
-      for (const ty of [24, 104, 152, 232]) {
-        ctx.beginPath();
-        ctx.arc(tx, ty, 2.5, 0, Math.PI * 2);
-        ctx.fill();
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const n =
+          samplePeriodic(gMacro, 4, u, v) * 0.45 +
+          samplePeriodic(gMed, 16, u, v) * 0.32 +
+          samplePeriodic(gFine, 64, u, v) * 0.23;
+        const s = Math.max(46, Math.min(138, Math.round(68 + n * 42)));
+        const idx = (y * size + x) * 4;
+        bd[idx] = Math.round(s * 0.9);
+        bd[idx + 1] = Math.round(s * 1.0);
+        bd[idx + 2] = Math.round(s * 1.09);
+        bd[idx + 3] = 255;
+        const mv = Math.round(100 + n * 90);
+        md[idx] = mv;
+        md[idx + 1] = mv;
+        md[idx + 2] = mv;
+        md[idx + 3] = 255;
       }
     }
+    ctx.putImageData(bImg, 0, 0);
+    bctx.putImageData(mImg, 0, 0);
+
+    // Subtle formwork control joints
+    ctx.strokeStyle = 'rgba(10,16,22,0.34)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, size / 2 - 2, size / 2 - 2);
+    ctx.strokeRect(size / 2 + 1, 1, size / 2 - 2, size / 2 - 2);
+    ctx.strokeRect(1, size / 2 + 1, size / 2 - 2, size / 2 - 2);
+    ctx.strokeRect(size / 2 + 1, size / 2 + 1, size / 2 - 2, size / 2 - 2);
+    bctx.strokeStyle = 'rgb(75,75,75)';
+    bctx.lineWidth = 2;
+    bctx.strokeRect(1, 1, size - 2, size - 2);
   }
 
   return {
     map: base ? toTexture(base[0], true) : null,
     bumpMap: bump ? toTexture(bump[0], false) : null,
-    defaultColor: 0x8ea0ad,
+    defaultColor: 0x9cb0bd,
     defaultRoughness: 0.78,
     defaultMetalness: 0.08,
-    defaultBumpScale: 0.03,
+    defaultBumpScale: 0.028,
   };
 }
 
@@ -733,37 +765,71 @@ function buildHazardTrim(): TextureSet {
 }
 
 function buildTileInterior(): TextureSet {
-  const base = createCanvas(256, 256);
-  const bump = createCanvas(256, 256);
-  const rand = makeRng(5521);
+  const size = 512;
+  const base = createCanvas(size, size);
+  const bump = createCanvas(size, size);
 
   if (base && bump) {
     const [, ctx] = base;
     const [, bctx] = bump;
-    const size = 64;
-    for (let y = 0; y < 256; y += size) {
-      for (let x = 0; x < 256; x += size) {
-        const alt = ((x / size) + (y / size)) % 2 === 0;
-        const s = alt ? 52 : 66;
-        ctx.fillStyle = `rgb(${s},${s + 10},${s + 16})`;
-        ctx.fillRect(x + 2, y + 2, size - 4, size - 4);
-        bctx.fillStyle = 'rgb(190,190,190)';
-        bctx.fillRect(x + 2, y + 2, size - 4, size - 4);
+    const gNoise = createPeriodicNoiseGrid(32, 5521);
+    const tile = 128;
+
+    ctx.fillStyle = '#182026';
+    ctx.fillRect(0, 0, size, size);
+    bctx.fillStyle = 'rgb(60,60,60)';
+    bctx.fillRect(0, 0, size, size);
+
+    const bImg = ctx.createImageData(size, size);
+    const mImg = bctx.createImageData(size, size);
+    const bd = bImg.data;
+    const md = mImg.data;
+
+    for (let y = 0; y < size; y++) {
+      const ly = y % tile;
+      const ty = Math.floor(y / tile);
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const lx = x % tile;
+        const tx = Math.floor(x / tile);
+        const u = x / size;
+        const isGrout = lx < 3 || lx >= tile - 3 || ly < 3 || ly >= tile - 3;
+        const idx = (y * size + x) * 4;
+        if (isGrout) {
+          bd[idx] = 22;
+          bd[idx + 1] = 28;
+          bd[idx + 2] = 34;
+          bd[idx + 3] = 255;
+          md[idx] = 60;
+          md[idx + 1] = 60;
+          md[idx + 2] = 60;
+          md[idx + 3] = 255;
+        } else {
+          const alt = (tx + ty) % 2 === 0;
+          const n = samplePeriodic(gNoise, 32, u, v);
+          const s = (alt ? 54 : 66) + (n - 0.5) * 16;
+          bd[idx] = Math.round(s * 0.92);
+          bd[idx + 1] = Math.round(s * 1.04);
+          bd[idx + 2] = Math.round(s * 1.12);
+          bd[idx + 3] = 255;
+          md[idx] = Math.round(180 + (n - 0.5) * 28);
+          md[idx + 1] = Math.round(180 + (n - 0.5) * 28);
+          md[idx + 2] = Math.round(180 + (n - 0.5) * 28);
+          md[idx + 3] = 255;
+        }
       }
     }
-    for (let i = 0; i < 800; i++) {
-      ctx.fillStyle = 'rgba(8,12,16,0.1)';
-      ctx.fillRect(rand() * 256, rand() * 256, 2, 2);
-    }
+    ctx.putImageData(bImg, 0, 0);
+    bctx.putImageData(mImg, 0, 0);
   }
 
   return {
     map: base ? toTexture(base[0], true) : null,
     bumpMap: bump ? toTexture(bump[0], false) : null,
-    defaultColor: 0xaab8c4,
-    defaultRoughness: 0.52,
-    defaultMetalness: 0.22,
-    defaultBumpScale: 0.02,
+    defaultColor: 0xb0c0cc,
+    defaultRoughness: 0.54,
+    defaultMetalness: 0.2,
+    defaultBumpScale: 0.022,
   };
 }
 

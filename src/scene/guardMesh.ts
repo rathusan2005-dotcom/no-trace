@@ -44,11 +44,11 @@ const CONE_FRAG_SHADER = /* glsl */ `
     // Normal mode: faint near guard, smoothly fading out toward max sight range
     // Escalation boosts visibility & shifts color without requiring Focus
     float radialFade = pow(clamp(1.0 - vFrac, 0.0, 1.0), 1.85);
-    float normalPeak = mix(0.17, 0.48, uAlertBoost);
+    float normalPeak = mix(0.10, 0.36, uAlertBoost);
     float normalAlpha = normalPeak * (0.08 + 0.92 * radialFade);
 
-    // Hold-Space Tactical Focus: crisp ~70% opacity across full range
-    float focusAlpha = mix(0.74, 0.62, vFrac * 0.4);
+    // Hold-Space Tactical Focus: readable translucent cones across full range
+    float focusAlpha = mix(0.58, 0.46, vFrac * 0.4);
 
     float alpha = mix(normalAlpha, focusAlpha, uFocus) * uCutaway;
     gl_FragColor = vec4(uColor, alpha);

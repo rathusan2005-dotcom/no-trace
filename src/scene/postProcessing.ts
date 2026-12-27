@@ -7,18 +7,18 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 
 export const NOIR_BLOOM_CONFIG = {
   threshold: 0.88,
-  strength: 0.46,
+  strength: 0.44,
   radius: 0.72,
 } as const;
 
 export const NoirGradeShader = {
   uniforms: {
     tDiffuse: { value: null },
-    uVignetteStrength: { value: 0.34 },
-    uContrast: { value: 1.06 },
-    uSaturation: { value: 1.18 },
-    uGrainStrength: { value: 0.022 },
-    uShadowTint: { value: new THREE.Vector3(0.84, 0.98, 1.08) },
+    uVignetteStrength: { value: 0.24 },
+    uContrast: { value: 1.01 },
+    uSaturation: { value: 1.14 },
+    uGrainStrength: { value: 0.012 },
+    uShadowTint: { value: new THREE.Vector3(0.88, 0.99, 1.07) },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
