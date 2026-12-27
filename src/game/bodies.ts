@@ -7,6 +7,7 @@ export const BODY_INTERACT_RANGE = 1.65;
 export const HIDING_SPOT_RANGE = 2.05;
 export const BODY_DRAG_OFFSET = 0.85;
 export const BODY_RADIUS = 0.38;
+export const BODY_FALL_DURATION = 0.42;
 
 export interface BodyRuntime {
   guardId: string;
@@ -19,12 +20,16 @@ export interface BodyRuntime {
   hidden: boolean;
   hiddenInSpotId: string | null;
   beingDragged: boolean;
+  /** 0 = just neutralized (standing), 1 = fully prone on the floor. */
+  fallProgress: number;
+  fallImpactTriggered: boolean;
 }
 
 export interface BodyManager {
   readonly bodies: readonly BodyRuntime[];
   readonly draggedBodyId: string | null;
   spawnBody(guard: Pick<GuardRuntime, 'id' | 'name' | 'x' | 'y' | 'z' | 'floor' | 'yaw'>): BodyRuntime;
+  updateFalls(dt: number): BodyRuntime[];
   startDrag(guardId: string): boolean;
   dropDrag(): boolean;
   updateDrag(
@@ -85,9 +90,26 @@ export function createBodyManager(hidingSpots: readonly HidingSpotDef[]): BodyMa
         hidden: false,
         hiddenInSpotId: null,
         beingDragged: false,
+        fallProgress: 0,
+        fallImpactTriggered: false,
       };
       bodies.push(body);
       return body;
+    },
+
+    updateFalls(dt: number) {
+      const impacted: BodyRuntime[] = [];
+      if (dt <= 0) return impacted;
+      const step = dt / BODY_FALL_DURATION;
+      for (const b of bodies) {
+        if (b.hidden || b.fallProgress >= 1) continue;
+        b.fallProgress = Math.min(1, b.fallProgress + step);
+        if (!b.fallImpactTriggered && b.fallProgress >= 0.82) {
+          b.fallImpactTriggered = true;
+          impacted.push(b);
+        }
+      }
+      return impacted;
     },
 
     startDrag(guardId: string) {
@@ -95,6 +117,8 @@ export function createBodyManager(hidingSpots: readonly HidingSpotDef[]): BodyMa
       const body = bodies.find((b) => b.guardId === guardId && !b.hidden);
       if (!body) return false;
       body.beingDragged = true;
+      body.fallProgress = 1;
+      body.fallImpactTriggered = true;
       draggedBodyId = body.guardId;
       return true;
     },

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createBodyManager, HIDING_SPOT_CAPACITY } from '../src/game/bodies';
+import {
+  BODY_FALL_DURATION,
+  createBodyManager,
+  HIDING_SPOT_CAPACITY,
+} from '../src/game/bodies';
 import type { AABBCollider, HidingSpotDef } from '../src/types/compound';
 
 const spots: HidingSpotDef[] = [
@@ -8,6 +12,38 @@ const spots: HidingSpotDef[] = [
 ];
 
 describe('Body dragging, Hiding Spots & Evidence visibility', () => {
+  it('smoothly animates guard collapse and triggers floor impact exactly once', () => {
+    const bm = createBodyManager(spots);
+    const body = bm.spawnBody({
+      id: 'g-fall',
+      name: 'Fall Guard',
+      x: 0,
+      y: 0,
+      z: 0,
+      floor: 0,
+      yaw: 0,
+    });
+    expect(body.fallProgress).toBe(0);
+    expect(body.fallImpactTriggered).toBe(false);
+
+    // Halfway through collapse -> not yet impacted
+    const midImpact = bm.updateFalls(BODY_FALL_DURATION * 0.5);
+    expect(midImpact).toHaveLength(0);
+    expect(body.fallProgress).toBeGreaterThan(0.4);
+    expect(body.fallProgress).toBeLessThan(0.8);
+
+    // Crosses impact threshold -> triggers once
+    const hitImpact = bm.updateFalls(BODY_FALL_DURATION * 0.4);
+    expect(hitImpact).toHaveLength(1);
+    expect(hitImpact[0].guardId).toBe('g-fall');
+    expect(body.fallImpactTriggered).toBe(true);
+
+    // Finishes settling to 1.0 without firing impact a second time
+    const settled = bm.updateFalls(BODY_FALL_DURATION * 0.5);
+    expect(settled).toHaveLength(0);
+    expect(body.fallProgress).toBe(1);
+  });
+
   it('spawns draggable body, resolves wall collision during drag, and hides up to capacity 2', () => {
     const bm = createBodyManager(spots);
 

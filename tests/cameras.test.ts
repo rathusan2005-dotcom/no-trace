@@ -86,6 +86,8 @@ describe('Security Cameras: sweeping, tracking, dual sirens, shooting & terminal
       hidden: false,
       hiddenInSpotId: null,
       beingDragged: false,
+      fallProgress: 1,
+      fallImpactTriggered: true,
     };
 
     const res1 = cm.update(

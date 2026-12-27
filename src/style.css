@@ -148,14 +148,83 @@ canvas {
   display: block;
 }
 
+.hud-badge--god {
+  border-color: rgba(255, 198, 92, 0.78);
+  color: #ffd57a;
+  background: rgba(46, 32, 10, 0.9);
+  display: none;
+}
+
+.hud-badge--god-active {
+  display: block;
+}
+
+.hud-badge--timer {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-badge--mute {
+  pointer-events: auto;
+  cursor: pointer;
+  font-family: inherit;
+  color: #9ec8d4;
+  border-color: rgba(88, 164, 176, 0.42);
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.hud-badge--mute:hover {
+  border-color: rgba(140, 238, 255, 0.7);
+  color: #dff9ff;
+}
+
+.hud-badge--muted {
+  color: var(--text-muted);
+  border-color: rgba(148, 179, 198, 0.26);
+  background: rgba(18, 22, 28, 0.85);
+}
+
+.hud-location {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  color: var(--text-muted);
+  padding: 2px 2px 0;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 280ms ease, transform 280ms ease;
+}
+
+.hud-location--visible {
+  opacity: 0.92;
+  transform: translateY(0);
+}
+
+.hud-vitals {
+  position: fixed;
+  left: 22px;
+  bottom: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+
 .hud-health {
   display: flex;
   align-items: center;
   gap: 5px;
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
-  padding: 8px 11px;
+  padding: 7px 10px;
   backdrop-filter: blur(6px);
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+
+.hud-health--visible {
+  opacity: 1;
 }
 
 .hud-pip {
@@ -236,11 +305,7 @@ canvas {
 }
 
 .hud-stamina {
-  position: fixed;
-  left: 50%;
-  bottom: 58px;
-  transform: translateX(-50%);
-  width: 170px;
+  width: 120px;
   opacity: 0;
   transition: opacity 180ms ease-out;
   pointer-events: none;
@@ -551,30 +616,113 @@ canvas {
 }
 
 .hud-extracted-card {
-  background: rgba(10, 18, 24, 0.95);
-  border: 1px solid rgba(108, 224, 240, 0.65);
+  background: rgba(10, 16, 22, 0.96);
+  border: 1px solid rgba(108, 224, 240, 0.5);
   border-top: 3px solid var(--teal);
-  padding: 26px 40px;
+  padding: 28px 38px 24px;
+  min-width: 410px;
+  max-width: 92vw;
   text-align: center;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 22px 56px rgba(0, 0, 0, 0.72);
+}
+
+.hud-extracted-card--no-trace {
+  border-color: rgba(108, 224, 240, 0.65);
+  border-top-color: #6ce0f0;
+}
+
+.hud-extracted-card--unseen {
+  border-color: rgba(255, 170, 51, 0.65);
+  border-top-color: var(--amber);
+}
+
+.hud-extracted-card--compromised {
+  border-color: rgba(255, 53, 64, 0.65);
+  border-top-color: var(--crimson);
 }
 
 .hud-extracted-kicker {
-  font-size: 11px;
-  letter-spacing: 0.22em;
-  color: #8ee3ef;
+  font-size: 10px;
+  letter-spacing: 0.24em;
+  color: var(--text-muted);
 }
 
-.hud-extracted-title {
-  margin-top: 8px;
-  font-size: 26px;
-  font-weight: 700;
-  letter-spacing: 0.2em;
+.hud-extracted-rating {
+  margin-top: 10px;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  color: #9ceeff;
+  text-shadow: 0 0 22px rgba(108, 224, 240, 0.35);
+}
+
+.hud-extracted-card--unseen .hud-extracted-rating {
+  color: #ffd07a;
+  text-shadow: 0 0 22px rgba(255, 170, 51, 0.3);
+}
+
+.hud-extracted-card--compromised .hud-extracted-rating {
+  color: #ff6b72;
+  text-shadow: 0 0 22px rgba(255, 53, 64, 0.35);
+}
+
+.hud-extracted-subtitle {
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
   color: var(--text-primary);
 }
 
+.hud-extracted-note {
+  margin-top: 6px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.hud-dossier-grid {
+  margin-top: 20px;
+  padding: 14px 0;
+  border-top: 1px solid rgba(148, 179, 198, 0.2);
+  border-bottom: 1px solid rgba(148, 179, 198, 0.2);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 24px;
+  text-align: left;
+}
+
+.hud-dossier-stat {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.hud-dossier-label {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--text-muted);
+}
+
+.hud-dossier-value {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.hud-dossier-value--warn {
+  color: #ffd07a;
+}
+
+.hud-dossier-value--alert {
+  color: #ff6b72;
+}
+
 .hud-extracted-prompt {
-  margin-top: 14px;
+  margin-top: 18px;
   font-size: 12px;
   letter-spacing: 0.1em;
   color: var(--text-muted);

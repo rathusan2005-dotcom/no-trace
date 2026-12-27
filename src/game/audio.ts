@@ -1,0 +1,1114 @@
+import type { CompoundData, EscalationState, FloorLevel } from '../types/compound';
+
+export type SurfaceType = 'asphalt' | 'concrete' | 'metal';
+export type FootstepIntensity = 'crouch' | 'walk' | 'sprint' | 'drag';
+export type AudioRatingTone = 'no_trace' | 'unseen' | 'compromised';
+
+export interface AudioAmbienceState {
+  insideBuilding: boolean;
+  terminalDistance: number;
+  terminalDisabled: boolean;
+  focusBlend: number;
+  escalation: EscalationState;
+  globalAlarmActive: boolean;
+  hp: number;
+  alive: boolean;
+  extracted: boolean;
+  dt: number;
+}
+
+export interface GameAudioController {
+  readonly muted: boolean;
+  unlock(): void;
+  setMuted(muted: boolean): void;
+  toggleMute(): boolean;
+  update(state: AudioAmbienceState): void;
+  resetRunState(): void;
+  playFootstep(surface: SurfaceType, intensity: FootstepIntensity): void;
+  playBodyDragScrape(surface: SurfaceType): void;
+  playSilencedShot(): void;
+  playGuardShot(): void;
+  playBulletImpact(kind: 'wall' | 'guard' | 'camera'): void;
+  playTakedown(): void;
+  playBodyFall(surface: SurfaceType): void;
+  playHideBody(kind: 'dumpster' | 'locker'): void;
+  playLureThrow(): void;
+  playLureImpact(surface: SurfaceType): void;
+  playTerminalDisable(): void;
+  playKeyUnlock(): void;
+  playBriefcasePickup(): void;
+  playPlayerHit(): void;
+  playPlayerDown(): void;
+  playExtraction(rating: AudioRatingTone): void;
+  dispose(): void;
+}
+
+const MUTE_STORAGE_KEY = 'no-trace:muted';
+
+/**
+ * Pure surface detection helper based on player position, elevation, and compound layout.
+ * - Upper floor or stairs/ramps -> 'metal'
+ * - Ground floor inside a building -> 'concrete'
+ * - Exterior yard -> 'asphalt'
+ */
+export function detectPlayerSurface(
+  x: number,
+  z: number,
+  y: number,
+  floor: FloorLevel,
+  compound: Pick<CompoundData, 'buildings' | 'ramps'>,
+): SurfaceType {
+  if (floor === 1 || y > 0.12) {
+    return 'metal';
+  }
+  for (const r of compound.ramps) {
+    if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) {
+      return 'metal';
+    }
+  }
+  for (const b of compound.buildings) {
+    const fp = b.footprint;
+    if (x >= fp.minX && x <= fp.maxX && z >= fp.minZ && z <= fp.maxZ) {
+      return 'concrete';
+    }
+  }
+  return 'asphalt';
+}
+
+function readStoredMute(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(MUTE_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeStoredMute(muted: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(MUTE_STORAGE_KEY, muted ? '1' : '0');
+  } catch {
+    // Ignore storage quota/privacy mode errors
+  }
+}
+
+function jitter(base: number, pct = 0.08): number {
+  return base * (1 + (Math.random() * 2 - 1) * pct);
+}
+
+/**
+ * Procedural Web Audio engine for No Trace.
+ * Synthesizes noir ambience (rain/wind, harbor foghorn, terminal hum),
+ * surface-matched footsteps, stealth foley, and reactive tension cues.
+ * Safely no-ops in headless/SSR/test environments.
+ */
+export function createGameAudio(): GameAudioController {
+  let ctx: AudioContext | null = null;
+  let masterGain: GainNode | null = null;
+  let focusFilter: BiquadFilterNode | null = null;
+  let ambienceGain: GainNode | null = null;
+  let sfxGain: GainNode | null = null;
+  let tensionGain: GainNode | null = null;
+
+  // Continuous ambience nodes
+  let noiseBuffer: AudioBuffer | null = null;
+  let rainSource: AudioBufferSourceNode | null = null;
+  let rainFilter: BiquadFilterNode | null = null;
+  let rainGain: GainNode | null = null;
+
+  let humOsc1: OscillatorNode | null = null;
+  let humOsc2: OscillatorNode | null = null;
+  let humGain: GainNode | null = null;
+
+  let muted = readStoredMute();
+  let disposed = false;
+
+  // Timers & state trackers (driven by update(dt))
+  let foghornTimer = 7 + Math.random() * 10;
+  let alarmTimer = 0;
+  let heartbeatTimer = 0;
+  let lastEscalation: EscalationState = 'Patrol';
+  let activeVoices = 0;
+  const MAX_VOICES = 24;
+
+  const createNoiseBuffer = (audio: AudioContext): AudioBuffer => {
+    const length = Math.floor(audio.sampleRate * 3.0);
+    const buffer = audio.createBuffer(1, length, audio.sampleRate);
+    const data = buffer.getChannelData(0);
+    // Pink-ish noise for warm rain/wind & organic impacts
+    let b0 = 0;
+    let b1 = 0;
+    let b2 = 0;
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + white * 0.029;
+      b1 = 0.985 * b1 + white * 0.032;
+      b2 = 0.95 * b2 + white * 0.048;
+      data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.14) * 1.4));
+    }
+    return buffer;
+  };
+
+  const setupGraph = (audio: AudioContext) => {
+    const comp = audio.createDynamicsCompressor();
+    comp.threshold.value = -16;
+    comp.knee.value = 18;
+    comp.ratio.value = 4;
+    comp.attack.value = 0.004;
+    comp.release.value = 0.16;
+
+    masterGain = audio.createGain();
+    masterGain.gain.value = muted ? 0 : 0.88;
+
+    focusFilter = audio.createBiquadFilter();
+    focusFilter.type = 'lowpass';
+    focusFilter.frequency.value = 18000;
+    focusFilter.Q.value = 0.7;
+
+    ambienceGain = audio.createGain();
+    ambienceGain.gain.value = 0.72;
+
+    sfxGain = audio.createGain();
+    sfxGain.gain.value = 0.95;
+
+    tensionGain = audio.createGain();
+    tensionGain.gain.value = 0.85;
+
+    ambienceGain.connect(focusFilter);
+    sfxGain.connect(focusFilter);
+    focusFilter.connect(masterGain);
+    // Tension cues bypass focus muffle so alerts stay crystal-clear
+    tensionGain.connect(masterGain);
+
+    masterGain.connect(comp);
+    comp.connect(audio.destination);
+
+    noiseBuffer = createNoiseBuffer(audio);
+
+    // 1. Continuous subtle rain/wind bed
+    rainSource = audio.createBufferSource();
+    rainSource.buffer = noiseBuffer;
+    rainSource.loop = true;
+
+    rainFilter = audio.createBiquadFilter();
+    rainFilter.type = 'lowpass';
+    rainFilter.frequency.value = 1550;
+    rainFilter.Q.value = 0.6;
+
+    const rainHighpass = audio.createBiquadFilter();
+    rainHighpass.type = 'highpass';
+    rainHighpass.frequency.value = 190;
+
+    rainGain = audio.createGain();
+    rainGain.gain.value = 0.068;
+
+    rainSource.connect(rainHighpass);
+    rainHighpass.connect(rainFilter);
+    rainFilter.connect(rainGain);
+    rainGain.connect(ambienceGain);
+    rainSource.start();
+
+    // 2. Security Room / Terminal electrical hum (proximity-modulated)
+    humOsc1 = audio.createOscillator();
+    humOsc1.type = 'sine';
+    humOsc1.frequency.value = 60;
+
+    humOsc2 = audio.createOscillator();
+    humOsc2.type = 'triangle';
+    humOsc2.frequency.value = 120.4;
+
+    const humFilter = audio.createBiquadFilter();
+    humFilter.type = 'lowpass';
+    humFilter.frequency.value = 260;
+
+    humGain = audio.createGain();
+    humGain.gain.value = 0.0001;
+
+    humOsc1.connect(humFilter);
+    humOsc2.connect(humFilter);
+    humFilter.connect(humGain);
+    humGain.connect(ambienceGain);
+    humOsc1.start();
+    humOsc2.start();
+  };
+
+  const ensureContext = (): AudioContext | null => {
+    if (disposed || typeof window === 'undefined') return null;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!ctx) {
+      ctx = new AudioCtx();
+      setupGraph(ctx);
+    }
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
+    return ctx;
+  };
+
+  const canSpawnVoice = (): AudioContext | null => {
+    if (muted || disposed) return null;
+    const audio = ensureContext();
+    if (!audio || audio.state !== 'running') return null;
+    if (activeVoices >= MAX_VOICES) return null;
+    return audio;
+  };
+
+  const trackNode = (node: AudioScheduledSourceNode) => {
+    activeVoices++;
+    node.onended = () => {
+      activeVoices = Math.max(0, activeVoices - 1);
+      node.disconnect();
+    };
+  };
+
+  const playNoiseBurst = (
+    audio: AudioContext,
+    dest: AudioNode,
+    opts: {
+      startOffset?: number;
+      duration: number;
+      gain: number;
+      filterType: BiquadFilterType;
+      freq: number;
+      freqEnd?: number;
+      q?: number;
+      attack?: number;
+    },
+  ) => {
+    if (!noiseBuffer) return;
+    const now = audio.currentTime + (opts.startOffset ?? 0);
+    const src = audio.createBufferSource();
+    src.buffer = noiseBuffer;
+    src.loop = true;
+    const randomOffset = Math.random() * Math.max(0.1, noiseBuffer.duration - opts.duration);
+
+    const filter = audio.createBiquadFilter();
+    filter.type = opts.filterType;
+    filter.frequency.setValueAtTime(opts.freq, now);
+    if (opts.freqEnd !== undefined) {
+      filter.frequency.exponentialRampToValueAtTime(
+        Math.max(20, opts.freqEnd),
+        now + opts.duration,
+      );
+    }
+    filter.Q.value = opts.q ?? 1.0;
+
+    const g = audio.createGain();
+    const attack = opts.attack ?? 0.004;
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(opts.gain, now + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + opts.duration);
+
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(dest);
+
+    trackNode(src);
+    src.start(now, randomOffset, opts.duration + 0.02);
+    src.stop(now + opts.duration + 0.01);
+  };
+
+  const playTone = (
+    audio: AudioContext,
+    dest: AudioNode,
+    opts: {
+      startOffset?: number;
+      duration: number;
+      type: OscillatorType;
+      freqStart: number;
+      freqEnd?: number;
+      gain: number;
+      attack?: number;
+      lowpass?: number;
+    },
+  ) => {
+    const now = audio.currentTime + (opts.startOffset ?? 0);
+    const osc = audio.createOscillator();
+    osc.type = opts.type;
+    osc.frequency.setValueAtTime(opts.freqStart, now);
+    if (opts.freqEnd !== undefined) {
+      osc.frequency.exponentialRampToValueAtTime(
+        Math.max(18, opts.freqEnd),
+        now + opts.duration,
+      );
+    }
+
+    const g = audio.createGain();
+    const attack = opts.attack ?? 0.005;
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(opts.gain, now + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + opts.duration);
+
+    if (opts.lowpass) {
+      const lp = audio.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = opts.lowpass;
+      osc.connect(lp);
+      lp.connect(g);
+    } else {
+      osc.connect(g);
+    }
+    g.connect(dest);
+
+    trackNode(osc);
+    osc.start(now);
+    osc.stop(now + opts.duration + 0.02);
+  };
+
+  const playHarborFoghorn = (insideBuilding: boolean) => {
+    const audio = canSpawnVoice();
+    if (!audio || !ambienceGain) return;
+    const gainScale = insideBuilding ? 0.45 : 1.0;
+    const baseFreq = jitter(66, 0.04);
+    playTone(audio, ambienceGain, {
+      duration: 3.6,
+      type: 'sawtooth',
+      freqStart: baseFreq,
+      freqEnd: baseFreq * 0.97,
+      gain: 0.028 * gainScale,
+      attack: 1.1,
+      lowpass: insideBuilding ? 150 : 230,
+    });
+    playTone(audio, ambienceGain, {
+      duration: 3.5,
+      type: 'triangle',
+      freqStart: baseFreq * 1.498,
+      freqEnd: baseFreq * 1.47,
+      gain: 0.015 * gainScale,
+      attack: 1.15,
+      lowpass: insideBuilding ? 180 : 280,
+    });
+  };
+
+  const playGlobalAlarmPulse = () => {
+    const audio = canSpawnVoice();
+    if (!audio || !tensionGain) return;
+    playTone(audio, tensionGain, {
+      duration: 0.44,
+      type: 'triangle',
+      freqStart: 440,
+      freqEnd: 330,
+      gain: 0.048,
+      attack: 0.05,
+      lowpass: 920,
+    });
+  };
+
+  const playSuspiciousPulse = () => {
+    const audio = canSpawnVoice();
+    if (!audio || !tensionGain) return;
+    playTone(audio, tensionGain, {
+      duration: 0.55,
+      type: 'sine',
+      freqStart: 82,
+      freqEnd: 98,
+      gain: 0.09,
+      attack: 0.08,
+      lowpass: 240,
+    });
+    playTone(audio, tensionGain, {
+      startOffset: 0.06,
+      duration: 0.35,
+      type: 'triangle',
+      freqStart: 196,
+      freqEnd: 207,
+      gain: 0.032,
+      attack: 0.04,
+      lowpass: 520,
+    });
+  };
+
+  const playAlertSting = () => {
+    const audio = canSpawnVoice();
+    if (!audio || !tensionGain) return;
+    // Sharp noir brass-like dissonant sting
+    playTone(audio, tensionGain, {
+      duration: 0.58,
+      type: 'sawtooth',
+      freqStart: 146.8,
+      freqEnd: 138.6,
+      gain: 0.11,
+      attack: 0.012,
+      lowpass: 1100,
+    });
+    playTone(audio, tensionGain, {
+      duration: 0.52,
+      type: 'sawtooth',
+      freqStart: 155.6,
+      freqEnd: 146.8,
+      gain: 0.09,
+      attack: 0.012,
+      lowpass: 1200,
+    });
+    playTone(audio, tensionGain, {
+      duration: 0.42,
+      type: 'sine',
+      freqStart: 73.4,
+      freqEnd: 55,
+      gain: 0.14,
+      attack: 0.01,
+    });
+  };
+
+  const playHeartbeat = () => {
+    const audio = canSpawnVoice();
+    if (!audio || !tensionGain) return;
+    // Lub
+    playTone(audio, tensionGain, {
+      duration: 0.16,
+      type: 'sine',
+      freqStart: 62,
+      freqEnd: 42,
+      gain: 0.11,
+      attack: 0.015,
+    });
+    // Dub
+    playTone(audio, tensionGain, {
+      startOffset: 0.21,
+      duration: 0.18,
+      type: 'sine',
+      freqStart: 52,
+      freqEnd: 36,
+      gain: 0.085,
+      attack: 0.015,
+    });
+  };
+
+  const applyMuteGain = () => {
+    if (!ctx || !masterGain) return;
+    masterGain.gain.setTargetAtTime(muted ? 0 : 0.88, ctx.currentTime, 0.03);
+  };
+
+  return {
+    get muted() {
+      return muted;
+    },
+
+    unlock() {
+      ensureContext();
+    },
+
+    setMuted(nextMuted: boolean) {
+      if (muted === nextMuted) return;
+      muted = nextMuted;
+      writeStoredMute(muted);
+      applyMuteGain();
+    },
+
+    toggleMute() {
+      muted = !muted;
+      writeStoredMute(muted);
+      applyMuteGain();
+      return muted;
+    },
+
+    resetRunState() {
+      lastEscalation = 'Patrol';
+      alarmTimer = 0;
+      heartbeatTimer = 0;
+    },
+
+    update(state: AudioAmbienceState) {
+      const dt = Math.max(0, Math.min(0.1, state.dt));
+
+      // Modulate continuous ambience if AudioContext is running
+      if (ctx && ctx.state === 'running' && rainFilter && rainGain && humGain && focusFilter) {
+        const now = ctx.currentTime;
+        const targetRainCutoff = state.insideBuilding ? 520 : 1620;
+        const targetRainGain = state.insideBuilding ? 0.036 : 0.068;
+        rainFilter.frequency.setTargetAtTime(targetRainCutoff, now, 0.22);
+        rainGain.gain.setTargetAtTime(targetRainGain, now, 0.22);
+
+        // Tactical focus subtly muffles world audio
+        const focusCutoff = 18000 * Math.pow(0.065, state.focusBlend);
+        focusFilter.frequency.setTargetAtTime(focusCutoff, now, 0.08);
+
+        // Security Room / Terminal hum proximity
+        const proximity =
+          state.terminalDisabled || state.terminalDistance > 8.5
+            ? 0
+            : Math.pow(1 - state.terminalDistance / 8.5, 1.8);
+        humGain.gain.setTargetAtTime(0.0001 + proximity * 0.055, now, 0.14);
+      }
+
+      // Distant harbor foghorn timer
+      foghornTimer -= dt;
+      if (foghornTimer <= 0) {
+        if (!state.extracted) {
+          playHarborFoghorn(state.insideBuilding);
+        }
+        foghornTimer = 18 + Math.random() * 14;
+      }
+
+      // Reactive escalation stings
+      if (state.alive && !state.extracted && state.escalation !== lastEscalation) {
+        if (state.escalation === 'Alert') {
+          playAlertSting();
+        } else if (
+          lastEscalation === 'Patrol' &&
+          (state.escalation === 'Suspicious' || state.escalation === 'Investigating')
+        ) {
+          playSuspiciousPulse();
+        }
+        lastEscalation = state.escalation;
+      }
+
+      // Global alarm pulse loop
+      if (state.globalAlarmActive && state.alive && !state.extracted) {
+        alarmTimer -= dt;
+        if (alarmTimer <= 0) {
+          playGlobalAlarmPulse();
+          alarmTimer = 1.45;
+        }
+      } else {
+        alarmTimer = 0;
+      }
+
+      // 1-HP Heartbeat
+      if (state.alive && !state.extracted && state.hp === 1) {
+        heartbeatTimer -= dt;
+        if (heartbeatTimer <= 0) {
+          playHeartbeat();
+          heartbeatTimer = 0.82;
+        }
+      } else {
+        heartbeatTimer = 0;
+      }
+    },
+
+    playFootstep(surface, intensity) {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+
+      const volMap: Record<FootstepIntensity, number> = {
+        crouch: 0.032,
+        drag: 0.048,
+        walk: 0.065,
+        sprint: 0.115,
+      };
+      const baseVol = jitter(volMap[intensity], 0.12);
+
+      if (surface === 'asphalt') {
+        // Wet asphalt: soft thud + damp grit splash
+        playTone(audio, sfxGain, {
+          duration: 0.065,
+          type: 'sine',
+          freqStart: jitter(105, 0.1),
+          freqEnd: 52,
+          gain: baseVol * 0.85,
+          attack: 0.003,
+        });
+        playNoiseBurst(audio, sfxGain, {
+          duration: 0.075,
+          gain: baseVol * 0.72,
+          filterType: 'bandpass',
+          freq: jitter(1350, 0.14),
+          freqEnd: 780,
+          q: 1.2,
+        });
+      } else if (surface === 'concrete') {
+        // Warehouse concrete: crisp dry heel tap
+        playTone(audio, sfxGain, {
+          duration: 0.05,
+          type: 'triangle',
+          freqStart: jitter(145, 0.1),
+          freqEnd: 68,
+          gain: baseVol * 0.75,
+          attack: 0.002,
+        });
+        playNoiseBurst(audio, sfxGain, {
+          duration: 0.055,
+          gain: baseVol * 0.65,
+          filterType: 'bandpass',
+          freq: jitter(920, 0.12),
+          q: 1.8,
+        });
+      } else {
+        // Metal stairs / 2F grating: hollow clank + subtle metallic ring
+        playNoiseBurst(audio, sfxGain, {
+          duration: 0.07,
+          gain: baseVol * 0.85,
+          filterType: 'bandpass',
+          freq: jitter(2100, 0.12),
+          q: 2.8,
+        });
+        playTone(audio, sfxGain, {
+          duration: 0.095,
+          type: 'triangle',
+          freqStart: jitter(390, 0.08),
+          freqEnd: 280,
+          gain: baseVol * 0.42,
+          attack: 0.002,
+        });
+      }
+    },
+
+    playBodyDragScrape(surface) {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      const freq = surface === 'metal' ? 1150 : surface === 'concrete' ? 680 : 540;
+      playNoiseBurst(audio, sfxGain, {
+        duration: 0.24,
+        gain: jitter(0.05, 0.1),
+        filterType: 'bandpass',
+        freq: jitter(freq, 0.1),
+        freqEnd: freq * 0.72,
+        q: 1.4,
+        attack: 0.04,
+      });
+    },
+
+    playSilencedShot() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      // Tight pneumatic thwip
+      playTone(audio, sfxGain, {
+        duration: 0.075,
+        type: 'sine',
+        freqStart: jitter(420, 0.06),
+        freqEnd: 78,
+        gain: 0.22,
+        attack: 0.002,
+      });
+      playNoiseBurst(audio, sfxGain, {
+        duration: 0.065,
+        gain: 0.16,
+        filterType: 'bandpass',
+        freq: jitter(2600, 0.08),
+        freqEnd: 900,
+        q: 1.4,
+        attack: 0.002,
+      });
+      // Delayed brass casing clink
+      playTone(audio, sfxGain, {
+        startOffset: 0.19,
+        duration: 0.055,
+        type: 'sine',
+        freqStart: jitter(4100, 0.06),
+        freqEnd: 3750,
+        gain: 0.024,
+        attack: 0.002,
+      });
+      playTone(audio, sfxGain, {
+        startOffset: 0.27,
+        duration: 0.04,
+        type: 'sine',
+        freqStart: jitter(4600, 0.06),
+        freqEnd: 4200,
+        gain: 0.014,
+        attack: 0.002,
+      });
+    },
+
+    playGuardShot() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      playNoiseBurst(audio, sfxGain, {
+        duration: 0.16,
+        gain: 0.24,
+        filterType: 'lowpass',
+        freq: 3600,
+        freqEnd: 420,
+        attack: 0.002,
+      });
+      playTone(audio, sfxGain, {
+        duration: 0.13,
+        type: 'sawtooth',
+        freqStart: jitter(180, 0.08),
+        freqEnd: 48,
+        gain: 0.19,
+        attack: 0.002,
+        lowpass: 450,
+      });
+    },
+
+    playBulletImpact(kind) {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      if (kind === 'camera') {
+        // Glass pop + electrical fizz
+        playNoiseBurst(audio, sfxGain, {
+          duration: 0.18,
+          gain: 0.16,
+          filterType: 'highpass',
+          freq: 2400,
+          attack: 0.002,
+        });
+        playTone(audio, sfxGain, {
+          duration: 0.22,
+          type: 'sawtooth',
+          freqStart: 620,
+          freqEnd: 110,
+          gain: 0.08,
+          attack: 0.003,
+          lowpass: 1400,
+        });
+      } else if (kind === 'guard') {
+        playTone(audio, sfxGain, {
+          duration: 0.09,
+          type: 'sine',
+          freqStart: 130,
+          freqEnd: 48,
+          gain: 0.14,
+          attack: 0.002,
+        });
+      } else {
+        playNoiseBurst(audio, sfxGain, {
+          duration: 0.055,
+          gain: 0.075,
+          filterType: 'bandpass',
+          freq: jitter(1900, 0.15),
+          q: 2.2,
+        });
+      }
+    },
+
+    playTakedown() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      // Cloth grapple whoosh + muted impact
+      playNoiseBurst(audio, sfxGain, {
+        duration: 0.14,
+        gain: 0.12,
+        filterType: 'bandpass',
+        freq: 620,
+        freqEnd: 280,
+        q: 1.0,
+        attack: 0.01,
+      });
+      playTone(audio, sfxGain, {
+        startOffset: 0.05,
+        duration: 0.14,
+        type: 'sine',
+        freqStart: 115,
+        freqEnd: 40,
+        gain: 0.18,
+        attack: 0.004,
+      });
+    },
+
+    playBodyFall(surface) {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      playTone(audio, sfxGain, {
+        duration: 0.18,
+        type: 'sine',
+        freqStart: surface === 'metal' ? 115 : 85,
+        freqEnd: 34,
+        gain: 0.14,
+        attack: 0.005,
+      });
+      playNoiseBurst(audio, sfxGain, {
+        duration: 0.14,
+        gain: 0.09,
+        filterType: 'lowpass',
+        freq: surface === 'metal' ? 1400 : 620,
+        attack: 0.004,
+      });
+    },
+
+    playHideBody(kind) {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      if (kind === 'locker') {
+        // Metallic locker door clunk + latch
+        playTone(audio, sfxGain, {
+          duration: 0.14,
+          type: 'triangle',
+          freqStart: 220,
+          freqEnd: 78,
+          gain: 0.15,
+          attack: 0.003,
+        });
+        playNoiseBurst(audio, sfxGain, {
+          duration: 0.11,
+          gain: 0.11,
+          filterType: 'bandpass',
+          freq: 1450,
+          q: 2.4,
+        });
+        playTone(audio, sfxGain, {
+          startOffset: 0.08,
+          duration: 0.045,
+          type: 'square',
+          freqStart: 1200,
+          freqEnd: 820,
+          gain: 0.035,
+          attack: 0.002,
+          lowpass: 1800,
+        });
+      } else {
+        // Heavy dumpster lid thud
+        playTone(audio, sfxGain, {
+          duration: 0.22,
+          type: 'sine',
+          freqStart: 135,
+          freqEnd: 46,
+          gain: 0.19,
+          attack: 0.004,
+        });
+        playNoiseBurst(audio, sfxGain, {
+          duration: 0.16,
+          gain: 0.12,
+          filterType: 'bandpass',
+          freq: 780,
+          freqEnd: 320,
+          q: 1.6,
+        });
+      }
+    },
+
+    playLureThrow() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      playNoiseBurst(audio, sfxGain, {
+        duration: 0.1,
+        gain: 0.065,
+        filterType: 'bandpass',
+        freq: 900,
+        freqEnd: 420,
+        q: 1.0,
+        attack: 0.015,
+      });
+    },
+
+    playLureImpact(surface) {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      const base = surface === 'metal' ? 2800 : 2300;
+      // Crisp metallic clink + bounce
+      playTone(audio, sfxGain, {
+        duration: 0.11,
+        type: 'sine',
+        freqStart: jitter(base, 0.05),
+        freqEnd: base * 0.94,
+        gain: 0.1,
+        attack: 0.002,
+      });
+      playTone(audio, sfxGain, {
+        duration: 0.09,
+        type: 'triangle',
+        freqStart: jitter(base * 1.48, 0.05),
+        freqEnd: base * 1.42,
+        gain: 0.05,
+        attack: 0.002,
+      });
+      playTone(audio, sfxGain, {
+        startOffset: 0.095,
+        duration: 0.075,
+        type: 'sine',
+        freqStart: jitter(base * 1.06, 0.05),
+        freqEnd: base,
+        gain: 0.055,
+        attack: 0.002,
+      });
+    },
+
+    playTerminalDisable() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      playTone(audio, sfxGain, {
+        duration: 0.16,
+        type: 'sine',
+        freqStart: 780,
+        freqEnd: 520,
+        gain: 0.09,
+        attack: 0.005,
+      });
+      playTone(audio, sfxGain, {
+        startOffset: 0.13,
+        duration: 0.24,
+        type: 'sine',
+        freqStart: 520,
+        freqEnd: 260,
+        gain: 0.08,
+        attack: 0.005,
+      });
+    },
+
+    playKeyUnlock() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      // Deadbolt click + subtle noir confirmation chime
+      playNoiseBurst(audio, sfxGain, {
+        duration: 0.045,
+        gain: 0.09,
+        filterType: 'bandpass',
+        freq: 2200,
+        q: 2.5,
+      });
+      playTone(audio, sfxGain, {
+        startOffset: 0.05,
+        duration: 0.35,
+        type: 'triangle',
+        freqStart: 523.25,
+        freqEnd: 523.25,
+        gain: 0.065,
+        attack: 0.01,
+        lowpass: 1400,
+      });
+      playTone(audio, sfxGain, {
+        startOffset: 0.14,
+        duration: 0.42,
+        type: 'triangle',
+        freqStart: 659.25,
+        freqEnd: 659.25,
+        gain: 0.06,
+        attack: 0.01,
+        lowpass: 1600,
+      });
+    },
+
+    playBriefcasePickup() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      playTone(audio, sfxGain, {
+        duration: 0.09,
+        type: 'sine',
+        freqStart: 160,
+        freqEnd: 74,
+        gain: 0.13,
+        attack: 0.004,
+      });
+      playTone(audio, sfxGain, {
+        startOffset: 0.06,
+        duration: 0.05,
+        type: 'square',
+        freqStart: 1600,
+        freqEnd: 1100,
+        gain: 0.045,
+        attack: 0.002,
+        lowpass: 2400,
+      });
+      playTone(audio, sfxGain, {
+        startOffset: 0.13,
+        duration: 0.45,
+        type: 'triangle',
+        freqStart: 440,
+        freqEnd: 440,
+        gain: 0.055,
+        attack: 0.015,
+        lowpass: 1200,
+      });
+    },
+
+    playPlayerHit() {
+      const audio = canSpawnVoice();
+      if (!audio || !tensionGain) return;
+      playTone(audio, tensionGain, {
+        duration: 0.22,
+        type: 'sine',
+        freqStart: 140,
+        freqEnd: 42,
+        gain: 0.24,
+        attack: 0.003,
+      });
+      playNoiseBurst(audio, tensionGain, {
+        duration: 0.12,
+        gain: 0.16,
+        filterType: 'lowpass',
+        freq: 950,
+      });
+    },
+
+    playPlayerDown() {
+      const audio = canSpawnVoice();
+      if (!audio || !tensionGain) return;
+      playTone(audio, tensionGain, {
+        duration: 0.9,
+        type: 'sawtooth',
+        freqStart: 98,
+        freqEnd: 36,
+        gain: 0.18,
+        attack: 0.01,
+        lowpass: 340,
+      });
+      playTone(audio, tensionGain, {
+        duration: 0.85,
+        type: 'sine',
+        freqStart: 65,
+        freqEnd: 30,
+        gain: 0.22,
+        attack: 0.01,
+      });
+    },
+
+    playExtraction(rating) {
+      const audio = canSpawnVoice();
+      if (!audio || !tensionGain) return;
+      if (rating === 'no_trace') {
+        // Cool noir major-9th stealth resolution
+        const notes = [293.66, 369.99, 440, 554.37];
+        notes.forEach((freq, idx) => {
+          playTone(audio, tensionGain!, {
+            startOffset: idx * 0.09,
+            duration: 1.15 - idx * 0.1,
+            type: 'triangle',
+            freqStart: freq,
+            gain: 0.065,
+            attack: 0.025,
+            lowpass: 1800,
+          });
+        });
+      } else if (rating === 'unseen') {
+        // Muted minor stealth resolution
+        const notes = [261.63, 311.13, 392.0];
+        notes.forEach((freq, idx) => {
+          playTone(audio, tensionGain!, {
+            startOffset: idx * 0.1,
+            duration: 1.0,
+            type: 'triangle',
+            freqStart: freq,
+            gain: 0.06,
+            attack: 0.025,
+            lowpass: 1400,
+          });
+        });
+      } else {
+        // Tense low compromised sting
+        playTone(audio, tensionGain, {
+          duration: 0.9,
+          type: 'sawtooth',
+          freqStart: 130.8,
+          freqEnd: 110,
+          gain: 0.09,
+          attack: 0.02,
+          lowpass: 620,
+        });
+        playTone(audio, tensionGain, {
+          startOffset: 0.12,
+          duration: 0.8,
+          type: 'triangle',
+          freqStart: 155.56,
+          freqEnd: 146.8,
+          gain: 0.06,
+          attack: 0.02,
+          lowpass: 700,
+        });
+      }
+    },
+
+    dispose() {
+      disposed = true;
+      try {
+        rainSource?.stop();
+        humOsc1?.stop();
+        humOsc2?.stop();
+      } catch {
+        // Ignore already-stopped nodes
+      }
+      rainSource = null;
+      humOsc1 = null;
+      humOsc2 = null;
+      if (ctx) {
+        void ctx.close().catch(() => {});
+        ctx = null;
+      }
+    },
+  };
+}

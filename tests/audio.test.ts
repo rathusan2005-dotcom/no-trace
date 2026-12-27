@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import dockyardJson from '../src/compounds/dockyard.json';
+import { createGameAudio, detectPlayerSurface } from '../src/game/audio';
+import type { CompoundData } from '../src/types/compound';
+
+const dockyard = dockyardJson as unknown as CompoundData;
+
+describe('audio', () => {
+  it('detects exterior asphalt, interior warehouse concrete, and ramp/2F metal surfaces', () => {
+    // Exterior spawn yard
+    expect(
+      detectPlayerSurface(dockyard.spawn.x, dockyard.spawn.z, 0, 0, dockyard),
+    ).toBe('asphalt');
+
+    // Inside Warehouse 04 ground floor (not on ramp)
+    const wh = dockyard.buildings[0];
+    const insideX = (wh.footprint.minX + wh.footprint.maxX) / 2;
+    const insideZ = wh.footprint.maxZ - 1.5;
+    expect(detectPlayerSurface(insideX, insideZ, 0, 0, dockyard)).toBe('concrete');
+
+    // On stairs / ramp
+    const ramp = dockyard.ramps[0];
+    const rampX = (ramp.minX + ramp.maxX) / 2;
+    const rampZ = (ramp.minZ + ramp.maxZ) / 2;
+    expect(detectPlayerSurface(rampX, rampZ, 0.5, 0, dockyard)).toBe('metal');
+
+    // Upper floor (2F)
+    expect(detectPlayerSurface(insideX, insideZ, 3.2, 1, dockyard)).toBe('metal');
+  });
+
+  it('safely no-ops in headless/Node environments and tracks mute state', () => {
+    const audio = createGameAudio();
+    expect(audio.muted).toBe(false);
+    expect(audio.toggleMute()).toBe(true);
+    expect(audio.muted).toBe(true);
+    audio.setMuted(false);
+    expect(audio.muted).toBe(false);
+
+    // Calling all playback hooks in Node should never throw
+    expect(() => {
+      audio.unlock();
+      audio.playFootstep('asphalt', 'walk');
+      audio.playBodyDragScrape('concrete');
+      audio.playSilencedShot();
+      audio.playGuardShot();
+      audio.playBulletImpact('camera');
+      audio.playTakedown();
+      audio.playBodyFall('metal');
+      audio.playHideBody('locker');
+      audio.playLureThrow();
+      audio.playLureImpact('asphalt');
+      audio.playTerminalDisable();
+      audio.playKeyUnlock();
+      audio.playBriefcasePickup();
+      audio.playPlayerHit();
+      audio.playPlayerDown();
+      audio.playExtraction('no_trace');
+      audio.update({
+        insideBuilding: false,
+        terminalDistance: 12,
+        terminalDisabled: false,
+        focusBlend: 0,
+        escalation: 'Patrol',
+        globalAlarmActive: false,
+        hp: 3,
+        alive: true,
+        extracted: false,
+        dt: 0.016,
+      });
+      audio.resetRunState();
+      audio.dispose();
+    }).not.toThrow();
+  });
+});
