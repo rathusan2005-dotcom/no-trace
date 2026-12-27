@@ -10,6 +10,15 @@ import {
   getNearestGeneratorDistance,
   isMaskedByGenerator,
 } from './breakers';
+import {
+  createBetrayalCutscene,
+  getMissionIntroLines,
+  getMissionOutroLines,
+  getVaultPickupLines,
+} from './cutscenes';
+import { createDialogueController, type DialogueAnchor, type DialogueSfx } from './dialogue';
+import { createLoreManager } from './lore';
+import { createOverheardManager } from './overheard';
 import { createBodyManager } from './bodies';
 import { createCameraManager } from './cameras';
 import { resolveCircleAABBs, sampleElevation } from './collision';
@@ -54,18 +63,32 @@ import {
   createGlobalAlarmBeacons,
   type CameraVisual,
 } from '../scene/cameraMesh';
-import { createOrthoCameraRig } from '../scene/cameraRig';
+import {
+  createOrthoCameraRig,
+  type IntroCutawayFocus,
+} from '../scene/cameraRig';
 import { createGuardVisual, type GuardVisual } from '../scene/guardMesh';
 import { createStealthEffectsVisual } from '../scene/lureMesh';
 import { createObjectiveVisuals } from '../scene/objectiveMesh';
 import { createPlayerMesh } from '../scene/playerMesh';
 import { createSmokeVisualManager } from '../scene/smokeMesh';
 import type { CompoundData, EscalationState, FloorLevel } from '../types/compound';
+import { createCutsceneOverlay } from '../ui/cutsceneOverlay';
+import { createDialogueOverlay } from '../ui/dialogueOverlay';
 import { createHud } from '../ui/hud';
+import { createLoreModal } from '../ui/loreModal';
 
 export interface GameEngineOptions {
   compounds?: readonly { id: string; name: string }[];
   onSelectCompound?: (compoundId: string) => void;
+  onOpenDossier?: () => void;
+  onMissionComplete?: (
+    compoundId: string,
+    summary: RunSummary,
+    loreReadIds: string[],
+  ) => void;
+  onLoreRead?: (compoundId: string, loreReadIds: string[]) => void;
+  skipStoryIntro?: boolean;
 }
 
 export interface GameEngine {
@@ -128,6 +151,10 @@ export function createGameEngine(
   const staminaCtrl = createStaminaController();
   const audio = createGameAudio();
   const runStats = createRunStatsTracker();
+  const dialogueCtrl = createDialogueController();
+  const overheardMgr = createOverheardManager(compound.overheardDialogues ?? []);
+  const loreMgr = createLoreManager(compound.loreItems ?? []);
+  const betrayalCutscene = createBetrayalCutscene();
 
   const cameraRig = createOrthoCameraRig(
     container.clientWidth || window.innerWidth,
@@ -191,6 +218,7 @@ export function createGameEngine(
     compounds: options.compounds,
     onSelectCompound: options.onSelectCompound,
     onCycleVisualMode: cycleVisualMode,
+    onOpenDossier: options.onOpenDossier,
     onSelectTool: (tool) => {
       if (tool === 'emp') {
         if (empCtrl.charges > 0) {
@@ -262,6 +290,66 @@ export function createGameEngine(
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('god') === '1';
   const blackoutOpacities = new Map<string, number>();
+
+  // Story / Lore / Cutscene runtime state
+  let hasPlayedStoryIntro = Boolean(options.skipStoryIntro);
+  let storyIntroActive = false;
+  let pendingKeyholderFocus: IntroCutawayFocus | null = null;
+  let m1OutroActive = false;
+  let m1OutroDone = false;
+  let betrayalDone = false;
+  let lastCutsceneDuck: 'none' | 'duck' | 'silence' = 'none';
+
+  const setBgmDuck = (mode: 'none' | 'duck' | 'silence') => {
+    if (mode !== lastCutsceneDuck) {
+      lastCutsceneDuck = mode;
+      audio.setCutsceneBgmDuck(mode);
+    }
+  };
+
+  const dispatchDialogueSfx = (sfx: DialogueSfx) => {
+    if (sfx === 'radio_click') audio.playRadioClick();
+    else if (sfx === 'bag_crinkle') audio.playBagCrinkle();
+    else if (sfx === 'crt_static') audio.playCrtStatic();
+  };
+
+  const dialogueOverlay = createDialogueOverlay(container);
+  const loreModal = createLoreModal(container, () => {
+    keys.clear();
+  });
+  const cutsceneOverlay = createCutsceneOverlay(container, {
+    onAdvance: () => {
+      if (betrayalCutscene.state.active) {
+        betrayalCutscene.advance();
+        if (betrayalCutscene.state.done) {
+          betrayalDone = true;
+        }
+      }
+    },
+    onSkip: () => {
+      if (betrayalCutscene.state.active) {
+        betrayalCutscene.skipToEnd();
+        betrayalDone = true;
+      }
+    },
+  });
+
+  const resolveDialogueAnchor = (
+    anchor: DialogueAnchor,
+  ): { x: number; y: number; z: number } | null => {
+    if (anchor.kind === 'player') {
+      return { x: player.x, y: player.y + (player.crouched ? 1.55 : 1.95), z: player.z };
+    }
+    if (anchor.kind === 'guard') {
+      const g = guardManager.guards.find((cand) => cand.id === anchor.guardId);
+      if (!g || !g.alive) return null;
+      return { x: g.x, y: g.y + 2.05, z: g.z };
+    }
+    if (anchor.kind === 'world') {
+      return { x: anchor.x, y: anchor.y, z: anchor.z };
+    }
+    return null;
+  };
 
   const showToast = (
     text: string,
@@ -412,6 +500,17 @@ export function createGameEngine(
     smokeVisuals.reset();
     bodyVisuals.reset();
     holdReset.reset();
+    dialogueCtrl.reset();
+    overheardMgr.reset();
+    loreMgr.reset();
+    loreModal.close();
+    betrayalCutscene.reset();
+    storyIntroActive = false;
+    pendingKeyholderFocus = null;
+    m1OutroActive = false;
+    m1OutroDone = false;
+    betrayalDone = false;
+    lastCutsceneDuck = 'none';
     audio.resetRunState();
 
     // Re-lock dynamic security doors (unless God Mode is active for full compound inspection)
@@ -424,8 +523,25 @@ export function createGameEngine(
     guardManager.setKeyholder(keyholderId);
 
     const keyholderGuard = guardManager.guards.find((g) => g.id === keyholderId) ?? null;
+    const introLines = !hasPlayedStoryIntro ? getMissionIntroLines(compound.id) : [];
 
-    if (keyholderGuard) {
+    if (introLines.length > 0) {
+      hasPlayedStoryIntro = true;
+      storyIntroActive = true;
+      pendingKeyholderFocus = keyholderGuard
+        ? {
+            x: keyholderGuard.x,
+            y: keyholderGuard.y,
+            z: keyholderGuard.z,
+            floor: keyholderGuard.floor,
+          }
+        : null;
+      cameraRig.snapTo(player.x, player.y, player.z);
+      cameraRig.setZoom(8.5);
+      applyCutawaysForFocus(player.x, player.y, player.z, player.floor, true, 0);
+      dialogueCtrl.enqueueStory(introLines);
+      setBgmDuck('duck');
+    } else if (keyholderGuard) {
       cameraRig.startIntro(
         {
           x: keyholderGuard.x,
@@ -579,6 +695,41 @@ export function createGameEngine(
     }
   };
 
+  const launchPendingKeyholderIntro = () => {
+    storyIntroActive = false;
+    setBgmDuck('none');
+    dialogueCtrl.clearStory();
+    dialogueOverlay.render(
+      [],
+      resolveDialogueAnchor,
+      cameraRig.camera,
+      container.clientWidth || window.innerWidth,
+      container.clientHeight || window.innerHeight,
+      false,
+    );
+    if (pendingKeyholderFocus) {
+      const kh = pendingKeyholderFocus;
+      pendingKeyholderFocus = null;
+      cameraRig.startIntro(kh, compound.bounds, {
+        x: player.x,
+        y: player.y,
+        z: player.z,
+      });
+      applyCutawaysForFocus(kh.x, kh.y, kh.z, kh.floor, true, 0);
+    } else {
+      cameraRig.setZoom(11.2);
+      cameraRig.snapTo(player.x, player.y, player.z);
+      applyCutawaysForFocus(player.x, player.y, player.z, player.floor, true, 0);
+    }
+  };
+
+  const finishM1Outro = () => {
+    m1OutroActive = false;
+    m1OutroDone = true;
+    setBgmDuck('none');
+    dialogueCtrl.clearStory();
+  };
+
   const executeInteract = () => {
     if (!player.alive || objectiveCtrl.extracted || cameraRig.isIntroActive()) return;
     if (!currentPrompt || !currentPrompt.actionable) return;
@@ -618,6 +769,10 @@ export function createGameEngine(
           for (const lightId of res.lightIds) {
             built.setLightPowered(lightId, false);
           }
+          const camsKilled =
+            res.cameraIds.length > 0
+              ? cameraManager.disableCameras(res.cameraIds)
+              : 0;
           combatVfx.spawnImpactSparks(
             res.breaker.x,
             1.05,
@@ -641,19 +796,25 @@ export function createGameEngine(
             res.breaker.floor,
             BREAKER_DISPATCH_RADIUS,
           );
-          showToast(
-            dispatched
-              ? 'POWER CUT · LIGHTS OUT (GUARD INVESTIGATING)'
-              : 'POWER CUT · LIGHTS OUT',
-            'info',
-            3.2,
-          );
+          const msg =
+            camsKilled > 0
+              ? dispatched
+                ? 'POWER CUT · LIGHTS & CAMERA OFF (GUARD INVESTIGATING)'
+                : 'POWER CUT · LIGHTS & CAMERA OFF'
+              : dispatched
+                ? 'POWER CUT · LIGHTS OUT (GUARD INVESTIGATING)'
+                : 'POWER CUT · LIGHTS OUT';
+          showToast(msg, 'info', 3.2);
         }
         break;
       }
       case 'pickupBriefcase': {
         if (objectiveCtrl.pickupBriefcase()) {
           audio.playBriefcasePickup();
+          const vaultLines = getVaultPickupLines(compound.id);
+          if (vaultLines.length > 0) {
+            dialogueCtrl.enqueueStory(vaultLines);
+          }
           showToast(
             `BRIEFCASE SECURED · EXTRACT AT ${compound.extractionLabel ?? 'VAN'}`,
             'info',
@@ -712,6 +873,18 @@ export function createGameEngine(
         bodyManager.startDrag(currentPrompt.targetId);
         break;
       }
+      case 'readLore': {
+        const loreItem = loreMgr.getItemById(currentPrompt.targetId);
+        if (loreItem) {
+          loreMgr.markRead(loreItem.id);
+          options.onLoreRead?.(compound.id, loreMgr.getReadIds());
+          audio.playPaperRustle();
+          keys.clear();
+          aimingLure = false;
+          loreModal.open(loreItem);
+        }
+        break;
+      }
       default:
         break;
     }
@@ -721,6 +894,10 @@ export function createGameEngine(
     if (
       !player.alive ||
       objectiveCtrl.extracted ||
+      storyIntroActive ||
+      m1OutroActive ||
+      betrayalCutscene.state.active ||
+      loreModal.isOpen() ||
       cameraRig.isIntroActive() ||
       aimingLure ||
       activeTool === 'smoke'
@@ -893,6 +1070,63 @@ export function createGameEngine(
       e.preventDefault();
     }
 
+    // Skip or advance active story/outro/lore overlays cleanly
+    if (loreModal.isOpen()) {
+      if (!e.repeat && (code === 'Escape' || code === 'KeyE' || code === 'Space')) {
+        e.preventDefault();
+        loreModal.close();
+        keys.clear();
+      }
+      return;
+    }
+
+    if (betrayalCutscene.state.active) {
+      if (!e.repeat) {
+        if (code === 'Escape') {
+          e.preventDefault();
+          betrayalCutscene.skipToEnd();
+          betrayalDone = true;
+        } else if (code === 'Space' || code === 'Enter') {
+          e.preventDefault();
+          betrayalCutscene.advance();
+          if (betrayalCutscene.state.done) betrayalDone = true;
+        }
+      }
+      return;
+    }
+
+    if (storyIntroActive) {
+      if (!e.repeat) {
+        if (code === 'Escape') {
+          e.preventDefault();
+          launchPendingKeyholderIntro();
+        } else if (code === 'Space' || code === 'Enter') {
+          e.preventDefault();
+          dialogueCtrl.advanceOrSkipStory();
+          if (!dialogueCtrl.isStoryActive()) {
+            launchPendingKeyholderIntro();
+          }
+        }
+      }
+      return;
+    }
+
+    if (m1OutroActive) {
+      if (!e.repeat) {
+        if (code === 'Escape') {
+          e.preventDefault();
+          finishM1Outro();
+        } else if (code === 'Space' || code === 'Enter') {
+          e.preventDefault();
+          dialogueCtrl.advanceOrSkipStory();
+          if (!dialogueCtrl.isStoryActive()) {
+            finishM1Outro();
+          }
+        }
+      }
+      return;
+    }
+
     // Skip intro flyover cleanly on Space or Escape
     if (cameraRig.isIntroActive() && (code === 'Space' || code === 'Escape')) {
       if (!e.repeat) {
@@ -996,9 +1230,29 @@ export function createGameEngine(
     if (
       target &&
       target.closest(
-        '.hud-map-select, .hud-style-btn, .hud-dossier-switch, .hud-loadout-pill',
+        '.hud-map-select, .hud-style-btn, .hud-dossier-btn, .hud-dossier-switch, .hud-loadout-pill, .lore-modal-backdrop, .cutscene-overlay',
       )
     ) {
+      return;
+    }
+
+    if (loreModal.isOpen() || betrayalCutscene.state.active) {
+      return;
+    }
+
+    if (storyIntroActive && e.button === 0) {
+      dialogueCtrl.advanceOrSkipStory();
+      if (!dialogueCtrl.isStoryActive()) {
+        launchPendingKeyholderIntro();
+      }
+      return;
+    }
+
+    if (m1OutroActive && e.button === 0) {
+      dialogueCtrl.advanceOrSkipStory();
+      if (!dialogueCtrl.isStoryActive()) {
+        finishM1Outro();
+      }
       return;
     }
 
@@ -1078,8 +1332,246 @@ export function createGameEngine(
       }
     }
 
+    // 0b. Story Intro (Escapists-style floating dialogue over spawn/van) before Keyholder flyover
+    if (storyIntroActive) {
+      const dlgTick = dialogueCtrl.update(dt);
+      for (const sfx of dlgTick.sfxEvents) dispatchDialogueSfx(sfx);
+      for (const v of dlgTick.garbleVoices) audio.playGarbleBlip(v);
+      if (dlgTick.storyCompleted || !dialogueCtrl.isStoryActive()) {
+        launchPendingKeyholderIntro();
+      }
+      const upperOp = applyCutawaysForFocus(
+        player.x,
+        player.y,
+        player.z,
+        player.floor,
+        false,
+        dt,
+      );
+      for (let i = 0; i < guardManager.guards.length; i++) {
+        const g = guardManager.guards[i];
+        const cut = getCutawayOpacityAt(g.x, g.z, g.floor);
+        guardVisuals[i]?.update(g, built.colliders, 0, cut, dt, player.x, player.z, true);
+      }
+      for (let i = 0; i < cameraManager.cameras.length; i++) {
+        const cam = cameraManager.cameras[i];
+        const cut = getCutawayOpacityAt(cam.x, cam.z, cam.floor);
+        cameraVisuals[i]?.update(cam, built.colliders, 0, cut, dt);
+      }
+      effectsVisual.setAimLaser(null);
+      effectsVisual.setLurePreview(null, null);
+      effectsVisual.update(lureSystem.projectiles, lureSystem.rings, upperOp, 0);
+      audio.update({
+        insideBuilding: false,
+        terminalDistance: Infinity,
+        terminalDisabled: false,
+        generatorDistance: getNearestGeneratorDistance(
+          player.x,
+          player.z,
+          player.floor,
+          compound.props,
+        ),
+        focusBlend: 0,
+        escalation: 'Patrol',
+        globalAlarmActive: false,
+        hp: player.hp,
+        alive: player.alive,
+        extracted: false,
+        dt,
+      });
+      dialogueOverlay.render(
+        dialogueCtrl.getActiveViews(),
+        resolveDialogueAnchor,
+        cameraRig.camera,
+        container.clientWidth || window.innerWidth,
+        container.clientHeight || window.innerHeight,
+        true,
+      );
+      hud.update({
+        compoundName: compound.name,
+        floor: player.floor,
+        crouched: player.crouched,
+        sprinting: false,
+        draggingBody: false,
+        stamina: staminaCtrl.stamina,
+        staminaExhausted: staminaCtrl.exhausted,
+        insideBuildingName: null,
+        resetActive: false,
+        resetProgress: 0,
+        hp: player.hp,
+        maxHp: MAX_PLAYER_HP,
+        alive: player.alive,
+        extracted: false,
+        runSummary,
+        elapsedSeconds: runStats.elapsedSeconds,
+        muted: audio.muted,
+        escalation: compoundAlert,
+        globalAlarmActive: false,
+        focusBlend: 0,
+        godMode,
+        visualMode,
+        activeTool,
+        empCharges: empCtrl.charges,
+        empMaxCharges: empCtrl.maxCharges,
+        smokeCharges: smokeSystem.charges,
+        smokeMaxCharges: smokeSystem.maxCharges,
+        smokeReady: smokeSystem.canThrow(),
+        lureReady: true,
+        aimingLure: false,
+        hitFlash: 0,
+        objectiveText: objectiveCtrl.getObjectiveBanner(),
+        interactPrompt: null,
+        toastText,
+        toastTone,
+        introActive: true,
+        storyBlocking: true,
+      });
+      return;
+    }
+
+    // 0c. Mission 2 Betrayal Cutscene overlay (keeps rain running, silences music on cue)
+    if (betrayalCutscene.state.active) {
+      const bTick = betrayalCutscene.update(dt);
+      setBgmDuck(bTick.bgmDuckMode);
+      for (const sfx of bTick.sfxEvents) dispatchDialogueSfx(sfx);
+      for (const v of bTick.garbleVoices) audio.playGarbleBlip(v);
+      cutsceneOverlay.update(betrayalCutscene.state);
+      if (bTick.finished || betrayalCutscene.state.done) {
+        betrayalDone = true;
+      }
+      dialogueOverlay.render(
+        [],
+        resolveDialogueAnchor,
+        cameraRig.camera,
+        container.clientWidth || window.innerWidth,
+        container.clientHeight || window.innerHeight,
+        false,
+      );
+      audio.update({
+        insideBuilding: false,
+        terminalDistance: Infinity,
+        terminalDisabled: true,
+        generatorDistance: Infinity,
+        focusBlend: 0,
+        escalation: compoundAlert,
+        globalAlarmActive: false,
+        hp: player.hp,
+        alive: player.alive,
+        extracted: true,
+        dt,
+      });
+      return;
+    }
+    cutsceneOverlay.update(betrayalCutscene.state);
+
+    // 0d. Mission 1 Outro mini-cutscene beside extraction van
+    if (m1OutroActive) {
+      const dlgTick = dialogueCtrl.update(dt);
+      for (const sfx of dlgTick.sfxEvents) dispatchDialogueSfx(sfx);
+      for (const v of dlgTick.garbleVoices) audio.playGarbleBlip(v);
+      if (dlgTick.storyCompleted || !dialogueCtrl.isStoryActive()) {
+        finishM1Outro();
+      }
+      const exX = compound.extraction?.x ?? player.x;
+      const exZ = compound.extraction?.z ?? player.z;
+      cameraRig.setZoom(8.4);
+      cameraRig.update(exX, 0, exZ, dt, 0, 0, 0);
+      dialogueOverlay.render(
+        dialogueCtrl.getActiveViews(),
+        resolveDialogueAnchor,
+        cameraRig.camera,
+        container.clientWidth || window.innerWidth,
+        container.clientHeight || window.innerHeight,
+        true,
+      );
+      audio.update({
+        insideBuilding: false,
+        terminalDistance: Infinity,
+        terminalDisabled: true,
+        generatorDistance: Infinity,
+        focusBlend: 0,
+        escalation: compoundAlert,
+        globalAlarmActive: false,
+        hp: player.hp,
+        alive: player.alive,
+        extracted: true,
+        dt,
+      });
+      hud.update({
+        compoundName: compound.name,
+        floor: player.floor,
+        crouched: player.crouched,
+        sprinting: false,
+        draggingBody: false,
+        stamina: staminaCtrl.stamina,
+        staminaExhausted: staminaCtrl.exhausted,
+        insideBuildingName: null,
+        resetActive: false,
+        resetProgress: 0,
+        hp: player.hp,
+        maxHp: MAX_PLAYER_HP,
+        alive: player.alive,
+        extracted: false,
+        runSummary,
+        elapsedSeconds: runStats.elapsedSeconds,
+        muted: audio.muted,
+        escalation: compoundAlert,
+        globalAlarmActive: false,
+        focusBlend: 0,
+        godMode,
+        visualMode,
+        activeTool,
+        empCharges: empCtrl.charges,
+        empMaxCharges: empCtrl.maxCharges,
+        smokeCharges: smokeSystem.charges,
+        smokeMaxCharges: smokeSystem.maxCharges,
+        smokeReady: smokeSystem.canThrow(),
+        lureReady: true,
+        aimingLure: false,
+        hitFlash: 0,
+        objectiveText: objectiveCtrl.getObjectiveBanner(),
+        interactPrompt: null,
+        toastText,
+        toastTone,
+        introActive: false,
+        storyBlocking: true,
+      });
+      return;
+    }
+
+    // 0e. Pause world simulation while reading a Lore Modal
+    if (loreModal.isOpen()) {
+      audio.update({
+        insideBuilding: lastLocationName !== 'EXTERIOR',
+        terminalDistance: Infinity,
+        terminalDisabled: false,
+        generatorDistance: getNearestGeneratorDistance(
+          player.x,
+          player.z,
+          player.floor,
+          compound.props,
+        ),
+        focusBlend: 0,
+        escalation: compoundAlert,
+        globalAlarmActive: cameraManager.globalAlarmActive,
+        hp: player.hp,
+        alive: player.alive,
+        extracted: objectiveCtrl.extracted,
+        dt,
+      });
+      return;
+    }
+
     // 1. Intro Camera Flyover — pauses live AI/movement so Compound stays fair
     if (cameraRig.isIntroActive()) {
+      dialogueOverlay.render(
+        [],
+        resolveDialogueAnchor,
+        cameraRig.camera,
+        container.clientWidth || window.innerWidth,
+        container.clientHeight || window.innerHeight,
+        false,
+      );
       const introFrame = cameraRig.updateIntro(dt);
       const focusTarget = introFrame.cutawayFocus ?? {
         x: player.x,
@@ -1292,9 +1784,26 @@ export function createGameEngine(
     if (playable && objectiveCtrl.checkExtraction(player.x, player.z, player.floor)) {
       aimingLure = false;
       if (activeTool === 'smoke') activeTool = 'pistol';
+      dialogueCtrl.clearAmbient();
+      dialogueCtrl.clearStory();
       const unhiddenBodies = bodyManager.bodies.filter((b) => !b.hidden).length;
       runSummary = runStats.summarize(unhiddenBodies);
-      audio.playExtraction(runSummary.audioTone);
+      options.onMissionComplete?.(compound.id, runSummary, loreMgr.getReadIds());
+
+      if (compound.id === 'smugglers-haven') {
+        audio.playExtraction(runSummary.audioTone, true);
+        betrayalCutscene.start(unhiddenBodies + runSummary.camerasDestroyed);
+        cutsceneOverlay.update(betrayalCutscene.state);
+        return;
+      }
+
+      audio.playExtraction(runSummary.audioTone, false);
+      const outroLines = getMissionOutroLines(compound.id, runSummary.rating);
+      if (outroLines.length > 0 && !m1OutroDone) {
+        m1OutroActive = true;
+        dialogueCtrl.enqueueStory(outroLines);
+        setBgmDuck('duck');
+      }
     }
 
     // Surface-matched footsteps & body-drag scrape foley
@@ -1676,6 +2185,10 @@ export function createGameEngine(
       playable && !isDragging
         ? breakerManager.findInteractableBreaker(player.x, player.z, player.floor)
         : null;
+    const nearbyLore =
+      playable && !isDragging
+        ? loreMgr.findNearbyLore(player.x, player.z, player.floor)
+        : null;
 
     currentPrompt = playable
       ? objectiveCtrl.resolveInteractPrompt({
@@ -1687,9 +2200,47 @@ export function createGameEngine(
           takedownTarget,
           draggableBody,
           interactableBreaker,
+          nearbyLore,
           isTerminalDisabled: cameraManager.isTerminalDisabled,
         })
       : null;
+
+    // 9b. Proximity overheard guard dialogues + non-blocking Vault pickup dialogue
+    if (playable) {
+      if (
+        dialogueCtrl.isAmbientActive() &&
+        overheardMgr.shouldAbortActiveOverheard(
+          dialogueCtrl.activeAmbientId,
+          guardManager.guards,
+        )
+      ) {
+        dialogueCtrl.clearAmbient();
+      }
+      if (!dialogueCtrl.isAmbientActive() && !dialogueCtrl.isStoryActive()) {
+        const triggered = overheardMgr.update(
+          player.x,
+          player.z,
+          player.floor,
+          guardManager.guards,
+        );
+        if (triggered) {
+          dialogueCtrl.playAmbient(triggered.lines, triggered.defId);
+        }
+      }
+    }
+    const liveDlgTick = dialogueCtrl.update(dt);
+    for (const sfx of liveDlgTick.sfxEvents) dispatchDialogueSfx(sfx);
+    for (const v of liveDlgTick.garbleVoices) {
+      audio.playGarbleBlip(v, dialogueCtrl.isStoryActive() ? 1 : 0.72);
+    }
+    dialogueOverlay.render(
+      dialogueCtrl.getActiveViews(),
+      resolveDialogueAnchor,
+      cameraRig.camera,
+      container.clientWidth || window.innerWidth,
+      container.clientHeight || window.innerHeight,
+      false,
+    );
 
     // 10. Smooth building cutaway fade with doorway & ramp peek (unscaled dt)
     let insideBuildingName: string | null = null;
@@ -1831,6 +2382,7 @@ export function createGameEngine(
       getCutawayOpacity: getCutawayOpacityAt,
       getSpotCount: bodyManager.getSpotCount,
       isKeyPickedUp: objectiveCtrl.isKeyPickedUp,
+      isLoreRead: loreMgr.isRead,
       dt,
     });
 
@@ -1884,7 +2436,7 @@ export function createGameEngine(
       hp: player.hp,
       maxHp: MAX_PLAYER_HP,
       alive: player.alive,
-      extracted: objectiveCtrl.extracted,
+      extracted: objectiveCtrl.extracted && !m1OutroActive && !betrayalCutscene.state.active,
       runSummary,
       elapsedSeconds: runStats.elapsedSeconds,
       muted: audio.muted,
@@ -1910,6 +2462,7 @@ export function createGameEngine(
       toastText,
       toastTone,
       introActive: false,
+      erasedOverride: compound.id === 'smugglers-haven' && betrayalDone,
     });
   };
 
@@ -1954,6 +2507,9 @@ export function createGameEngine(
       effectsVisual.dispose();
       combatVfx.dispose();
       smokeVisuals.dispose();
+      dialogueOverlay.dispose();
+      loreModal.dispose();
+      cutsceneOverlay.dispose();
       hud.destroy();
       renderer.dispose();
       renderer.domElement.remove();

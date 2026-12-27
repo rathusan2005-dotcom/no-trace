@@ -97,6 +97,15 @@ describe('dockyard.json compound integrity', () => {
     expect(dockyard.extraction).not.toBeNull();
   });
 
+  it('keeps west Warehouse 04 side entrance walkable and links bay breaker to cam-loading-bay', () => {
+    const grids = buildCompoundNavGrids(dockyard);
+    const westDoorPath = grids[0].findPath({ x: -2, z: -2 }, { x: 4, z: -2 });
+    expect(westDoorPath, 'west Warehouse 04 side entrance should be walkable').not.toBeNull();
+
+    const bayBreaker = dockyard.breakers?.find((b) => b.id === 'breaker-wh-south');
+    expect(bayBreaker?.cameraIds).toContain('cam-loading-bay');
+  });
+
   it('has no upper-floor railing overhanging the interior warehouse ramp exit', () => {
     const ramp = dockyard.ramps.find((r) => r.id === 'wh-interior-ramp');
     expect(ramp).toBeDefined();

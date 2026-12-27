@@ -5,6 +5,7 @@ import type {
   HidingSpotDef,
   KeyPickupDef,
   LockedDoorDef,
+  LoreItemDef,
   TerminalLinkDef,
 } from '../types/compound';
 import type { BodyRuntime } from './bodies';
@@ -24,6 +25,7 @@ export type InteractActionKind =
   | 'pickupKey'
   | 'sabotageBreaker'
   | 'dragBody'
+  | 'readLore'
   | 'lockedDoorInfo';
 
 export interface InteractPrompt {
@@ -80,6 +82,7 @@ export interface ObjectiveController {
     takedownTarget: GuardRuntime | null;
     draggableBody: BodyRuntime | null;
     interactableBreaker?: BreakerDef | null;
+    nearbyLore?: LoreItemDef | null;
     isTerminalDisabled: (terminalId: string) => boolean;
   }): InteractPrompt | null;
 }
@@ -369,6 +372,16 @@ export function createObjectiveController(compound: CompoundData): ObjectiveCont
           kind: 'dragBody',
           label: 'DRAG BODY',
           targetId: ctx.draggableBody.guardId,
+          actionable: true,
+        };
+      }
+
+      // 6b. Interactable lore prop (note / manifest / crate / newspaper)
+      if (ctx.nearbyLore) {
+        return {
+          kind: 'readLore',
+          label: `READ ${ctx.nearbyLore.label.toUpperCase()}`,
+          targetId: ctx.nearbyLore.id,
           actionable: true,
         };
       }

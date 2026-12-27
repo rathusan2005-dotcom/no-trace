@@ -5,6 +5,7 @@ import {
   getNearestGeneratorDistance,
   isMaskedByGenerator,
 } from '../src/game/breakers';
+import { createCameraManager } from '../src/game/cameras';
 import type { CompoundData } from '../src/types/compound';
 
 const mockCompound: Pick<CompoundData, 'breakers' | 'lights' | 'props'> = {
@@ -16,6 +17,7 @@ const mockCompound: Pick<CompoundData, 'breakers' | 'lights' | 'props'> = {
       z: 5,
       floor: 0,
       lightIds: ['l-yard'],
+      cameraIds: ['cam-1'],
       label: 'Yard Grid',
     },
   ],
@@ -61,6 +63,7 @@ describe('breakers & generators', () => {
     const res = mgr.sabotageBreaker('b-test');
     expect(res).not.toBeNull();
     expect(res!.lightIds).toEqual(['l-yard']);
+    expect(res!.cameraIds).toEqual(['cam-1']);
     expect(mgr.isSabotaged('b-test')).toBe(true);
     expect(mgr.isLightSabotaged('l-yard')).toBe(true);
     expect(mgr.sabotageBreaker('b-test')).toBeNull();
@@ -83,5 +86,52 @@ describe('breakers & generators', () => {
     expect(isMaskedByGenerator(10, 10, 0, mockCompound.props)).toBe(false);
     expect(getNearestGeneratorDistance(-4, -1, 0, mockCompound.props)).toBeCloseTo(3, 4);
     expect(getNearestGeneratorDistance(-4, -1, 1, mockCompound.props)).toBe(Infinity);
+  });
+
+  it('disables linked cameras cleanly via CameraManager.disableCameras with zero evidence', () => {
+    const camCompound = {
+      id: 'test',
+      name: 'Test',
+      bounds: { minX: -20, maxX: 20, minZ: -20, maxZ: 20 },
+      spawn: { x: 0, z: 0, floor: 0 as const, yaw: 0 },
+      buildings: [],
+      walls: [],
+      slabs: [],
+      ramps: [],
+      props: [],
+      lights: [],
+      guards: [],
+      cameras: [
+        {
+          id: 'cam-1',
+          x: 5,
+          y: 3,
+          z: 5,
+          floor: 0 as const,
+          yaw: 0,
+          sweepDeg: 60,
+        },
+        {
+          id: 'cam-2',
+          x: -5,
+          y: 3,
+          z: -5,
+          floor: 0 as const,
+          yaw: 0,
+          sweepDeg: 60,
+        },
+      ],
+      hidingSpots: [],
+      terminalLinks: [],
+      objective: null,
+      extraction: null,
+    } satisfies CompoundData;
+
+    const camMgr = createCameraManager(camCompound);
+    expect(camMgr.disableCameras(['cam-1'])).toBe(1);
+    expect(camMgr.cameras.find((c) => c.id === 'cam-1')?.state).toBe('Disabled');
+    expect(camMgr.cameras.find((c) => c.id === 'cam-2')?.state).toBe('Active');
+    expect(camMgr.getBrokenCameraEvidence()).toEqual([]);
+    expect(camMgr.disableCameras(['cam-1'])).toBe(0);
   });
 });

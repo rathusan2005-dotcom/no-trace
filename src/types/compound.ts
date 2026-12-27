@@ -283,6 +283,7 @@ export interface BreakerDef {
   z: number;
   floor: FloorLevel;
   lightIds: string[];
+  cameraIds?: string[];
   label?: string;
 }
 
@@ -298,6 +299,57 @@ export interface ExtractionDef {
   x: number;
   z: number;
   radius: number;
+}
+
+export type VoiceId =
+  | 'ghost'
+  | 'ghost_quiet'
+  | 'voss_radio'
+  | 'voss_cold'
+  | 'voss_distorted'
+  | 'guard_nervous'
+  | 'guard_whisper';
+
+export type LoreKind =
+  | 'manifest'
+  | 'crate'
+  | 'note'
+  | 'brief'
+  | 'newspaper'
+  | 'poster';
+
+export interface LoreItemDef {
+  id: string;
+  kind: LoreKind;
+  label: string;
+  title: string;
+  kicker: string;
+  stamp?: string;
+  crossedOutHeader?: string;
+  body: string[];
+  x: number;
+  z: number;
+  floor: FloorLevel;
+  buildingId?: string;
+}
+
+export interface OverheardLineDef {
+  speaker: string;
+  guardId?: string;
+  voice: VoiceId;
+  text: string;
+  holdSec?: number;
+  tone?: 'normal' | 'whisper';
+}
+
+export interface OverheardDialogueDef {
+  id: string;
+  x: number;
+  z: number;
+  floor: FloorLevel;
+  triggerRadius: number;
+  requiresGuardIds?: string[];
+  lines: OverheardLineDef[];
 }
 
 export interface CompoundData {
@@ -325,4 +377,6 @@ export interface CompoundData {
   objective: ObjectiveDef | null;
   extraction: ExtractionDef | null;
   loadout?: { empDarts?: number; smokeCanisters?: number };
+  loreItems?: LoreItemDef[];
+  overheardDialogues?: OverheardDialogueDef[];
 }

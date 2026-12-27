@@ -925,7 +925,7 @@
       "id": "gen-yard-west",
       "kind": "generator",
       "x": -0.2,
-      "z": -2,
+      "z": 2,
       "width": 1.5,
       "height": 1.25,
       "depth": 2.2,
@@ -1445,6 +1445,9 @@
         "sodium-bay-apron",
         "interior-wh-ground",
         "crimson-bay-spill"
+      ],
+      "cameraIds": [
+        "cam-loading-bay"
       ]
     },
     {
@@ -1457,6 +1460,105 @@
       "lightIds": [
         "sodium-yard-center",
         "sodium-north-mid"
+      ]
+    }
+  ],
+  "loreItems": [
+    {
+      "id": "lore-dockyard-manifest",
+      "kind": "manifest",
+      "label": "Shipping Manifest",
+      "title": "BERTH 04 · OUTBOUND MANIFEST",
+      "kicker": "WAREHOUSE 04 // LOADING BAY",
+      "stamp": "CONFISCATED — PRIORITY",
+      "crossedOutHeader": "ST. JUDE CANCER RESEARCH — PHASE-III CURE TRIAL",
+      "body": [
+        "Four cold-packed medical cases rushed from the hospital cancer lab to Berth 04 for an emergency overseas transfer.",
+        "Someone scribbled 'ILLEGAL BIOWEAPON — SEIZE FOR OIS' right across the original cancer research header."
+      ],
+      "x": 8.0,
+      "z": -4.2,
+      "floor": 0,
+      "buildingId": "warehouse"
+    },
+    {
+      "id": "lore-dockyard-cryo",
+      "kind": "crate",
+      "label": "Cold-Storage Crate",
+      "title": "COLD-CHAIN MEDICAL CASE",
+      "kicker": "WAREHOUSE 04 // INTERIOR STACK",
+      "stamp": "TEMP: -80°C",
+      "body": [
+        "Frost clings to the latch. Side label reads: 'ONCOLOGY TRIAL 09 — REMISSION COMPOUND. KEEP FROZEN.'",
+        "A sticky note underneath reads: 'Dr. Hassan — keep the generator humming so the treatment survives the boat ride.'"
+      ],
+      "x": 7.8,
+      "z": -9.5,
+      "floor": 0,
+      "buildingId": "warehouse"
+    },
+    {
+      "id": "lore-dockyard-memo",
+      "kind": "brief",
+      "label": "Guard Shift Memo",
+      "title": "NIGHT SHIFT NOTE",
+      "kicker": "WAREHOUSE 04 // SECURITY DESK",
+      "stamp": "EYES ONLY",
+      "body": [
+        "OIS raided two clinics this week trying to bury the trial data. Keep the 2F Office locked till the ferry clears.",
+        "We're not criminals — we're just trying to get the doctor's research out of the country before they destroy it."
+      ],
+      "x": 14.5,
+      "z": -3.2,
+      "floor": 0,
+      "buildingId": "warehouse"
+    }
+  ],
+  "overheardDialogues": [
+    {
+      "id": "ov-dockyard-ferry",
+      "x": 5.5,
+      "z": 10.5,
+      "floor": 0,
+      "triggerRadius": 11.5,
+      "requiresGuardIds": [
+        "guard-bay-patrol",
+        "guard-yard-south"
+      ],
+      "lines": [
+        {
+          "speaker": "GUARD A",
+          "guardId": "guard-bay-patrol",
+          "voice": "guard_nervous",
+          "text": "Doc says the cancer cure samples go bad if we miss the 5 AM ferry.",
+          "holdSec": 3.4
+        },
+        {
+          "speaker": "GUARD B",
+          "guardId": "guard-yard-south",
+          "voice": "guard_nervous",
+          "text": "Keep your voice down! If the feds find out we smuggled them out of the hospital, they'll shut the whole cure down.",
+          "holdSec": 3.5
+        }
+      ]
+    },
+    {
+      "id": "ov-dockyard-coldchain",
+      "x": 11.5,
+      "z": -6.0,
+      "floor": 0,
+      "triggerRadius": 8.5,
+      "requiresGuardIds": [
+        "guard-security-room"
+      ],
+      "lines": [
+        {
+          "speaker": "SECURITY WATCH",
+          "guardId": "guard-security-room",
+          "voice": "guard_nervous",
+          "text": "Keep the clinic vials cold and lock the upstairs office. Nobody touches those cancer trial files till the boat gets here.",
+          "holdSec": 3.5
+        }
       ]
     }
   ]

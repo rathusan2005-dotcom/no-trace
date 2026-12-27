@@ -12,6 +12,7 @@ export interface ObjectiveVisuals {
     getCutawayOpacity: (x: number, z: number, floor: FloorLevel) => number;
     getSpotCount: (spotId: string) => number;
     isKeyPickedUp?: (keyId: string) => boolean;
+    isLoreRead?: (loreId: string) => boolean;
     dt: number;
   }): void;
   dispose(): void;
@@ -207,6 +208,67 @@ export function createObjectiveVisuals(compound: CompoundData): ObjectiveVisuals
     keyPickupsVisual.push({ id: k.id, x: k.x, z: k.z, floor: k.floor, group, mats: [kMat, rMat] });
   }
 
+  // --- 6. INTERACTABLE LORE PROP GLINT MARKERS ---
+  const loreVisuals: {
+    id: string;
+    x: number;
+    z: number;
+    floor: FloorLevel;
+    group: THREE.Group;
+    paperMat: THREE.MeshStandardMaterial;
+    ringMat: THREE.MeshBasicMaterial;
+  }[] = [];
+  const lorePaperGeo = new THREE.BoxGeometry(0.36, 0.04, 0.28);
+  const loreRingGeo = new THREE.RingGeometry(0.28, 0.36, 20).rotateX(-Math.PI / 2);
+
+  for (const lore of compound.loreItems ?? []) {
+    const surfaceProp = compound.props.find(
+      (p) =>
+        (p.floor === 'all' || p.floor === lore.floor) &&
+        Math.hypot(p.x - lore.x, p.z - lore.z) < 1.35,
+    );
+    const baseY =
+      (lore.floor === 1 ? 3.52 : 0) + (surfaceProp ? surfaceProp.height + 0.03 : 0.06);
+    const group = new THREE.Group();
+    group.name = `lore-marker-${lore.id}`;
+    group.position.set(lore.x, baseY, lore.z);
+
+    const paperMat = new THREE.MeshStandardMaterial({
+      color: lore.kind === 'crate' ? 0xcbe8f5 : 0xf2e4c9,
+      emissive: lore.kind === 'crate' ? 0x3b8ca8 : 0xb57b28,
+      emissiveIntensity: 0.55,
+      roughness: 0.55,
+      metalness: 0.1,
+      transparent: true,
+    });
+    const paperMesh = new THREE.Mesh(lorePaperGeo, paperMat);
+    paperMesh.position.y = 0.025;
+    paperMesh.rotation.y = 0.24;
+
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: lore.kind === 'crate' ? 0x7fd8f0 : 0xffbe5c,
+      transparent: true,
+      opacity: 0.65,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ringMesh = new THREE.Mesh(loreRingGeo, ringMat);
+    ringMesh.position.y = 0.015;
+    ringMesh.renderOrder = 7;
+
+    group.add(paperMesh, ringMesh);
+    root.add(group);
+    loreVisuals.push({
+      id: lore.id,
+      x: lore.x,
+      z: lore.z,
+      floor: lore.floor,
+      group,
+      paperMat,
+      ringMat,
+    });
+  }
+
   let elapsed = 0;
 
   return {
@@ -220,6 +282,7 @@ export function createObjectiveVisuals(compound: CompoundData): ObjectiveVisuals
       getCutawayOpacity,
       getSpotCount,
       isKeyPickedUp,
+      isLoreRead,
       dt,
     }) {
       elapsed += Math.max(0, dt);
@@ -286,12 +349,26 @@ export function createObjectiveVisuals(compound: CompoundData): ObjectiveVisuals
           }
         }
       }
+
+      // Lore prop markers gently shimmer until read, then stay softly dimmed
+      for (const lv of loreVisuals) {
+        const read = isLoreRead ? isLoreRead(lv.id) : false;
+        const cut = getCutawayOpacity(lv.x, lv.z, lv.floor);
+        lv.group.visible = cut > 0.05;
+        if (lv.group.visible) {
+          lv.paperMat.opacity = (read ? 0.7 : 1) * cut;
+          lv.paperMat.emissiveIntensity = read ? 0.14 : 0.45 + 0.2 * pulse;
+          lv.ringMat.opacity = (read ? 0.18 : 0.58 * pulse) * cut;
+        }
+      }
     },
 
     dispose() {
       spotRingGeo.dispose();
       keyGeo.dispose();
       keyRingGeo.dispose();
+      lorePaperGeo.dispose();
+      loreRingGeo.dispose();
       extractRingMat.dispose();
       extractInnerMat.dispose();
       for (const m of briefcaseMats) m.dispose();
@@ -299,6 +376,10 @@ export function createObjectiveVisuals(compound: CompoundData): ObjectiveVisuals
       for (const tr of termRings) tr.mat.dispose();
       for (const kv of keyPickupsVisual) {
         for (const m of kv.mats) m.dispose();
+      }
+      for (const lv of loreVisuals) {
+        lv.paperMat.dispose();
+        lv.ringMat.dispose();
       }
     },
   };

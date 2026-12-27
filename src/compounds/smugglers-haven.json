@@ -5870,5 +5870,121 @@
         "wh-interior-2f-a"
       ]
     }
+  ],
+  "loreItems": [
+    {
+      "id": "lore-haven-newspaper",
+      "kind": "newspaper",
+      "label": "Folded Newspaper",
+      "title": "HARBOR GAZETTE — LOCAL BRIEF",
+      "kicker": "SHUTTERED BODEGA // FRONT COUNTER",
+      "stamp": "HARBOR GAZETTE",
+      "body": [
+        "Three cancer researchers from St. Jude Hospital went missing last night after a quiet raid near Berth 04.",
+        "OIS called it a 'stolen bioweapon scare' — hospital staff say the doctors were only trying to publish a working cancer cure."
+      ],
+      "x": -38.8,
+      "z": 19.6,
+      "floor": 0,
+      "buildingId": "gatehouse"
+    },
+    {
+      "id": "lore-haven-chapel-note",
+      "kind": "note",
+      "label": "Chapel Note",
+      "title": "TORN NOTE BY THE ALTAR",
+      "kicker": "ABANDONED CHAPEL // NAVE",
+      "stamp": "URGENT",
+      "body": [
+        "OIS hit Dockyard 04 and took our vials. If they grab the cancer trial drive from the warehouse vault, years of research die with us.",
+        "Burn this once the ferry signal clears. Do not trust the black van waiting at the east pier."
+      ],
+      "x": -31.0,
+      "z": -27.6,
+      "floor": 0,
+      "buildingId": "chapel"
+    },
+    {
+      "id": "lore-haven-hub-brief",
+      "kind": "brief",
+      "label": "Security Brief",
+      "title": "DISTRICT WATCH NOTE",
+      "kicker": "SECURITY HUB // OPS CONSOLE",
+      "stamp": "PRIORITY WATCH",
+      "body": [
+        "All six cameras feed straight here. Same quiet guy who hit Berth 04 might come looking for the drive tonight.",
+        "Keep the rear dock bolted unless you're running supplies. It can be popped from this console or with the workshop key."
+      ],
+      "x": -2.4,
+      "z": -27.4,
+      "floor": 0,
+      "buildingId": "security-hub"
+    },
+    {
+      "id": "lore-haven-ferry-sheet",
+      "kind": "manifest",
+      "label": "Ferry Transfer Sheet",
+      "title": "MORNING CROSSING — CARGO LOG",
+      "kicker": "WORKSHOP SHED // BENCH",
+      "stamp": "04:00 DEPARTURE",
+      "crossedOutHeader": "STOLEN BIOWEAPON SHIPMENT",
+      "body": [
+        "Real cargo: 1 encrypted drive with Phase-III cancer cure data, patient remission records, and backup lab notes.",
+        "Heading straight to independent reporters offshore. One boat out before sunrise."
+      ],
+      "x": -1.4,
+      "z": 17.0,
+      "floor": 0,
+      "buildingId": "workshop"
+    }
+  ],
+  "overheardDialogues": [
+    {
+      "id": "ov-chapel-whisper",
+      "x": -31,
+      "z": -19,
+      "floor": 0,
+      "triggerRadius": 10.5,
+      "requiresGuardIds": [
+        "guard-chapel"
+      ],
+      "lines": [
+        {
+          "speaker": "CHAPEL WATCHER",
+          "guardId": "guard-chapel",
+          "voice": "guard_whisper",
+          "text": "OIS hit Dockyard 04 and took our vials. If they grab the cancer trial drive from the warehouse, years of patients lose their only shot.",
+          "holdSec": 3.6,
+          "tone": "whisper"
+        },
+        {
+          "speaker": "CHAPEL WATCHER",
+          "guardId": "guard-chapel",
+          "voice": "guard_whisper",
+          "text": "Keep the candles low. If anyone comes through the chapel, warn the security hub.",
+          "holdSec": 3.3,
+          "tone": "whisper"
+        }
+      ]
+    },
+    {
+      "id": "ov-warehouse-vault",
+      "x": 20,
+      "z": -8,
+      "floor": 0,
+      "triggerRadius": 10.5,
+      "requiresGuardIds": [
+        "guard-wh-ground"
+      ],
+      "lines": [
+        {
+          "speaker": "WAREHOUSE GUARD",
+          "guardId": "guard-wh-ground",
+          "voice": "guard_nervous",
+          "text": "Every bit of the doctor's cancer cure data is on that drive upstairs. Don't let the vault key out of your sight.",
+          "holdSec": 3.5
+        }
+      ]
+    }
   ]
 }

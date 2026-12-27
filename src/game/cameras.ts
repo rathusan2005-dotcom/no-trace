@@ -94,6 +94,7 @@ export interface CameraManager {
   shootCamera(cameraId: string): CameraDispatchEvent | null;
   loopCamera(cameraId: string): boolean;
   disableTerminal(terminalId: string): number;
+  disableCameras(cameraIds: readonly string[]): number;
   isTerminalDisabled(terminalId: string): boolean;
   getBrokenCameraEvidence(): EvidenceItem[];
 }
@@ -424,6 +425,23 @@ export function createCameraManager(
         cam.calloutTimer = 0;
         cam.localAlarmPulseTimer = 0;
         cam.trackingPlayer = false;
+        count += 1;
+      }
+      return count;
+    },
+
+    disableCameras(cameraIds: readonly string[]): number {
+      let count = 0;
+      for (const cam of cameras) {
+        if (!cameraIds.includes(cam.id)) continue;
+        if (cam.state === 'Broken' || cam.state === 'Disabled') continue;
+        cam.state = 'Disabled';
+        cam.awareness = 0;
+        cam.alarmTimer = 0;
+        cam.calloutTimer = 0;
+        cam.localAlarmPulseTimer = 0;
+        cam.trackingPlayer = false;
+        cam.lastSpottedPos = null;
         count += 1;
       }
       return count;

@@ -42,7 +42,7 @@
   - Hybrid sample-first `GameAudioController` (`src/game/audio.ts`) with non-repeating variations, pitch/gain jitter, indoor/Focus low-pass filtering, and headless Vitest fallback
   - Replaced synthetic gunshots, footsteps (incl. steel-plate boot steps replacing old clangy metal steps), body fall/drag (softened & low-passed), locker clunk, brass clinks, EMP zap, impacts, alarm siren, rain loop, generator hum, foghorn, heartbeat, radio click/static
   - Lazy-streamed noir BGM: stealth mission bed (`0.22`/`0.17`/`0.11`), subtle layered horror ambience (`0.065`/`0.11`), and noir jazz mission-complete track (`0.34`), plus preloaded `bag_crinkle`, `crt_static`, `paper_rustle`, `footstep_snow` for upcoming story beats
-- [ ] **v2.0.0 BETA 5 — Dialogue, Lore, *Escapists*-Style Cutscenes & M1–M2 Story** (`docs/story/no-trace-story-bible.md`)
+- [x] **v2.0.0 BETA 5 — Dialogue, Lore, *Escapists*-Style Cutscenes & M1–M2 Story** (`docs/story/no-trace-story-bible.md`)
   - Dialogue engine with plain floating world-space text beside speakers + pitch-shifted Web Audio garble synth *(shared with Thangam Protocol)*
   - Proximity-activated overheard guard dialogues (M1 `Dockyard` guards, M2 `Chapel` whispers)
   - Interactable lore props (`[E]` to read): newspapers, pinned posters/manifests, security briefs, `-80°C` crates, Chapel note
@@ -57,6 +57,7 @@
 - [ ] **v3.0.0 BETA 1 — Mission 3: *Saltgate Annex* ("Start From Nothing")**
   - New **Alpine snow black-site** compound (snowy ground & drifts, barbed wire fences, sweeping searchlights, warm amber interior spill against icy blue snow)
   - Blowing snow particle swap, cold breath puffs, fading snow footprints & crimson blood trails from dragged bodies
+  - **Audio mood:** layer `horror_ambience.mp3` continuously over the entire Mission 3 stealth BGM for a scarier black-site atmosphere
   - Unarmed spawn (silent takedowns only) → lootable limited-ammo unsilenced guard guns → deeper silenced pistol / improvised suppressor scavenge
   - Recover `ERASED` burn notice + `DOCKYARD 04 — DETAINEE HOLDING` transfer order → mountain perimeter escape
 - [ ] **v3.0.0 BETA 2 — Mission 4: *The Dockyard — Occupied* (Map Revisit & Rescue)**

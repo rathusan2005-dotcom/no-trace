@@ -1,4 +1,9 @@
-import type { CompoundData, EscalationState, FloorLevel } from '../types/compound';
+import type {
+  CompoundData,
+  EscalationState,
+  FloorLevel,
+  VoiceId,
+} from '../types/compound';
 
 export type SurfaceType = 'asphalt' | 'concrete' | 'metal';
 export type FootstepIntensity = 'crouch' | 'walk' | 'sprint' | 'drag';
@@ -50,7 +55,14 @@ export interface GameAudioController {
   playBreakerCut(): void;
   playFocusDepleted(): void;
   playBrassClink(surface: SurfaceType): void;
-  playExtraction(rating: AudioRatingTone): void;
+  playGarbleBlip(voice: VoiceId, volumeScale?: number): void;
+  playPaperRustle(): void;
+  playBagCrinkle(): void;
+  playCrtStatic(): void;
+  playRadioClick(): void;
+  playRadioStatic(): void;
+  setCutsceneBgmDuck(mode: 'none' | 'duck' | 'silence'): void;
+  playExtraction(rating: AudioRatingTone, suppressCompleteBgm?: boolean): void;
   dispose(): void;
 }
 
@@ -159,6 +171,76 @@ const SAMPLE_MANIFEST = {
 
 type SampleGroup = keyof typeof SAMPLE_MANIFEST;
 
+interface VoiceProfile {
+  baseFreq: number;
+  variance: number;
+  duration: number;
+  wave: OscillatorType;
+  lowpass: number;
+  highpass?: number;
+  gain: number;
+}
+
+const VOICE_PROFILES: Record<VoiceId, VoiceProfile> = {
+  ghost: {
+    baseFreq: 168,
+    variance: 28,
+    duration: 0.048,
+    wave: 'triangle',
+    lowpass: 1050,
+    gain: 0.21,
+  },
+  ghost_quiet: {
+    baseFreq: 136,
+    variance: 20,
+    duration: 0.058,
+    wave: 'sine',
+    lowpass: 780,
+    gain: 0.16,
+  },
+  voss_radio: {
+    baseFreq: 215,
+    variance: 38,
+    duration: 0.042,
+    wave: 'sawtooth',
+    lowpass: 1700,
+    highpass: 380,
+    gain: 0.17,
+  },
+  voss_cold: {
+    baseFreq: 108,
+    variance: 14,
+    duration: 0.07,
+    wave: 'sawtooth',
+    lowpass: 680,
+    gain: 0.2,
+  },
+  voss_distorted: {
+    baseFreq: 86,
+    variance: 22,
+    duration: 0.078,
+    wave: 'sawtooth',
+    lowpass: 540,
+    gain: 0.22,
+  },
+  guard_nervous: {
+    baseFreq: 248,
+    variance: 48,
+    duration: 0.04,
+    wave: 'triangle',
+    lowpass: 1550,
+    gain: 0.17,
+  },
+  guard_whisper: {
+    baseFreq: 185,
+    variance: 26,
+    duration: 0.044,
+    wave: 'sine',
+    lowpass: 920,
+    gain: 0.13,
+  },
+};
+
 /**
  * Hybrid Web Audio engine for No Trace.
  * Plays real trimmed/normalized CC0 samples from public/audio/ with pitch/gain
@@ -205,6 +287,7 @@ export function createGameAudio(): GameAudioController {
   let completeBgm: HTMLAudioElement | null = null;
   let bgmUnlocked = false;
   let completeBgmPlaying = false;
+  let cutsceneBgmDuck: 'none' | 'duck' | 'silence' = 'none';
 
   const ensureBgmElements = () => {
     if (disposed || typeof Audio === 'undefined') return;
@@ -878,6 +961,7 @@ export function createGameAudio(): GameAudioController {
       alarmTimer = 0;
       heartbeatTimer = 0;
       completeBgmPlaying = false;
+      cutsceneBgmDuck = 'none';
       stopAlarmLoop();
       if (completeBgm) {
         completeBgm.pause();
@@ -925,21 +1009,28 @@ export function createGameAudio(): GameAudioController {
 
       // Lazy-streamed BGM: stealth bed + subtle horror drone underneath, noir jazz on completion
       if (bgmUnlocked && !disposed) {
+        const duckScale =
+          cutsceneBgmDuck === 'silence'
+            ? 0
+            : cutsceneBgmDuck === 'duck'
+              ? 0.32
+              : 1.0;
         const stealthTarget =
-          muted || !state.alive || state.extracted
+          (muted || !state.alive || state.extracted
             ? 0
             : state.globalAlarmActive
               ? 0.11
               : state.insideBuilding
                 ? 0.17
-                : 0.22;
+                : 0.22) * duckScale;
         const horrorTarget =
-          muted || !state.alive || state.extracted
+          (muted || !state.alive || state.extracted
             ? 0
             : state.insideBuilding
               ? 0.11
-              : 0.065;
-        const completeTarget = muted || !state.extracted ? 0 : 0.34;
+              : 0.065) * duckScale;
+        const completeTarget =
+          (muted || !state.extracted || !completeBgmPlaying ? 0 : 0.34) * duckScale;
         lerpBgmVolume(stealthBgm, stealthTarget, dt);
         lerpBgmVolume(horrorBgm, horrorTarget, dt);
         lerpBgmVolume(completeBgm, completeTarget, dt);
@@ -1803,12 +1894,145 @@ export function createGameAudio(): GameAudioController {
       });
     },
 
-    playExtraction(rating) {
-      completeBgmPlaying = true;
+    playGarbleBlip(voice, volumeScale = 1) {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      const profile = VOICE_PROFILES[voice];
+      const now = audio.currentTime;
+      const freqStart =
+        profile.baseFreq + (Math.random() * 2 - 1) * profile.variance;
+      const freqEnd = freqStart * (0.9 + Math.random() * 0.2);
+
+      const osc = audio.createOscillator();
+      osc.type = profile.wave;
+      osc.frequency.setValueAtTime(Math.max(40, freqStart), now);
+      osc.frequency.exponentialRampToValueAtTime(
+        Math.max(36, freqEnd),
+        now + profile.duration,
+      );
+
+      const lp = audio.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = profile.lowpass;
+
+      const g = audio.createGain();
+      const peak = Math.max(0.005, profile.gain * Math.max(0, Math.min(1.5, volumeScale)));
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(peak, now + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + profile.duration);
+
+      osc.connect(lp);
+      if (profile.highpass) {
+        const hp = audio.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = profile.highpass;
+        lp.connect(hp);
+        hp.connect(g);
+      } else {
+        lp.connect(g);
+      }
+      g.connect(sfxGain);
+
+      trackNode(osc);
+      osc.start(now);
+      osc.stop(now + profile.duration + 0.015);
+    },
+
+    playPaperRustle() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      if (playSample(audio, sfxGain, 'paper_rustle', { gain: 0.48, rateJitter: 0.08 })) {
+        return;
+      }
+      playNoiseBurst(audio, sfxGain, {
+        duration: 0.16,
+        gain: 0.07,
+        filterType: 'bandpass',
+        freq: 2200,
+        q: 1.4,
+      });
+    },
+
+    playBagCrinkle() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      if (playSample(audio, sfxGain, 'bag_crinkle', { gain: 0.62, rateJitter: 0.04 })) {
+        return;
+      }
+      playNoiseBurst(audio, sfxGain, {
+        duration: 0.45,
+        gain: 0.14,
+        filterType: 'highpass',
+        freq: 1900,
+        q: 1.1,
+      });
+    },
+
+    playCrtStatic() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      if (playSample(audio, sfxGain, 'crt_static', { gain: 0.55, rateJitter: 0.02 })) {
+        return;
+      }
+      playNoiseBurst(audio, sfxGain, {
+        duration: 0.65,
+        gain: 0.16,
+        filterType: 'bandpass',
+        freq: 2600,
+        q: 0.6,
+      });
+    },
+
+    playRadioClick() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      if (playSample(audio, sfxGain, 'radio_click', { gain: 0.38, rateJitter: 0.04 })) {
+        return;
+      }
+      playTone(audio, sfxGain, {
+        duration: 0.035,
+        type: 'square',
+        freqStart: 1320,
+        freqEnd: 740,
+        gain: 0.055,
+        attack: 0.002,
+        lowpass: 2400,
+      });
+    },
+
+    playRadioStatic() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      if (playSample(audio, sfxGain, 'radio_static', { gain: 0.34, rateJitter: 0.03 })) {
+        return;
+      }
+      playNoiseBurst(audio, sfxGain, {
+        duration: 0.28,
+        gain: 0.055,
+        filterType: 'bandpass',
+        freq: 2100,
+        q: 1.5,
+      });
+    },
+
+    setCutsceneBgmDuck(mode) {
+      cutsceneBgmDuck = mode;
+      if (mode === 'silence') {
+        if (stealthBgm) stealthBgm.volume = 0;
+        if (horrorBgm) horrorBgm.volume = 0;
+        if (completeBgm) completeBgm.volume = 0;
+      }
+    },
+
+    playExtraction(rating, suppressCompleteBgm = false) {
+      completeBgmPlaying = !suppressCompleteBgm;
       ensureBgmElements();
-      if (completeBgm && bgmUnlocked && !muted) {
+      if (completeBgm && !suppressCompleteBgm && bgmUnlocked && !muted) {
         completeBgm.currentTime = 0;
         void completeBgm.play().catch(() => {});
+      } else if (suppressCompleteBgm && completeBgm) {
+        completeBgm.pause();
+        completeBgm.volume = 0;
       }
       const audio = canSpawnVoice();
       if (!audio || !tensionGain) return;

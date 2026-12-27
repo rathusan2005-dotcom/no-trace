@@ -54,7 +54,19 @@ describe('audio', () => {
       audio.playBriefcasePickup();
       audio.playPlayerHit();
       audio.playPlayerDown();
+      audio.playGarbleBlip('ghost');
+      audio.playGarbleBlip('voss_radio', 0.8);
+      audio.playGarbleBlip('voss_distorted');
+      audio.playPaperRustle();
+      audio.playBagCrinkle();
+      audio.playCrtStatic();
+      audio.playRadioClick();
+      audio.playRadioStatic();
+      audio.setCutsceneBgmDuck('duck');
+      audio.setCutsceneBgmDuck('silence');
+      audio.setCutsceneBgmDuck('none');
       audio.playExtraction('no_trace');
+      audio.playExtraction('no_trace', true);
       audio.update({
         insideBuilding: false,
         terminalDistance: 12,

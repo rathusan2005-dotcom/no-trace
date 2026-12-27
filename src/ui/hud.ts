@@ -47,6 +47,8 @@ export interface HudState {
   toastText: string | null;
   toastTone: 'info' | 'warn' | 'alert';
   introActive: boolean;
+  storyBlocking?: boolean;
+  erasedOverride?: boolean;
 }
 
 export interface HudCallbacks {
@@ -56,6 +58,7 @@ export interface HudCallbacks {
   onCycleVisualMode?: () => void;
   onSelectTool?: (tool: 'pistol' | 'emp' | 'smoke') => void;
   onToggleMute?: () => void;
+  onOpenDossier?: () => void;
 }
 
 export interface HudController {
@@ -93,6 +96,7 @@ export function createHud(
         <div class="hud-location" data-role="location" aria-hidden="true"></div>
       </div>
       <div class="hud-status">
+        ${callbacks.onOpenDossier ? `<button type="button" class="hud-badge hud-dossier-btn" data-role="dossier-btn" title="Open Campaign Dossier">DOSSIER</button>` : ''}
         ${showSwitcher ? `<select class="hud-badge hud-map-select" data-role="map-select" aria-label="Select compound">${optionsHtml}</select>` : ''}
         ${callbacks.onCycleVisualMode ? `<button type="button" class="hud-badge hud-style-btn" data-role="style-btn" title="Cycle visual style (V)">RETRO</button>` : ''}
         <div class="hud-badge hud-badge--god" data-role="god-badge" aria-hidden="true">GOD MODE</div>
@@ -147,7 +151,10 @@ export function createHud(
           </div>
         </div>
         <div class="hud-extracted-prompt">Press <kbd>R</kbd> to replay Compound</div>
-        ${nextEntry ? `<button type="button" class="hud-dossier-switch" data-role="dossier-switch">PLAY ${nextEntry.name.toUpperCase()}</button>` : ''}
+        <div class="hud-extracted-actions">
+          ${callbacks.onOpenDossier ? `<button type="button" class="hud-dossier-switch hud-dossier-switch--primary" data-role="extracted-dossier">CAMPAIGN DOSSIER</button>` : ''}
+          ${nextEntry ? `<button type="button" class="hud-dossier-switch" data-role="dossier-switch">PLAY ${nextEntry.name.toUpperCase()}</button>` : ''}
+        </div>
       </div>
     </div>
     <div class="hud-vitals">
@@ -236,6 +243,8 @@ export function createHud(
   const pipEls = Array.from(hud.querySelectorAll<HTMLElement>('[data-pip]'));
   const mapSelectEl = hud.querySelector<HTMLSelectElement>('[data-role="map-select"]');
   const styleBtnEl = hud.querySelector<HTMLButtonElement>('[data-role="style-btn"]');
+  const dossierBtnEl = hud.querySelector<HTMLButtonElement>('[data-role="dossier-btn"]');
+  const extractedDossierEl = hud.querySelector<HTMLButtonElement>('[data-role="extracted-dossier"]');
   const dossierSwitchEl = hud.querySelector<HTMLButtonElement>('[data-role="dossier-switch"]');
   const pistolPillEl = hud.querySelector<HTMLButtonElement>('[data-tool="pistol"]')!;
   const empPillEl = hud.querySelector<HTMLButtonElement>('[data-tool="emp"]')!;
@@ -255,6 +264,17 @@ export function createHud(
     styleBtnEl.addEventListener('click', () => {
       styleBtnEl.blur();
       callbacks.onCycleVisualMode?.();
+    });
+  }
+  if (dossierBtnEl && callbacks.onOpenDossier) {
+    dossierBtnEl.addEventListener('click', () => {
+      dossierBtnEl.blur();
+      callbacks.onOpenDossier?.();
+    });
+  }
+  if (extractedDossierEl && callbacks.onOpenDossier) {
+    extractedDossierEl.addEventListener('click', () => {
+      callbacks.onOpenDossier?.();
     });
   }
   if (callbacks.onSelectTool) {
@@ -381,25 +401,37 @@ export function createHud(
       }
 
       const summary = state.runSummary;
+      const erasedOverride = Boolean(state.erasedOverride);
       const summaryKey = summary
-        ? `${summary.rating}:${summary.formattedTime}:${summary.alertsTriggered}:${summary.unhiddenBodies}:${summary.camerasDestroyed}:${summary.shotsFired}`
+        ? `${erasedOverride}:${summary.rating}:${summary.formattedTime}:${summary.alertsTriggered}:${summary.unhiddenBodies}:${summary.camerasDestroyed}:${summary.shotsFired}`
         : '';
       if (summary && summaryKey !== lastSummaryKey) {
         extractedCardEl.classList.toggle(
           'hud-extracted-card--no-trace',
-          summary.rating === 'NO_TRACE',
+          !erasedOverride && summary.rating === 'NO_TRACE',
         );
         extractedCardEl.classList.toggle(
           'hud-extracted-card--unseen',
-          summary.rating === 'UNSEEN',
+          !erasedOverride && summary.rating === 'UNSEEN',
         );
         extractedCardEl.classList.toggle(
           'hud-extracted-card--compromised',
-          summary.rating === 'COMPROMISED',
+          erasedOverride || summary.rating === 'COMPROMISED',
         );
-        extractedRatingEl.textContent = summary.title;
-        extractedSubtitleEl.textContent = summary.subtitle;
-        extractedNoteEl.textContent = summary.note;
+        extractedCardEl.classList.toggle('hud-extracted-card--erased', erasedOverride);
+        if (erasedOverride) {
+          extractedKickerEl.textContent = `FILE CLOSED · ${compoundName.toUpperCase()}`;
+          extractedRatingEl.textContent = 'ERASED.';
+          extractedSubtitleEl.textContent = `ACTUAL RATING: ${summary.title} · BETRAYED BY OIS`;
+          extractedNoteEl.textContent = 'TO BE CONTINUED · MISSION 03: SALTGATE ANNEX';
+          if (dossierSwitchEl) dossierSwitchEl.style.display = 'none';
+        } else {
+          extractedKickerEl.textContent = `INFILTRATION REPORT · ${compoundName.toUpperCase()}`;
+          extractedRatingEl.textContent = summary.title;
+          extractedSubtitleEl.textContent = summary.subtitle;
+          extractedNoteEl.textContent = summary.note;
+          if (dossierSwitchEl) dossierSwitchEl.style.display = '';
+        }
 
         statTimeEl.textContent = summary.formattedTime;
         const totalAlerts = summary.alertsTriggered + summary.globalAlarmsTriggered;
@@ -415,12 +447,15 @@ export function createHud(
       }
 
       if (state.introActive !== lastIntroActive) {
-        introHintEl.classList.toggle('hud-intro-hint--visible', state.introActive);
-        introHintEl.setAttribute('aria-hidden', state.introActive ? 'false' : 'true');
+        introHintEl.classList.toggle('hud-intro-hint--visible', state.introActive && !state.storyBlocking);
+        introHintEl.setAttribute('aria-hidden', state.introActive && !state.storyBlocking ? 'false' : 'true');
         lastIntroActive = state.introActive;
       }
 
-      const prompt = state.alive && !state.extracted && !state.introActive ? state.interactPrompt : null;
+      const prompt =
+        state.alive && !state.extracted && !state.introActive && !state.storyBlocking
+          ? state.interactPrompt
+          : null;
       const interactKey = prompt ? `${prompt.kind}:${prompt.label}:${prompt.actionable}` : '';
       if (interactKey !== lastInteractKey) {
         if (prompt) {

@@ -8,6 +8,7 @@ export const GENERATOR_MASK_RADIUS = 5.5;
 export interface BreakerSabotageResult {
   breaker: BreakerDef;
   lightIds: string[];
+  cameraIds: string[];
 }
 
 export interface BreakerManager {
@@ -69,7 +70,11 @@ export function createBreakerManager(
           newlyOff.push(lightId);
         }
       }
-      return { breaker: def, lightIds: newlyOff };
+      return {
+        breaker: def,
+        lightIds: newlyOff,
+        cameraIds: [...(def.cameraIds ?? [])],
+      };
     },
 
     isSabotaged(breakerId: string): boolean {
