@@ -37,6 +37,56 @@ const WIND_VX = -2.2;
 const WIND_VY = -14.5;
 const WIND_VZ = 1.25;
 
+const COLOR_SPRINT = 0x0b1624;
+const COLOR_WALK = 0x1c3854;
+const COLOR_GUARD = 0x5c7996;
+
+function createBootPrintTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.clearRect(0, 0, 64, 96);
+  ctx.fillStyle = '#ffffff';
+  // Forefoot pad (top half — facing +Z in world after rotation)
+  ctx.beginPath();
+  ctx.ellipse(32, 30, 19, 24, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Distinct boot heel block (bottom half with arch gap)
+  ctx.beginPath();
+  ctx.roundRect(18, 62, 28, 22, 8);
+  ctx.fill();
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createSprintRimTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.clearRect(0, 0, 64, 96);
+  // Disturbed kicked-snow rim around permanent sprint tracks
+  const grad = ctx.createRadialGradient(32, 48, 12, 32, 48, 42);
+  grad.addColorStop(0, 'rgba(255,255,255,0.95)');
+  grad.addColorStop(0.55, 'rgba(255,255,255,0.75)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.ellipse(32, 48, 29, 44, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function makeRng(seed: number): () => number {
   let s = seed % 2147483647;
   if (s <= 0) s += 2147483646;
@@ -201,21 +251,59 @@ export function createAtmosphereSystem(compound: CompoundData): AtmosphereSystem
   let breathEmitTimer = 0;
 
   // --- 5. SNOW FOOTPRINT DECALS (instanced boot tracks synced from FootprintManager) ---
-  const fpGeo = new THREE.PlaneGeometry(0.16, 0.3);
+  const bootTex = createBootPrintTexture();
+  const sprintRimTex = createSprintRimTexture();
+  const tmpColor = new THREE.Color();
+
+  const fpGeo = new THREE.PlaneGeometry(0.3, 0.5);
   fpGeo.rotateX(-Math.PI / 2);
   const fpMat = new THREE.MeshBasicMaterial({
-    color: 0x3b536b,
+    color: 0xffffff,
+    map: bootTex,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.9,
+    alphaTest: 0.06,
     depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
   const fpMesh = new THREE.InstancedMesh(fpGeo, fpMat, FOOTPRINT_MAX);
   fpMesh.name = 'snow-footprints';
   fpMesh.frustumCulled = false;
   fpMesh.visible = isSnow;
-  fpMesh.renderOrder = 2;
+  fpMesh.renderOrder = 5;
+  for (let i = 0; i < FOOTPRINT_MAX; i++) {
+    fpMesh.setColorAt(i, tmpColor.setHex(COLOR_WALK));
+  }
+  if (fpMesh.instanceColor) {
+    fpMesh.instanceColor.needsUpdate = true;
+  }
 
-  root.add(precipMesh, rippleMesh, motePoints, breathMesh, fpMesh);
+  const fpSprintRimGeo = new THREE.PlaneGeometry(0.42, 0.62);
+  fpSprintRimGeo.rotateX(-Math.PI / 2);
+  const fpSprintRimMat = new THREE.MeshBasicMaterial({
+    color: 0x102235,
+    map: sprintRimTex,
+    transparent: true,
+    opacity: 0.44,
+    alphaTest: 0.04,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const fpSprintRimMesh = new THREE.InstancedMesh(
+    fpSprintRimGeo,
+    fpSprintRimMat,
+    FOOTPRINT_MAX,
+  );
+  fpSprintRimMesh.name = 'snow-footprints-sprint-rim';
+  fpSprintRimMesh.frustumCulled = false;
+  fpSprintRimMesh.visible = isSnow;
+  fpSprintRimMesh.renderOrder = 4;
+
+  root.add(precipMesh, rippleMesh, motePoints, breathMesh, fpSprintRimMesh, fpMesh);
 
   const dummy = new THREE.Object3D();
   const rainRotZ = Math.atan2(WIND_VX, -WIND_VY);
@@ -358,24 +446,70 @@ export function createAtmosphereSystem(compound: CompoundData): AtmosphereSystem
       if (i >= count) {
         dummy.position.set(0, -20, 0);
         dummy.scale.set(0, 0, 0);
+        dummy.updateMatrix();
+        fpMesh.setMatrixAt(i, dummy.matrix);
+        fpSprintRimMesh.setMatrixAt(i, dummy.matrix);
       } else {
         const p = prints[i];
         const cut = getCutawayOpacity ? getCutawayOpacity(p.x, p.z, p.floor) : 1;
         if (cut < 0.05) {
           dummy.position.set(0, -20, 0);
           dummy.scale.set(0, 0, 0);
+          dummy.updateMatrix();
+          fpMesh.setMatrixAt(i, dummy.matrix);
+          fpSprintRimMesh.setMatrixAt(i, dummy.matrix);
         } else {
-          const y = p.floor === 1 ? 3.54 : 0.025;
-          const sc = p.permanent ? 1.15 : Math.max(0.25, p.opacity);
-          dummy.position.set(p.x, y, p.z);
-          dummy.rotation.set(0, p.yaw, 0);
-          dummy.scale.set(sc, 1, sc);
+          const y = p.floor === 1 ? 3.56 : 0.045;
+          if (p.permanent) {
+            dummy.position.set(p.x, y, p.z);
+            dummy.rotation.set(0, p.yaw, 0);
+            dummy.scale.set(1.22, 1, 1.22);
+            dummy.updateMatrix();
+            fpMesh.setMatrixAt(i, dummy.matrix);
+            fpMesh.setColorAt(i, tmpColor.setHex(COLOR_SPRINT));
+
+            dummy.position.set(p.x, y - 0.003, p.z);
+            dummy.rotation.set(0, p.yaw, 0);
+            dummy.scale.set(1.18, 1, 1.18);
+            dummy.updateMatrix();
+            fpSprintRimMesh.setMatrixAt(i, dummy.matrix);
+          } else if (p.isPlayer) {
+            const fadeT = Math.max(0, Math.min(1, 1 - p.age / Math.max(0.01, p.fadeSec)));
+            const sc = 0.42 + 0.62 * fadeT;
+            dummy.position.set(p.x, y, p.z);
+            dummy.rotation.set(0, p.yaw, 0);
+            dummy.scale.set(sc, 1, sc);
+            dummy.updateMatrix();
+            fpMesh.setMatrixAt(i, dummy.matrix);
+            fpMesh.setColorAt(i, tmpColor.setHex(COLOR_WALK));
+
+            dummy.position.set(0, -20, 0);
+            dummy.scale.set(0, 0, 0);
+            dummy.updateMatrix();
+            fpSprintRimMesh.setMatrixAt(i, dummy.matrix);
+          } else {
+            const fadeT = Math.max(0, Math.min(1, 1 - p.age / Math.max(0.01, p.fadeSec)));
+            const sc = 0.78 * (0.45 + 0.55 * fadeT);
+            dummy.position.set(p.x, y, p.z);
+            dummy.rotation.set(0, p.yaw, 0);
+            dummy.scale.set(sc, 1, sc);
+            dummy.updateMatrix();
+            fpMesh.setMatrixAt(i, dummy.matrix);
+            fpMesh.setColorAt(i, tmpColor.setHex(COLOR_GUARD));
+
+            dummy.position.set(0, -20, 0);
+            dummy.scale.set(0, 0, 0);
+            dummy.updateMatrix();
+            fpSprintRimMesh.setMatrixAt(i, dummy.matrix);
+          }
         }
       }
-      dummy.updateMatrix();
-      fpMesh.setMatrixAt(i, dummy.matrix);
     }
     fpMesh.instanceMatrix.needsUpdate = true;
+    if (fpMesh.instanceColor) {
+      fpMesh.instanceColor.needsUpdate = true;
+    }
+    fpSprintRimMesh.instanceMatrix.needsUpdate = true;
   };
 
   // Seed initial instance matrices
@@ -397,6 +531,10 @@ export function createAtmosphereSystem(compound: CompoundData): AtmosphereSystem
       breathMat.dispose();
       fpGeo.dispose();
       fpMat.dispose();
+      fpSprintRimGeo.dispose();
+      fpSprintRimMat.dispose();
+      bootTex?.dispose();
+      sprintRimTex?.dispose();
     },
   };
 }

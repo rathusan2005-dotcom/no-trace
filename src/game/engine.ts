@@ -415,6 +415,7 @@ export function createGameEngine(
   let toastText: string | null = null;
   let toastTone: 'info' | 'warn' | 'alert' = 'info';
   let toastTimer = 0;
+  let searchlightAlarmTimer = 0;
   let rafId: number | null = null;
   let lastTime = 0;
   let elapsedTime = 0;
@@ -440,6 +441,26 @@ export function createGameEngine(
       lastCutsceneDuck = mode;
       audio.setCutsceneBgmDuck(mode);
     }
+  };
+
+  const buildMissionAudioFields = () => {
+    const loadSnap = loadoutCtrl.getSnapshot();
+    const hasFirearm =
+      loadSnap.hasSilenced9mm || loadSnap.hasLoud45 || loadSnap.hasSniper;
+    // On Saltgate Annex, Cold Block & Mess Hall occupy z >= 20; leaving z < 18 or arming up enters outer camp intensity
+    const inOuterCamp =
+      compound.id === 'saltgate-annex' && (player.z < 18 || hasFirearm);
+    const searchlightAlarmActive =
+      searchlightAlarmTimer > 0 ||
+      searchlightManager.lights.some(
+        (l) => l.active && (l.alertDispatched || l.detectionProgress >= 0.98),
+      );
+    return {
+      missionId: compound.id,
+      alpineSnow: compound.theme === 'alpineSnow',
+      inOuterCamp,
+      searchlightAlarmActive,
+    };
   };
 
   const dispatchDialogueSfx = (sfx: DialogueSfx | 'takedown' | 'radio_static') => {
@@ -723,6 +744,7 @@ export function createGameEngine(
     runStats.restoreSnapshot(snap.runStats);
     hitFlash = 0;
     focusBlend = 0;
+    searchlightAlarmTimer = 0;
     aimingLure = false;
     compoundAlert = 'Patrol';
     cameraRig.clearTrauma();
@@ -753,6 +775,7 @@ export function createGameEngine(
       built.setBreachWallOpen(b.def.wallId, false);
     }
     searchlightManager.reset();
+    searchlightAlarmTimer = 0;
     focusBlend = 0;
     lastFocusDepleted = false;
     hitFlash = 0;
@@ -1925,6 +1948,7 @@ export function createGameEngine(
       effectsVisual.setLurePreview(null, null);
       effectsVisual.update(lureSystem.projectiles, lureSystem.rings, upperOp, 0);
       audio.update({
+        ...buildMissionAudioFields(),
         insideBuilding: false,
         terminalDistance: Infinity,
         terminalDisabled: false,
@@ -2011,6 +2035,7 @@ export function createGameEngine(
         false,
       );
       audio.update({
+        ...buildMissionAudioFields(),
         insideBuilding: false,
         terminalDistance: Infinity,
         terminalDisabled: true,
@@ -2048,6 +2073,7 @@ export function createGameEngine(
         true,
       );
       audio.update({
+        ...buildMissionAudioFields(),
         insideBuilding: false,
         terminalDistance: Infinity,
         terminalDisabled: true,
@@ -2107,6 +2133,7 @@ export function createGameEngine(
       postProcessing.setImpactEffects(0, 0);
       setBgmDuck(pauseModal.isOpen() || settingsModal.isOpen() ? 'duck' : 'none');
       audio.update({
+        ...buildMissionAudioFields(),
         insideBuilding: lastLocationName !== 'EXTERIOR',
         terminalDistance: Infinity,
         terminalDisabled: false,
@@ -2544,8 +2571,10 @@ export function createGameEngine(
       },
       smokeSystem.getOccluders(),
     );
+    searchlightAlarmTimer = Math.max(0, searchlightAlarmTimer - simDt);
     for (const ev of slStep.dispatchEvents) {
       if (ev.alert) {
+        searchlightAlarmTimer = 6.0;
         const nearest = guardManager.dispatchNearestGuardTo(ev.x, ev.z, ev.floor, 26);
         if (nearest) {
           guardManager.dispatchGuard(nearest.id, ev.x, ev.z, true, ev.floor);
@@ -3229,12 +3258,12 @@ export function createGameEngine(
     }
 
     audio.update({
+      ...buildMissionAudioFields(),
       insideBuilding: insideBuildingName !== null,
       terminalDistance: nearestTermDist,
       terminalDisabled: anyTermDisabled,
       generatorDistance: nearestGenDist,
       firingRangeDistance: nearestRangeDist,
-      alpineSnow: compound.theme === 'alpineSnow',
       focusBlend,
       escalation: compoundAlert,
       globalAlarmActive: globalAlarmOn,

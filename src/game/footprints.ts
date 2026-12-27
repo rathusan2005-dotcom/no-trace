@@ -2,7 +2,7 @@ import type { FloorLevel } from '../types/compound';
 
 export const WALK_FOOTPRINT_FADE_SEC = 14.0;
 export const GUARD_FOOTPRINT_FADE_SEC = 10.0;
-export const FOOTPRINT_STRIDE_DIST = 0.72;
+export const FOOTPRINT_STRIDE_DIST = 0.62;
 export const MAX_FOOTPRINTS = 220;
 
 export type FootprintStance = 'crouch' | 'walk' | 'sprint';
@@ -82,8 +82,8 @@ export function createFootprintManager(): FootprintManager {
       playerLastZ = z;
       playerSide = playerSide === 1 ? -1 : 1;
 
-      const latX = Math.cos(yaw) * 0.14 * playerSide;
-      const latZ = -Math.sin(yaw) * 0.14 * playerSide;
+      const latX = Math.cos(yaw) * 0.17 * playerSide;
+      const latZ = -Math.sin(yaw) * 0.17 * playerSide;
       const print: SnowFootprint = {
         id: nextId++,
         x: x + latX,

@@ -10,7 +10,12 @@ export type SurfaceType = 'asphalt' | 'concrete' | 'metal' | 'snow';
 export type FootstepIntensity = 'crouch' | 'walk' | 'sprint' | 'drag';
 export type AudioRatingTone = 'no_trace' | 'unseen' | 'compromised';
 
+export type MissionMusicBank = 'm1' | 'm1_2' | 'm3' | 'm4';
+
 export interface AudioAmbienceState {
+  missionId?: string;
+  inOuterCamp?: boolean;
+  searchlightAlarmActive?: boolean;
   insideBuilding: boolean;
   terminalDistance: number;
   terminalDisabled: boolean;
@@ -24,6 +29,46 @@ export interface AudioAmbienceState {
   alive: boolean;
   extracted: boolean;
   dt: number;
+}
+
+export function resolveMissionMusicBank(
+  missionId?: string,
+  alpineSnow?: boolean,
+): MissionMusicBank {
+  if (missionId === 'saltgate-annex' || alpineSnow === true) {
+    return 'm3';
+  }
+  if (
+    missionId &&
+    /^(m4|mission[-_]?4)\b|voss|finale|ashfall|blackout|command|citadel|headquarters/i.test(
+      missionId,
+    )
+  ) {
+    return 'm4';
+  }
+  if (missionId === 'dockyard') {
+    return 'm1';
+  }
+  return 'm1_2';
+}
+
+export function computeM3StemTargetWeights(opts: {
+  escalation: EscalationState;
+  globalAlarmActive: boolean;
+  searchlightAlarmActive?: boolean;
+  inOuterCamp?: boolean;
+}): { calm: number; mid: number; alert: number } {
+  if (opts.globalAlarmActive || opts.searchlightAlarmActive || opts.escalation === 'Alert') {
+    return { calm: 0, mid: 0, alert: 1 };
+  }
+  if (
+    opts.inOuterCamp ||
+    opts.escalation === 'Suspicious' ||
+    opts.escalation === 'Investigating'
+  ) {
+    return { calm: 0, mid: 1, alert: 0 };
+  }
+  return { calm: 1, mid: 0, alert: 0 };
 }
 
 export interface GameAudioController {
@@ -317,21 +362,97 @@ export function createGameAudio(): GameAudioController {
   let alarmLoopGain: GainNode | null = null;
 
   // Lazy-streamed BGM elements (never block initial load; safe in SSR/Vitest)
+  let m1CalmBgm: HTMLAudioElement | null = null;
+  let m1TenseBgm: HTMLAudioElement | null = null;
   let stealthBgm: HTMLAudioElement | null = null;
+  let tenseBgm: HTMLAudioElement | null = null;
+  let m3CalmBgm: HTMLAudioElement | null = null;
+  let m3MidBgm: HTMLAudioElement | null = null;
+  let m3AlertBgm: HTMLAudioElement | null = null;
+  let m4CalmBgm: HTMLAudioElement | null = null;
+  let m4TenseBgm: HTMLAudioElement | null = null;
   let horrorBgm: HTMLAudioElement | null = null;
   let completeBgm: HTMLAudioElement | null = null;
   let bgmUnlocked = false;
   let completeBgmPlaying = false;
   let cutsceneBgmDuck: 'none' | 'duck' | 'silence' = 'none';
+  let tensionBlend = 0;
+  let m3CalmW = 1;
+  let m3MidW = 0;
+  let m3AlertW = 0;
 
-  const ensureBgmElements = () => {
+  const ensureM1Elements = () => {
+    if (disposed || typeof Audio === 'undefined') return;
+    if (!m1CalmBgm) {
+      m1CalmBgm = new Audio('/audio/bgm/m1_calm.mp3');
+      m1CalmBgm.loop = true;
+      m1CalmBgm.preload = 'none';
+      m1CalmBgm.volume = 0;
+    }
+    if (!m1TenseBgm) {
+      m1TenseBgm = new Audio('/audio/bgm/m1_tense.mp3');
+      m1TenseBgm.loop = true;
+      m1TenseBgm.preload = 'none';
+      m1TenseBgm.volume = 0;
+    }
+  };
+
+  const ensureM12Elements = () => {
     if (disposed || typeof Audio === 'undefined') return;
     if (!stealthBgm) {
-      stealthBgm = new Audio('/audio/bgm/mission_stealth.mp3');
+      stealthBgm = new Audio('/audio/bgm/m1_2_calm.mp3');
       stealthBgm.loop = true;
       stealthBgm.preload = 'none';
       stealthBgm.volume = 0;
     }
+    if (!tenseBgm) {
+      tenseBgm = new Audio('/audio/bgm/m1_2_tense.mp3');
+      tenseBgm.loop = true;
+      tenseBgm.preload = 'none';
+      tenseBgm.volume = 0;
+    }
+  };
+
+  const ensureM3Elements = () => {
+    if (disposed || typeof Audio === 'undefined') return;
+    if (!m3CalmBgm) {
+      m3CalmBgm = new Audio('/audio/bgm/m3_calm.mp3');
+      m3CalmBgm.loop = true;
+      m3CalmBgm.preload = 'none';
+      m3CalmBgm.volume = 0;
+    }
+    if (!m3MidBgm) {
+      m3MidBgm = new Audio('/audio/bgm/m3_mid.mp3');
+      m3MidBgm.loop = true;
+      m3MidBgm.preload = 'none';
+      m3MidBgm.volume = 0;
+    }
+    if (!m3AlertBgm) {
+      m3AlertBgm = new Audio('/audio/bgm/m3_alert.mp3');
+      m3AlertBgm.loop = true;
+      m3AlertBgm.preload = 'none';
+      m3AlertBgm.volume = 0;
+    }
+  };
+
+  const ensureM4Elements = () => {
+    if (disposed || typeof Audio === 'undefined') return;
+    if (!m4CalmBgm) {
+      m4CalmBgm = new Audio('/audio/bgm/m4_calm.mp3');
+      m4CalmBgm.loop = true;
+      m4CalmBgm.preload = 'none';
+      m4CalmBgm.volume = 0;
+    }
+    if (!m4TenseBgm) {
+      m4TenseBgm = new Audio('/audio/bgm/m4_tense.mp3');
+      m4TenseBgm.loop = true;
+      m4TenseBgm.preload = 'none';
+      m4TenseBgm.volume = 0;
+    }
+  };
+
+  const ensureBgmElements = () => {
+    if (disposed || typeof Audio === 'undefined') return;
     if (!horrorBgm) {
       horrorBgm = new Audio('/audio/bgm/horror_ambience.mp3');
       horrorBgm.loop = true;
@@ -346,15 +467,60 @@ export function createGameAudio(): GameAudioController {
     }
   };
 
-  const lerpBgmVolume = (el: HTMLAudioElement | null, target: number, dt: number) => {
+  const pauseAllMissionStems = () => {
+    stealthBgm?.pause();
+    tenseBgm?.pause();
+    m3CalmBgm?.pause();
+    m3MidBgm?.pause();
+    m3AlertBgm?.pause();
+    m1CalmBgm?.pause();
+    m1TenseBgm?.pause();
+    m4CalmBgm?.pause();
+    m4TenseBgm?.pause();
+  };
+
+  const syncStemToLeader = (leader: HTMLAudioElement | null, follower: HTMLAudioElement | null) => {
+    if (!leader || !follower || leader.paused) return;
+    if (follower.paused) {
+      if (Number.isFinite(leader.currentTime)) {
+        try {
+          follower.currentTime = leader.currentTime;
+        } catch {
+          // Ignore seek errors before metadata loads
+        }
+      }
+      return;
+    }
+    const drift = Math.abs(follower.currentTime - leader.currentTime);
+    if (drift > 0.08 && Number.isFinite(leader.currentTime)) {
+      try {
+        follower.currentTime = leader.currentTime;
+      } catch {
+        // Ignore seek errors before metadata loads
+      }
+    }
+  };
+
+  const lerpBgmVolume = (
+    el: HTMLAudioElement | null,
+    target: number,
+    dt: number,
+    keepPlaying = false,
+  ) => {
     if (!el) return;
     const clamped = Math.max(0, Math.min(1, target));
     const speed = clamped > el.volume ? 1.1 : 2.2;
     const next = el.volume + (clamped - el.volume) * Math.min(1, dt * speed);
     el.volume = Math.abs(next - clamped) < 0.002 ? clamped : next;
-    if (clamped > 0 && el.paused && bgmUnlocked && !muted) {
+    if (
+      bgmUnlocked &&
+      !muted &&
+      musicVolume > 0.001 &&
+      (clamped > 0 || keepPlaying) &&
+      el.paused
+    ) {
       void el.play().catch(() => {});
-    } else if (clamped === 0 && el.volume === 0 && !el.paused) {
+    } else if (!keepPlaying && clamped === 0 && el.volume === 0 && !el.paused) {
       el.pause();
     }
   };
@@ -952,14 +1118,13 @@ export function createGameAudio(): GameAudioController {
       const clamped = Number.isFinite(vol) ? Math.max(0, Math.min(1, vol)) : musicVolume;
       musicVolume = clamped;
       if (musicVolume <= 0.001) {
-        stealthBgm?.pause();
+        pauseAllMissionStems();
         horrorBgm?.pause();
         completeBgm?.pause();
       } else if (bgmUnlocked && !muted) {
         if (completeBgmPlaying) {
           void completeBgm?.play().catch(() => {});
         } else {
-          void stealthBgm?.play().catch(() => {});
           void horrorBgm?.play().catch(() => {});
         }
       }
@@ -976,9 +1141,6 @@ export function createGameAudio(): GameAudioController {
       bgmUnlocked = true;
       ensureBgmElements();
       if (!muted && !completeBgmPlaying) {
-        if (stealthBgm && stealthBgm.paused) {
-          void stealthBgm.play().catch(() => {});
-        }
         if (horrorBgm && horrorBgm.paused) {
           void horrorBgm.play().catch(() => {});
         }
@@ -991,14 +1153,13 @@ export function createGameAudio(): GameAudioController {
       writeStoredMute(muted);
       applyMuteGain();
       if (muted) {
-        stealthBgm?.pause();
+        pauseAllMissionStems();
         horrorBgm?.pause();
         completeBgm?.pause();
       } else if (bgmUnlocked) {
         if (completeBgmPlaying) {
           void completeBgm?.play().catch(() => {});
         } else {
-          void stealthBgm?.play().catch(() => {});
           void horrorBgm?.play().catch(() => {});
         }
       }
@@ -1009,14 +1170,13 @@ export function createGameAudio(): GameAudioController {
       writeStoredMute(muted);
       applyMuteGain();
       if (muted) {
-        stealthBgm?.pause();
+        pauseAllMissionStems();
         horrorBgm?.pause();
         completeBgm?.pause();
       } else if (bgmUnlocked) {
         if (completeBgmPlaying) {
           void completeBgm?.play().catch(() => {});
         } else {
-          void stealthBgm?.play().catch(() => {});
           void horrorBgm?.play().catch(() => {});
         }
       }
@@ -1027,6 +1187,10 @@ export function createGameAudio(): GameAudioController {
       lastEscalation = 'Patrol';
       alarmTimer = 0;
       heartbeatTimer = 0;
+      tensionBlend = 0;
+      m3CalmW = 1;
+      m3MidW = 0;
+      m3AlertW = 0;
       completeBgmPlaying = false;
       cutsceneBgmDuck = 'none';
       stopAlarmLoop();
@@ -1036,7 +1200,6 @@ export function createGameAudio(): GameAudioController {
         completeBgm.volume = 0;
       }
       if (bgmUnlocked && !muted) {
-        if (stealthBgm && stealthBgm.paused) void stealthBgm.play().catch(() => {});
         if (horrorBgm && horrorBgm.paused) void horrorBgm.play().catch(() => {});
       }
     },
@@ -1084,8 +1247,9 @@ export function createGameAudio(): GameAudioController {
         }
       }
 
-      // Lazy-streamed BGM: stealth bed + subtle horror drone underneath, noir jazz on completion
+      // Lazy-streamed BGM: mission-bank sample-locked stems + subtle horror drone underneath, noir jazz on completion
       if (bgmUnlocked && !disposed) {
+        const bank = resolveMissionMusicBank(state.missionId, state.alpineSnow);
         const duckScale =
           cutsceneBgmDuck === 'silence'
             ? 0
@@ -1093,18 +1257,109 @@ export function createGameAudio(): GameAudioController {
               ? 0.32
               : 1.0;
         const effectiveMusic = musicVolume * duckScale;
-        const stealthTarget =
-          (muted || !state.alive || state.extracted
-            ? 0
-            : state.globalAlarmActive
-              ? 0.11
-              : state.insideBuilding
-                ? 0.17
-                : 0.22) * effectiveMusic;
+        const musicActive =
+          !muted &&
+          musicVolume > 0.001 &&
+          state.alive &&
+          !state.extracted &&
+          !completeBgmPlaying;
+        const tensionGoal = state.globalAlarmActive || state.escalation === 'Alert'
+          ? 1.0
+          : state.escalation === 'Investigating'
+            ? 0.55
+            : state.escalation === 'Suspicious'
+              ? 0.35
+              : 0.0;
+        const blendSpeed = tensionGoal > tensionBlend ? 1.8 : 0.65;
+        tensionBlend += (tensionGoal - tensionBlend) * Math.min(1, dt * blendSpeed);
+        if (Math.abs(tensionBlend - tensionGoal) < 0.005) tensionBlend = tensionGoal;
+
+        const baseLevel = (state.insideBuilding ? 0.19 : 0.24) * effectiveMusic;
+
+        if (bank === 'm1') {
+          // Mission 1 (The Dockyard): "No Trace" ↔ "Hunted Layer" 2-stem crossfade
+          ensureM1Elements();
+          lerpBgmVolume(stealthBgm, 0, dt, false);
+          lerpBgmVolume(tenseBgm, 0, dt, false);
+          lerpBgmVolume(m3CalmBgm, 0, dt, false);
+          lerpBgmVolume(m3MidBgm, 0, dt, false);
+          lerpBgmVolume(m3AlertBgm, 0, dt, false);
+          lerpBgmVolume(m4CalmBgm, 0, dt, false);
+          lerpBgmVolume(m4TenseBgm, 0, dt, false);
+          if (musicActive) {
+            syncStemToLeader(m1CalmBgm, m1TenseBgm);
+          }
+          lerpBgmVolume(m1CalmBgm, musicActive ? baseLevel * (1 - tensionBlend * 0.92) : 0, dt, musicActive);
+          lerpBgmVolume(m1TenseBgm, musicActive ? baseLevel * 1.08 * tensionBlend : 0, dt, musicActive);
+        } else if (bank === 'm3') {
+          // Mission 3 (Saltgate Annex): 3-stem sample-locked vertical crossfade
+          ensureM3Elements();
+          lerpBgmVolume(m1CalmBgm, 0, dt, false);
+          lerpBgmVolume(m1TenseBgm, 0, dt, false);
+          lerpBgmVolume(stealthBgm, 0, dt, false);
+          lerpBgmVolume(tenseBgm, 0, dt, false);
+          lerpBgmVolume(m4CalmBgm, 0, dt, false);
+          lerpBgmVolume(m4TenseBgm, 0, dt, false);
+
+          const targets = computeM3StemTargetWeights({
+            escalation: state.escalation,
+            globalAlarmActive: state.globalAlarmActive,
+            searchlightAlarmActive: state.searchlightAlarmActive,
+            inOuterCamp: state.inOuterCamp,
+          });
+          const calmSpeed = targets.calm > m3CalmW ? 0.65 : 0.9;
+          const midSpeed = targets.mid > m3MidW ? 1.2 : 0.65;
+          const alertSpeed = targets.alert > m3AlertW ? 2.4 : 0.65;
+          m3CalmW += (targets.calm - m3CalmW) * Math.min(1, dt * calmSpeed);
+          m3MidW += (targets.mid - m3MidW) * Math.min(1, dt * midSpeed);
+          m3AlertW += (targets.alert - m3AlertW) * Math.min(1, dt * alertSpeed);
+          if (Math.abs(m3CalmW - targets.calm) < 0.005) m3CalmW = targets.calm;
+          if (Math.abs(m3MidW - targets.mid) < 0.005) m3MidW = targets.mid;
+          if (Math.abs(m3AlertW - targets.alert) < 0.005) m3AlertW = targets.alert;
+
+          if (musicActive) {
+            syncStemToLeader(m3CalmBgm, m3MidBgm);
+            syncStemToLeader(m3CalmBgm, m3AlertBgm);
+          }
+          lerpBgmVolume(m3CalmBgm, musicActive ? baseLevel * m3CalmW : 0, dt, musicActive);
+          lerpBgmVolume(m3MidBgm, musicActive ? baseLevel * 1.04 * m3MidW : 0, dt, musicActive);
+          lerpBgmVolume(m3AlertBgm, musicActive ? baseLevel * 1.12 * m3AlertW : 0, dt, musicActive);
+        } else if (bank === 'm4') {
+          // Mission 4: 2-stem Calm ↔ Tense crossfade
+          ensureM4Elements();
+          lerpBgmVolume(m1CalmBgm, 0, dt, false);
+          lerpBgmVolume(m1TenseBgm, 0, dt, false);
+          lerpBgmVolume(stealthBgm, 0, dt, false);
+          lerpBgmVolume(tenseBgm, 0, dt, false);
+          lerpBgmVolume(m3CalmBgm, 0, dt, false);
+          lerpBgmVolume(m3MidBgm, 0, dt, false);
+          lerpBgmVolume(m3AlertBgm, 0, dt, false);
+          if (musicActive) {
+            syncStemToLeader(m4CalmBgm, m4TenseBgm);
+          }
+          lerpBgmVolume(m4CalmBgm, musicActive ? baseLevel * (1 - tensionBlend * 0.92) : 0, dt, musicActive);
+          lerpBgmVolume(m4TenseBgm, musicActive ? baseLevel * 1.08 * tensionBlend : 0, dt, musicActive);
+        } else {
+          // Mission 2 (Smuggler's Haven): 2-stem Calm ↔ Tense crossfade
+          ensureM12Elements();
+          lerpBgmVolume(m1CalmBgm, 0, dt, false);
+          lerpBgmVolume(m1TenseBgm, 0, dt, false);
+          lerpBgmVolume(m3CalmBgm, 0, dt, false);
+          lerpBgmVolume(m3MidBgm, 0, dt, false);
+          lerpBgmVolume(m3AlertBgm, 0, dt, false);
+          lerpBgmVolume(m4CalmBgm, 0, dt, false);
+          lerpBgmVolume(m4TenseBgm, 0, dt, false);
+          if (musicActive) {
+            syncStemToLeader(stealthBgm, tenseBgm);
+          }
+          lerpBgmVolume(stealthBgm, musicActive ? baseLevel * (1 - tensionBlend * 0.92) : 0, dt, musicActive);
+          lerpBgmVolume(tenseBgm, musicActive ? baseLevel * 1.08 * tensionBlend : 0, dt, musicActive);
+        }
+
         const horrorTarget =
           (muted || !state.alive || state.extracted
             ? 0
-            : state.alpineSnow
+            : state.alpineSnow || bank === 'm3'
               ? state.globalAlarmActive
                 ? 0.14
                 : state.insideBuilding
@@ -1115,7 +1370,6 @@ export function createGameAudio(): GameAudioController {
                 : 0.065) * effectiveMusic;
         const completeTarget =
           (muted || !state.extracted || !completeBgmPlaying ? 0 : 0.34) * effectiveMusic;
-        lerpBgmVolume(stealthBgm, stealthTarget, dt);
         lerpBgmVolume(horrorBgm, horrorTarget, dt);
         lerpBgmVolume(completeBgm, completeTarget, dt);
       }
@@ -2358,6 +2612,14 @@ export function createGameAudio(): GameAudioController {
       cutsceneBgmDuck = mode;
       if (mode === 'silence') {
         if (stealthBgm) stealthBgm.volume = 0;
+        if (tenseBgm) tenseBgm.volume = 0;
+        if (m3CalmBgm) m3CalmBgm.volume = 0;
+        if (m3MidBgm) m3MidBgm.volume = 0;
+        if (m3AlertBgm) m3AlertBgm.volume = 0;
+        if (m1CalmBgm) m1CalmBgm.volume = 0;
+        if (m1TenseBgm) m1TenseBgm.volume = 0;
+        if (m4CalmBgm) m4CalmBgm.volume = 0;
+        if (m4TenseBgm) m4TenseBgm.volume = 0;
         if (horrorBgm) horrorBgm.volume = 0;
         if (completeBgm) completeBgm.volume = 0;
       }
@@ -2366,6 +2628,9 @@ export function createGameAudio(): GameAudioController {
     playExtraction(rating, suppressCompleteBgm = false) {
       completeBgmPlaying = !suppressCompleteBgm;
       ensureBgmElements();
+      if (!suppressCompleteBgm) {
+        pauseAllMissionStems();
+      }
       if (completeBgm && !suppressCompleteBgm && bgmUnlocked && !muted) {
         completeBgm.currentTime = 0;
         void completeBgm.play().catch(() => {});
@@ -2453,6 +2718,46 @@ export function createGameAudio(): GameAudioController {
         stealthBgm.pause();
         stealthBgm.src = '';
         stealthBgm = null;
+      }
+      if (tenseBgm) {
+        tenseBgm.pause();
+        tenseBgm.src = '';
+        tenseBgm = null;
+      }
+      if (m3CalmBgm) {
+        m3CalmBgm.pause();
+        m3CalmBgm.src = '';
+        m3CalmBgm = null;
+      }
+      if (m3MidBgm) {
+        m3MidBgm.pause();
+        m3MidBgm.src = '';
+        m3MidBgm = null;
+      }
+      if (m3AlertBgm) {
+        m3AlertBgm.pause();
+        m3AlertBgm.src = '';
+        m3AlertBgm = null;
+      }
+      if (m1CalmBgm) {
+        m1CalmBgm.pause();
+        m1CalmBgm.src = '';
+        m1CalmBgm = null;
+      }
+      if (m1TenseBgm) {
+        m1TenseBgm.pause();
+        m1TenseBgm.src = '';
+        m1TenseBgm = null;
+      }
+      if (m4CalmBgm) {
+        m4CalmBgm.pause();
+        m4CalmBgm.src = '';
+        m4CalmBgm = null;
+      }
+      if (m4TenseBgm) {
+        m4TenseBgm.pause();
+        m4TenseBgm.src = '';
+        m4TenseBgm = null;
       }
       if (horrorBgm) {
         horrorBgm.pause();

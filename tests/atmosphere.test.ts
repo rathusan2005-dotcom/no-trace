@@ -48,28 +48,80 @@ describe('createAtmosphereSystem', () => {
     const atm = createAtmosphereSystem(snowCompound);
     expect(atm.root.getObjectByName('snow-flakes')).toBeInstanceOf(THREE.InstancedMesh);
     expect(atm.root.getObjectByName('cold-breath-puffs')).toBeInstanceOf(THREE.InstancedMesh);
-    expect(atm.root.getObjectByName('snow-footprints')).toBeInstanceOf(THREE.InstancedMesh);
+    const fpMesh = atm.root.getObjectByName('snow-footprints') as THREE.InstancedMesh;
+    const rimMesh = atm.root.getObjectByName('snow-footprints-sprint-rim') as THREE.InstancedMesh;
+    expect(fpMesh).toBeInstanceOf(THREE.InstancedMesh);
+    expect(rimMesh).toBeInstanceOf(THREE.InstancedMesh);
     expect(atm.root.getObjectByName('puddle-ripples')?.visible).toBe(false);
     expect(() =>
       atm.update(0, 0, 0.016, [{ x: 0, y: 1.5, z: 0, yaw: 0, cold: true }]),
     ).not.toThrow();
-    expect(() =>
-      atm.syncFootprints([
-        {
-          id: 1,
-          x: 0,
-          z: 0,
-          yaw: 0,
-          floor: 0,
-          permanent: true,
-          age: 0,
-          fadeSec: 14,
-          isPlayer: true,
-          side: 1,
-          opacity: 0.85,
-        },
-      ]),
-    ).not.toThrow();
+
+    atm.syncFootprints([
+      {
+        id: 1,
+        x: 2,
+        z: 3,
+        yaw: 0,
+        floor: 0,
+        permanent: true,
+        age: 0,
+        fadeSec: 14,
+        isPlayer: true,
+        side: 1,
+        opacity: 0.85,
+      },
+      {
+        id: 2,
+        x: 4,
+        z: 5,
+        yaw: 0,
+        floor: 0,
+        permanent: false,
+        age: 0,
+        fadeSec: 14,
+        isPlayer: true,
+        side: -1,
+        opacity: 0.65,
+      },
+    ]);
+
+    const mat = new THREE.Matrix4();
+    const pos = new THREE.Vector3();
+    const quat = new THREE.Quaternion();
+    const scale = new THREE.Vector3();
+
+    // Permanent sprint print sits cleanly above snow with rim enabled
+    fpMesh.getMatrixAt(0, mat);
+    mat.decompose(pos, quat, scale);
+    expect(pos.y).toBeGreaterThanOrEqual(0.04);
+    expect(scale.x).toBeGreaterThan(1.0);
+
+    rimMesh.getMatrixAt(0, mat);
+    mat.decompose(pos, quat, scale);
+    expect(pos.y).toBeGreaterThanOrEqual(0.04);
+    expect(scale.x).toBeGreaterThan(1.0);
+
+    // Non-permanent walk print sits above snow with rim hidden
+    fpMesh.getMatrixAt(1, mat);
+    mat.decompose(pos, quat, scale);
+    expect(pos.y).toBeGreaterThanOrEqual(0.04);
+    expect(scale.x).toBeGreaterThan(0.5);
+
+    rimMesh.getMatrixAt(1, mat);
+    mat.decompose(pos, quat, scale);
+    expect(scale.x).toBe(0);
+    expect(pos.y).toBeLessThan(0);
+
+    // Empty sync clears both meshes
+    atm.syncFootprints([]);
+    fpMesh.getMatrixAt(0, mat);
+    mat.decompose(pos, quat, scale);
+    expect(scale.x).toBe(0);
+    rimMesh.getMatrixAt(0, mat);
+    mat.decompose(pos, quat, scale);
+    expect(scale.x).toBe(0);
+
     atm.dispose();
   });
 });
