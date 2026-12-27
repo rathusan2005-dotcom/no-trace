@@ -1,0 +1,45 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import dockyardRaw from '../src/compounds/dockyard.json';
+import { createAtmosphereSystem } from '../src/scene/atmosphere';
+import type { CompoundData } from '../src/types/compound';
+
+const dockyard = dockyardRaw as unknown as CompoundData;
+
+describe('createAtmosphereSystem', () => {
+  it('creates rain-streaks, puddle-ripples, and atmosphere-motes with expected types', () => {
+    const atm = createAtmosphereSystem(dockyard);
+    const rain = atm.root.getObjectByName('rain-streaks');
+    const ripples = atm.root.getObjectByName('puddle-ripples');
+    const motes = atm.root.getObjectByName('atmosphere-motes');
+
+    expect(rain).toBeInstanceOf(THREE.InstancedMesh);
+    expect(ripples).toBeInstanceOf(THREE.InstancedMesh);
+    expect(motes).toBeInstanceOf(THREE.Points);
+    atm.dispose();
+  });
+
+  it('updates cleanly for 30 frames and keeps every puddle ripple outside building footprints', () => {
+    const atm = createAtmosphereSystem(dockyard);
+    const ripples = atm.root.getObjectByName('puddle-ripples') as THREE.InstancedMesh;
+    const mat = new THREE.Matrix4();
+    const pos = new THREE.Vector3();
+
+    for (let f = 0; f < 30; f++) {
+      expect(() => atm.update(0, 0, 0.016)).not.toThrow();
+    }
+
+    for (let i = 0; i < ripples.count; i++) {
+      ripples.getMatrixAt(i, mat);
+      pos.setFromMatrixPosition(mat);
+      for (const b of dockyard.buildings) {
+        const fp = b.footprint;
+        const inside =
+          pos.x >= fp.minX && pos.x <= fp.maxX && pos.z >= fp.minZ && pos.z <= fp.maxZ;
+        expect(inside, `ripple ${i} landed inside ${b.id} at (${pos.x}, ${pos.z})`).toBe(false);
+      }
+    }
+
+    atm.dispose();
+  });
+});

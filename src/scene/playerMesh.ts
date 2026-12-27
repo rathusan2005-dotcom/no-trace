@@ -59,6 +59,8 @@ export function createPlayerMesh(): PlayerVisual {
   });
   const shoulderMat = new THREE.MeshStandardMaterial({
     color: 0x2a3946,
+    emissive: 0x162430,
+    emissiveIntensity: 0.45,
     roughness: 0.65,
     metalness: 0.2,
   });

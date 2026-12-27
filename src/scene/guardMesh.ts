@@ -251,13 +251,31 @@ export function createGuardVisual(guardId: string): GuardVisual {
     new THREE.MeshStandardMaterial({ color: 0x1a2028, roughness: 0.78, metalness: 0.14 }),
   );
   const vestMat = registerMat(
-    new THREE.MeshStandardMaterial({ color: 0x2c343d, roughness: 0.68, metalness: 0.24 }),
+    new THREE.MeshStandardMaterial({
+      color: 0x2c343d,
+      emissive: 0x162430,
+      emissiveIntensity: 0.42,
+      roughness: 0.68,
+      metalness: 0.24,
+    }),
   );
   const trimMat = registerMat(
-    new THREE.MeshStandardMaterial({ color: 0x7a3430, roughness: 0.62, metalness: 0.2 }),
+    new THREE.MeshStandardMaterial({
+      color: 0x7a3430,
+      emissive: 0x2a1012,
+      emissiveIntensity: 0.35,
+      roughness: 0.62,
+      metalness: 0.2,
+    }),
   );
   const helmetMat = registerMat(
-    new THREE.MeshStandardMaterial({ color: 0x202730, roughness: 0.52, metalness: 0.35 }),
+    new THREE.MeshStandardMaterial({
+      color: 0x202730,
+      emissive: 0x162430,
+      emissiveIntensity: 0.38,
+      roughness: 0.52,
+      metalness: 0.35,
+    }),
   );
   const visorMat = registerMat(
     new THREE.MeshBasicMaterial({ color: 0x7cc8d8 }),
