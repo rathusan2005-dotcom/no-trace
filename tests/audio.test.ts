@@ -26,6 +26,14 @@ describe('audio', () => {
 
     // Upper floor (2F)
     expect(detectPlayerSurface(insideX, insideZ, 3.2, 1, dockyard)).toBe('metal');
+
+    // Alpine snow exterior detects 'snow' while interior stays 'concrete'
+    const snowCompound: CompoundData = {
+      ...dockyard,
+      theme: 'alpineSnow',
+    };
+    expect(detectPlayerSurface(dockyard.spawn.x, dockyard.spawn.z, 0, 0, snowCompound)).toBe('snow');
+    expect(detectPlayerSurface(insideX, insideZ, 0, 0, snowCompound)).toBe('concrete');
   });
 
   it('safely no-ops in headless/Node environments and tracks mute state', () => {
@@ -80,6 +88,15 @@ describe('audio', () => {
       audio.playCrtStatic();
       audio.playRadioClick();
       audio.playRadioStatic();
+      audio.playWireSnip();
+      audio.playLighterFlick();
+      audio.playFuseSizzle();
+      audio.playSmallExplosion();
+      audio.playFirstAidHeal();
+      audio.playMercyHush();
+      audio.playSniperShot();
+      audio.playDroneToggle(true);
+      audio.playDroneToggle(false);
       audio.setCutsceneBgmDuck('duck');
       audio.setCutsceneBgmDuck('silence');
       audio.setCutsceneBgmDuck('none');

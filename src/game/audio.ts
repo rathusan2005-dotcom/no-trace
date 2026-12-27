@@ -6,7 +6,7 @@ import type {
   VoiceId,
 } from '../types/compound';
 
-export type SurfaceType = 'asphalt' | 'concrete' | 'metal';
+export type SurfaceType = 'asphalt' | 'concrete' | 'metal' | 'snow';
 export type FootstepIntensity = 'crouch' | 'walk' | 'sprint' | 'drag';
 export type AudioRatingTone = 'no_trace' | 'unseen' | 'compromised';
 
@@ -15,6 +15,8 @@ export interface AudioAmbienceState {
   terminalDistance: number;
   terminalDisabled: boolean;
   generatorDistance?: number;
+  firingRangeDistance?: number;
+  alpineSnow?: boolean;
   focusBlend: number;
   escalation: EscalationState;
   globalAlarmActive: boolean;
@@ -70,6 +72,14 @@ export interface GameAudioController {
   playCrtStatic(): void;
   playRadioClick(): void;
   playRadioStatic(): void;
+  playWireSnip(): void;
+  playLighterFlick(): void;
+  playFuseSizzle(): void;
+  playSmallExplosion(): void;
+  playFirstAidHeal(): void;
+  playMercyHush(): void;
+  playSniperShot(): void;
+  playDroneToggle(active: boolean): void;
   setCutsceneBgmDuck(mode: 'none' | 'duck' | 'silence'): void;
   playExtraction(rating: AudioRatingTone, suppressCompleteBgm?: boolean): void;
   dispose(): void;
@@ -88,7 +98,7 @@ export function detectPlayerSurface(
   z: number,
   y: number,
   floor: FloorLevel,
-  compound: Pick<CompoundData, 'buildings' | 'ramps'>,
+  compound: Pick<CompoundData, 'buildings' | 'ramps' | 'groundZones' | 'theme'>,
 ): SurfaceType {
   if (floor === 1 || y > 0.12) {
     return 'metal';
@@ -103,6 +113,17 @@ export function detectPlayerSurface(
     if (x >= fp.minX && x <= fp.maxX && z >= fp.minZ && z <= fp.maxZ) {
       return 'concrete';
     }
+  }
+  for (const gz of compound.groundZones ?? []) {
+    if (gz.material !== 'snowPacked' && gz.material !== 'snowDrift') continue;
+    const hw = gz.width * 0.5;
+    const hd = gz.depth * 0.5;
+    if (x >= gz.x - hw && x <= gz.x + hw && z >= gz.z - hd && z <= gz.z + hd) {
+      return 'snow';
+    }
+  }
+  if (compound.theme === 'alpineSnow') {
+    return 'snow';
   }
   return 'asphalt';
 }
@@ -176,6 +197,8 @@ const SAMPLE_MANIFEST = {
   heartbeat: ['/audio/heartbeat.mp3'],
   alarm_siren: ['/audio/alarm_siren.mp3'],
   rain_loop: ['/audio/rain_loop.mp3'],
+  explosion_small: ['/audio/explosion_small.mp3'],
+  firing_range_loop: ['/audio/firing_range_loop.mp3'],
 } as const;
 
 type SampleGroup = keyof typeof SAMPLE_MANIFEST;
@@ -338,6 +361,7 @@ export function createGameAudio(): GameAudioController {
 
   // Timers & state trackers (driven by update(dt))
   let foghornTimer = 7 + Math.random() * 10;
+  let firingRangeTimer = 0.8;
   let alarmTimer = 0;
   let heartbeatTimer = 0;
   let lastEscalation: EscalationState = 'Patrol';
@@ -1023,10 +1047,20 @@ export function createGameAudio(): GameAudioController {
       // Modulate continuous ambience if AudioContext is running
       if (ctx && ctx.state === 'running' && rainFilter && rainGain && humGain && focusFilter) {
         const now = ctx.currentTime;
-        const targetRainCutoff = state.insideBuilding ? 520 : 1620;
-        const targetRainGain = state.insideBuilding
-          ? realRainSource ? 0.14 : 0.036
-          : realRainSource ? 0.28 : 0.068;
+        const targetRainCutoff = state.alpineSnow
+          ? state.insideBuilding
+            ? 320
+            : 680
+          : state.insideBuilding
+            ? 520
+            : 1620;
+        const targetRainGain = state.alpineSnow
+          ? state.insideBuilding
+            ? 0.045
+            : 0.085
+          : state.insideBuilding
+            ? realRainSource ? 0.14 : 0.036
+            : realRainSource ? 0.28 : 0.068;
         rainFilter.frequency.setTargetAtTime(targetRainCutoff, now, 0.22);
         rainGain.gain.setTargetAtTime(targetRainGain, now, 0.22);
 
@@ -1070,9 +1104,15 @@ export function createGameAudio(): GameAudioController {
         const horrorTarget =
           (muted || !state.alive || state.extracted
             ? 0
-            : state.insideBuilding
-              ? 0.11
-              : 0.065) * effectiveMusic;
+            : state.alpineSnow
+              ? state.globalAlarmActive
+                ? 0.14
+                : state.insideBuilding
+                  ? 0.22
+                  : 0.17
+              : state.insideBuilding
+                ? 0.11
+                : 0.065) * effectiveMusic;
         const completeTarget =
           (muted || !state.extracted || !completeBgmPlaying ? 0 : 0.34) * effectiveMusic;
         lerpBgmVolume(stealthBgm, stealthTarget, dt);
@@ -1080,13 +1120,36 @@ export function createGameAudio(): GameAudioController {
         lerpBgmVolume(completeBgm, completeTarget, dt);
       }
 
-      // Distant harbor foghorn timer
-      foghornTimer -= dt;
-      if (foghornTimer <= 0) {
-        if (!state.extracted) {
-          playHarborFoghorn(state.insideBuilding);
+      // Distant harbor foghorn timer (skip in Alpine mountain compounds)
+      if (!state.alpineSnow) {
+        foghornTimer -= dt;
+        if (foghornTimer <= 0) {
+          if (!state.extracted) {
+            playHarborFoghorn(state.insideBuilding);
+          }
+          foghornTimer = 18 + Math.random() * 14;
         }
-        foghornTimer = 18 + Math.random() * 14;
+      }
+
+      // Spatialized distant Firing Range cadence (acoustic mask zone cue)
+      const rangeDist = state.firingRangeDistance ?? Infinity;
+      if (state.alive && !state.extracted && rangeDist < 34) {
+        firingRangeTimer -= dt;
+        if (firingRangeTimer <= 0) {
+          const audio = canSpawnVoice();
+          if (audio && sfxGain) {
+            const prox = Math.pow(Math.max(0, 1 - rangeDist / 34), 1.35);
+            const g = (state.insideBuilding ? 0.16 : 0.34) * prox;
+            playSample(audio, sfxGain, 'firing_range_loop', {
+              gain: Math.max(0.02, g),
+              rateJitter: 0.03,
+              lowpass: state.insideBuilding ? 900 : 1850,
+            });
+          }
+          firingRangeTimer = 5.0;
+        }
+      } else {
+        firingRangeTimer = 0.4;
       }
 
       // Reactive escalation stings
@@ -1153,7 +1216,9 @@ export function createGameAudio(): GameAudioController {
           ? 'footstep_metal'
           : surface === 'concrete'
             ? 'footstep_concrete'
-            : 'footstep_asphalt';
+            : surface === 'snow'
+              ? 'footstep_snow'
+              : 'footstep_asphalt';
       if (
         playSample(audio, sfxGain, sampleGroup, {
           gain: sampleVolMap[intensity],
@@ -2162,6 +2227,130 @@ export function createGameAudio(): GameAudioController {
         filterType: 'bandpass',
         freq: 2100,
         q: 1.5,
+      });
+    },
+
+    playWireSnip() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      playTone(audio, sfxGain, {
+        duration: 0.08,
+        type: 'sawtooth',
+        freqStart: 2200,
+        freqEnd: 780,
+        gain: 0.075,
+        attack: 0.002,
+        lowpass: 4200,
+      });
+      playNoiseBurst(audio, sfxGain, {
+        duration: 0.06,
+        gain: 0.08,
+        filterType: 'highpass',
+        freq: 2600,
+      });
+    },
+
+    playLighterFlick() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      playNoiseBurst(audio, sfxGain, {
+        duration: 0.075,
+        gain: 0.07,
+        filterType: 'bandpass',
+        freq: 3200,
+        q: 2.2,
+      });
+    },
+
+    playFuseSizzle() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      playNoiseBurst(audio, sfxGain, {
+        duration: 0.85,
+        gain: 0.045,
+        filterType: 'bandpass',
+        freq: 4200,
+        freqEnd: 2800,
+        q: 1.4,
+      });
+    },
+
+    playSmallExplosion() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      if (playSample(audio, sfxGain, 'explosion_small', { gain: 0.82, rateJitter: 0.04 })) {
+        return;
+      }
+      playTone(audio, sfxGain, {
+        duration: 0.55,
+        type: 'sine',
+        freqStart: 120,
+        freqEnd: 28,
+        gain: 0.34,
+        attack: 0.004,
+      });
+      playNoiseBurst(audio, sfxGain, {
+        duration: 0.65,
+        gain: 0.25,
+        filterType: 'lowpass',
+        freq: 1400,
+        freqEnd: 220,
+      });
+    },
+
+    playFirstAidHeal() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      playSample(audio, sfxGain, 'cloth_rustle', { gain: 0.32, rateJitter: 0.05 });
+      playTone(audio, sfxGain, {
+        duration: 0.32,
+        type: 'triangle',
+        freqStart: 392,
+        freqEnd: 587.3,
+        gain: 0.055,
+        attack: 0.04,
+        lowpass: 1400,
+      });
+    },
+
+    playMercyHush() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      playSample(audio, sfxGain, 'cloth_rustle', { gain: 0.22, rate: 0.78, lowpass: 950 });
+      playNoiseBurst(audio, sfxGain, {
+        duration: 0.55,
+        gain: 0.032,
+        filterType: 'lowpass',
+        freq: 620,
+        freqEnd: 240,
+      });
+    },
+
+    playSniperShot() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      playSample(audio, sfxGain, 'silenced_pistol', { gain: 0.78, rate: 0.74, lowpass: 2400 });
+      playTone(audio, sfxGain, {
+        duration: 0.16,
+        type: 'sine',
+        freqStart: 165,
+        freqEnd: 46,
+        gain: 0.18,
+        attack: 0.003,
+      });
+    },
+
+    playDroneToggle(active) {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      playTone(audio, sfxGain, {
+        duration: 0.14,
+        type: 'triangle',
+        freqStart: active ? 420 : 680,
+        freqEnd: active ? 760 : 340,
+        gain: 0.05,
+        attack: 0.01,
+        lowpass: 1800,
       });
     },
 

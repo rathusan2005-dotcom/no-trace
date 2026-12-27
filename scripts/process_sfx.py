@@ -396,6 +396,41 @@ def main() -> None:
         extra_af="afade=t=in:st=0:d=0.15",
     )
 
+    # Saltgate Annex (M3): compact propane breach explosion + distant firing range loop
+    process_single(
+        src_dir / "182429__qubodup__explosion.flac",
+        "explosion_small.mp3", duration=1.15, fade_out=0.28, target_lufs=-13.5,
+        extra_af="lowpass=f=4800",
+    )
+    shot_a = src_dir / "427592__michorvath__9mm-pistol-shot.wav"
+    shot_b = src_dir / "699790__smillandwelson__p38-shot-7.ogg"
+    if shot_a.exists() and shot_b.exists():
+        fc_range = (
+            "[0:a]atrim=0:0.45,asetpts=PTS-STARTPTS,lowpass=f=950,highpass=f=120,volume=0.55[s1];"
+            "[1:a]atrim=0:0.45,asetpts=PTS-STARTPTS,lowpass=f=880,highpass=f=120,volume=0.50[s2];"
+            "[0:a]atrim=0:0.45,asetpts=PTS-STARTPTS,lowpass=f=920,highpass=f=120,volume=0.48[s3];"
+            "[1:a]atrim=0:0.45,asetpts=PTS-STARTPTS,lowpass=f=860,highpass=f=120,volume=0.52[s4];"
+            "[s1]adelay=400|400[d1];"
+            "[s2]adelay=1100|1100[d2];"
+            "[s3]adelay=1650|1650[d3];"
+            "[s4]adelay=3200|3200[d4];"
+            "[d1][d2][d3][d4]amix=inputs=4:duration=longest:normalize=0,"
+            "apad=pad_dur=1.4,atrim=0:5.0,"
+            "loudnorm=I=-22:TP=-2:LRA=11[out]"
+        )
+        run([
+            "ffmpeg", "-y",
+            "-i", str(shot_a),
+            "-i", str(shot_b),
+            "-filter_complex", fc_range,
+            "-map", "[out]",
+            "-ac", "1", "-ar", "44100",
+            "-codec:a", "libmp3lame", "-b:a", "64k",
+            str(OUT_DIR / "firing_range_loop.mp3"),
+        ])
+    else:
+        print("SKIP (missing): firing_range_loop.mp3 sources")
+
     files = sorted(OUT_DIR.glob("*.mp3"))
     total_kb = sum(f.stat().st_size for f in files) / 1024
     print(f"\nGenerated {len(files)} files ({total_kb:.1f} KB total):")
