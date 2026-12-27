@@ -7,8 +7,10 @@ import type {
   GuardSpawnDef,
   Vec2,
 } from '../types/compound';
+import { getAcousticMaskZoneAt } from './breakers';
 import { extractCompoundColliders, resolveCircleAABBs, sampleElevation } from './collision';
 import { canSeeAcrossDarkness } from './darkness';
+import type { SnowFootprint } from './footprints';
 import type { CompoundNavGrids, NavWaypoint } from './navGrid';
 import { buildCompoundNavGrids } from './navGrid';
 import {
@@ -21,6 +23,7 @@ export const GUARD_RADIUS = 0.42;
 export const GUARD_FOV_RAD = (72 * Math.PI) / 180;
 export const GUARD_SIGHT_RANGE = 11.5;
 export const GUARD_FIRE_RANGE = 12.2;
+export const GUARD_MELEE_RANGE = 1.25;
 
 export const GUARD_SPEED_PATROL = 2.15;
 export const GUARD_SPEED_INVESTIGATE = 2.95;
@@ -121,6 +124,7 @@ export interface GuardShotEvent {
   floor: FloorLevel;
   hitPlayer: boolean;
   noiseRadius: number;
+  melee?: boolean;
 }
 
 export interface GuardStepResult {
@@ -134,6 +138,8 @@ export interface GuardRuntime {
   id: string;
   name: string;
   role: GuardRole;
+  unarmed: boolean;
+  dropsWeapon: boolean;
   keyholderCandidate: boolean;
   isKeyholder: boolean;
   alive: boolean;
@@ -174,6 +180,7 @@ export interface GuardRuntime {
   repathCooldown: number;
   lastPathGoal: (Vec2 & { floor: FloorLevel }) | null;
   discoveredEvidenceIds: Set<string>;
+  footprintCooldown: number;
   // Radio Officer state
   radioCheckInInterval: number;
   radioCheckInTimer: number;
@@ -183,9 +190,25 @@ export interface GuardRuntime {
   lastAlivePos: Vec2 & { floor: FloorLevel };
 }
 
+export interface GuardSnapshotEntry {
+  id: string;
+  alive: boolean;
+  hp: number;
+  x: number;
+  y: number;
+  z: number;
+  floor: FloorLevel;
+  yaw: number;
+  state: EscalationState;
+  awareness: number;
+}
+
 export interface GuardManager {
   readonly guards: readonly GuardRuntime[];
   reset(rng?: () => number): void;
+  rebuildNavGrids(nextGrids: CompoundNavGrids): void;
+  getSnapshot(): GuardSnapshotEntry[];
+  restoreSnapshot(snap: readonly GuardSnapshotEntry[]): void;
   setKeyholder(guardId: string | null): void;
   getSecurityGuard(): GuardRuntime | null;
   damageGuard(
@@ -213,6 +236,10 @@ export interface GuardManager {
     items: readonly EvidenceItem[],
     smokeClouds?: readonly SmokeOccluder[],
   ): GuardEvidenceDiscovery[];
+  checkFootprints(
+    prints: readonly SnowFootprint[],
+    smokeClouds?: readonly SmokeOccluder[],
+  ): string[];
   findLureTargetGuard(x: number, z: number, floor: FloorLevel, radius: number): GuardRuntime | null;
   notifyLure(x: number, z: number, floor: FloorLevel, radius: number): string | null;
   notifyNoise(
@@ -300,6 +327,8 @@ function createGuardFromDef(
     id: def.id,
     name: def.name ?? def.id,
     role,
+    unarmed: Boolean(def.unarmed),
+    dropsWeapon: def.dropsWeapon ?? !def.unarmed,
     keyholderCandidate: Boolean(def.keyholderCandidate),
     isKeyholder: false,
     alive: true,
@@ -339,6 +368,7 @@ function createGuardFromDef(
     repathCooldown: 0,
     lastPathGoal: null,
     discoveredEvidenceIds: new Set<string>(),
+    footprintCooldown: 0,
     radioCheckInInterval,
     radioCheckInTimer: role === 'radio' ? radioCheckInInterval * radioStagger : 0,
     radioTransmitPulse: 0,
@@ -364,7 +394,7 @@ export function createGuardManager(
   navGrids?: CompoundNavGrids,
 ): GuardManager {
   const resolvedColliders = colliders ?? extractCompoundColliders(compound);
-  const grids = navGrids ?? buildCompoundNavGrids(compound, resolvedColliders, GUARD_RADIUS);
+  let grids = navGrids ?? buildCompoundNavGrids(compound, resolvedColliders, GUARD_RADIUS);
 
   const guards: GuardRuntime[] = [];
 
@@ -532,12 +562,18 @@ export function createGuardManager(
     const alerted: string[] = [];
     const radiusSq = radius * radius;
     const grid = grids[floor];
+    const sourceMaskZone = getAcousticMaskZoneAt(x, z, floor, compound.acousticMaskZones);
 
     for (const g of guards) {
       if (!g.alive) continue;
       if (g.id === excludeGuardId) continue;
       if (g.floor !== floor) continue;
       if (g.state === 'Alert') continue;
+
+      if (sourceMaskZone) {
+        const distFromZone = Math.hypot(g.x - sourceMaskZone.x, g.z - sourceMaskZone.z);
+        if (distFromZone > sourceMaskZone.radius) continue;
+      }
 
       const dSq = (g.x - x) * (g.x - x) + (g.z - z) * (g.z - z);
       if (dSq > radiusSq) continue;
@@ -914,6 +950,9 @@ export function createGuardManager(
       if (g.repathCooldown > 0) {
         g.repathCooldown = Math.max(0, g.repathCooldown - safeDt);
       }
+      if (g.footprintCooldown > 0) {
+        g.footprintCooldown = Math.max(0, g.footprintCooldown - safeDt);
+      }
       if (g.hitStaggerTimer > 0) {
         g.hitStaggerTimer = Math.max(0, g.hitStaggerTimer - safeDt);
         if (STATE_RANK[g.state] > STATE_RANK[highestState]) {
@@ -1151,51 +1190,82 @@ export function createGuardManager(
           g.alertTimer = ALERT_SEARCH_SEC;
           const aimYaw = Math.atan2(player.x - g.x, player.z - g.z);
           g.yaw = moveTowardsAngle(g.yaw, aimYaw, 10.5 * safeDt);
-          g.aimTarget = { x: player.x, z: player.z };
+          g.aimTarget = g.unarmed ? null : { x: player.x, z: player.z };
 
-          // Advance slightly if near max range, otherwise plant feet and telegraph shot
-          if (distToPlayer > GUARD_FIRE_RANGE * 0.88 && g.lastKnownPos) {
-            requestPath(g, g.lastKnownPos, false);
-            steerAlongPath(g, GUARD_SPEED_ALERT * 0.75, 10.5, safeDt);
-          }
+          if (g.unarmed) {
+            // Unarmed orderlies sprint straight in for a close melee hit (zero gunfire)
+            if (distToPlayer > GUARD_MELEE_RANGE && g.lastKnownPos) {
+              requestPath(g, g.lastKnownPos, false);
+              steerAlongPath(g, GUARD_SPEED_ALERT * 0.92, 10.5, safeDt);
+              g.shotTimer = Math.max(0, g.shotTimer - safeDt);
+              g.aimProgress = 0;
+            } else {
+              g.shotTimer += safeDt;
+              const meleeWindup = 0.28;
+              g.aimProgress = clamp(g.shotTimer / meleeWindup, 0, 1);
+              if (g.shotTimer >= meleeWindup) {
+                g.shotTimer = 0;
+                g.aimProgress = 0;
+                shots.push({
+                  guardId: g.id,
+                  fromX: g.x,
+                  fromY: g.y + 1.05,
+                  fromZ: g.z,
+                  toX: player.x,
+                  toY: player.y + 1.0,
+                  toZ: player.z,
+                  floor: g.floor,
+                  hitPlayer: true,
+                  noiseRadius: 0,
+                  melee: true,
+                });
+              }
+            }
+          } else {
+            // Advance slightly if near max range, otherwise plant feet and telegraph shot
+            if (distToPlayer > GUARD_FIRE_RANGE * 0.88 && g.lastKnownPos) {
+              requestPath(g, g.lastKnownPos, false);
+              steerAlongPath(g, GUARD_SPEED_ALERT * 0.75, 10.5, safeDt);
+            }
 
-          const requiredCharge = g.hasFiredFirstShot
-            ? FOLLOWUP_SHOT_INTERVAL_SEC
-            : FIRST_SHOT_TELEGRAPH_SEC;
-          g.shotTimer += safeDt;
-          g.aimProgress = clamp(g.shotTimer / requiredCharge, 0, 1);
+            const requiredCharge = g.hasFiredFirstShot
+              ? FOLLOWUP_SHOT_INTERVAL_SEC
+              : FIRST_SHOT_TELEGRAPH_SEC;
+            g.shotTimer += safeDt;
+            g.aimProgress = clamp(g.shotTimer / requiredCharge, 0, 1);
 
-          if (g.shotTimer >= requiredCharge) {
-            g.shotTimer = 0;
-            g.aimProgress = 0;
-            g.hasFiredFirstShot = true;
+            if (g.shotTimer >= requiredCharge) {
+              g.shotTimer = 0;
+              g.aimProgress = 0;
+              g.hasFiredFirstShot = true;
 
-            // Verify LOS at fire instant so ducking behind cover or smoke cleanly avoids the shot
-            const stillVisible = hasLineOfSight(
-              g.x,
-              g.z,
-              player.x,
-              player.z,
-              resolvedColliders,
-              g.floor,
-              player.crouched,
-              smokeClouds,
-            );
-            if (stillVisible) {
-              shots.push({
-                guardId: g.id,
-                fromX: g.x + Math.sin(g.yaw) * 0.45,
-                fromY: g.y + 1.15,
-                fromZ: g.z + Math.cos(g.yaw) * 0.45,
-                toX: player.x,
-                toY: player.y + (player.crouched ? 0.72 : 1.08),
-                toZ: player.z,
-                floor: g.floor,
-                hitPlayer: true,
-                noiseRadius: GUNSHOT_NOISE_RADIUS,
-              });
-              // Pull nearby guards on the same floor to investigate gunshots
-              notifyNoise(g.x, g.z, g.floor, GUNSHOT_NOISE_RADIUS, g.id);
+              // Verify LOS at fire instant so ducking behind cover or smoke cleanly avoids the shot
+              const stillVisible = hasLineOfSight(
+                g.x,
+                g.z,
+                player.x,
+                player.z,
+                resolvedColliders,
+                g.floor,
+                player.crouched,
+                smokeClouds,
+              );
+              if (stillVisible) {
+                shots.push({
+                  guardId: g.id,
+                  fromX: g.x + Math.sin(g.yaw) * 0.45,
+                  fromY: g.y + 1.15,
+                  fromZ: g.z + Math.cos(g.yaw) * 0.45,
+                  toX: player.x,
+                  toY: player.y + (player.crouched ? 0.72 : 1.08),
+                  toZ: player.z,
+                  floor: g.floor,
+                  hitPlayer: true,
+                  noiseRadius: GUNSHOT_NOISE_RADIUS,
+                });
+                // Pull nearby guards on the same floor to investigate gunshots
+                notifyNoise(g.x, g.z, g.floor, GUNSHOT_NOISE_RADIUS, g.id);
+              }
             }
           }
         } else {
@@ -1288,6 +1358,47 @@ export function createGuardManager(
       return guards;
     },
     reset,
+    rebuildNavGrids(nextGrids: CompoundNavGrids) {
+      grids = nextGrids;
+      for (const g of guards) {
+        g.path = [];
+      }
+    },
+    getSnapshot(): GuardSnapshotEntry[] {
+      return guards.map((g) => ({
+        id: g.id,
+        alive: g.alive,
+        hp: g.hp,
+        x: g.x,
+        y: g.y,
+        z: g.z,
+        floor: g.floor,
+        yaw: g.yaw,
+        state: g.state,
+        awareness: g.awareness,
+      }));
+    },
+    restoreSnapshot(snap: readonly GuardSnapshotEntry[]) {
+      const byId = new Map(snap.map((s) => [s.id, s]));
+      for (const g of guards) {
+        const s = byId.get(g.id);
+        if (!s) continue;
+        g.alive = s.alive;
+        g.hp = s.hp;
+        g.x = s.x;
+        g.y = s.y;
+        g.z = s.z;
+        g.floor = s.floor;
+        g.yaw = s.yaw;
+        g.state = s.state;
+        g.awareness = s.awareness;
+        g.path = [];
+        g.canSeePlayer = false;
+        g.aimProgress = 0;
+        g.aimTarget = null;
+        g.shotTimer = 0;
+      }
+    },
     setKeyholder,
     getSecurityGuard,
     damageGuard,
@@ -1318,6 +1429,44 @@ export function createGuardManager(
     },
     triggerGlobalAlarm,
     checkEvidenceSightings,
+    checkFootprints(
+      prints: readonly SnowFootprint[],
+      smokeClouds?: readonly SmokeOccluder[],
+    ): string[] {
+      const alerted: string[] = [];
+      if (prints.length === 0) return alerted;
+      for (const g of guards) {
+        if (!g.alive || g.state === 'Alert' || g.footprintCooldown > 0) continue;
+        let freshest: SnowFootprint | null = null;
+        for (const p of prints) {
+          if (!p.isPlayer) continue;
+          if (!p.permanent && p.age >= p.fadeSec) continue;
+          if (p.floor !== g.floor) continue;
+          if (!isPointInVisionCone(g.x, g.z, g.yaw, g.fovRad, Math.min(g.sightRange, 8.5), p.x, p.z)) {
+            continue;
+          }
+          if (!hasLineOfSight(g.x, g.z, p.x, p.z, resolvedColliders, g.floor, true, smokeClouds)) {
+            continue;
+          }
+          if (!freshest || p.id > freshest.id) {
+            freshest = p;
+          }
+        }
+        if (freshest) {
+          g.investigateTarget = { x: freshest.x, z: freshest.z, floor: freshest.floor };
+          g.awareness = Math.max(g.awareness, AWARENESS_STAGE1);
+          g.footprintCooldown = 5.5;
+          if (g.state === 'Patrol') {
+            enterState(g, 'Suspicious');
+          } else if (g.state === 'Investigating') {
+            g.waitTimer = 0;
+            requestPath(g, g.investigateTarget, true);
+          }
+          alerted.push(g.id);
+        }
+      }
+      return alerted;
+    },
     findLureTargetGuard,
     notifyLure,
     notifyNoise,

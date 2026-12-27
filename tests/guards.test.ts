@@ -613,4 +613,96 @@ describe('Guard AI 2-stage detection, low cover, footsteps, lure & Alert cooldow
     expect(reachedFloor1).toBe(true);
     expect(returnedFloor0).toBe(true);
   });
+
+  it('unarmed orderlies melee only within 1.25m and have dropsWeapon=false', () => {
+    const compound: CompoundData = {
+      ...makeTestCompound(),
+      props: [],
+      guards: [
+        {
+          id: 'orderly-1',
+          x: 0,
+          z: 0,
+          floor: 0,
+          yaw: 0,
+          unarmed: true,
+          dropsWeapon: false,
+          waypoints: [{ x: 0, z: 0 }],
+        },
+      ],
+    };
+    const mgr = createGuardManager(compound);
+    const orderly = mgr.guards[0];
+    expect(orderly.unarmed).toBe(true);
+    expect(orderly.dropsWeapon).toBe(false);
+
+    mgr.dispatchGuard(orderly.id, 0, 5, true);
+    // At 5m away, orderly must NOT fire a gun
+    const farRes = mgr.update(0.6, {
+      x: 0,
+      y: 0,
+      z: 5,
+      floor: 0,
+      crouched: false,
+      moving: false,
+      alive: true,
+    });
+    expect(farRes.shots).toHaveLength(0);
+
+    // Move player within melee reach (<= 1.25m) -> strikes melee with noiseRadius=0
+    orderly.x = 0;
+    orderly.z = 0;
+    const meleeRes = mgr.update(0.6, {
+      x: 0,
+      y: 0,
+      z: 1.0,
+      floor: 0,
+      crouched: false,
+      moving: false,
+      alive: true,
+    });
+    expect(meleeRes.shots.length).toBe(1);
+    expect(meleeRes.shots[0].melee).toBe(true);
+    expect(meleeRes.shots[0].noiseRadius).toBe(0);
+  });
+
+  it('suppresses gunshot/blast noise outside Firing Range acousticMaskZone and investigates active snow footprints', () => {
+    const compound: CompoundData = {
+      ...makeTestCompound(),
+      props: [],
+      acousticMaskZones: [
+        { id: 'zone-range', kind: 'firingRange', x: 0, z: 0, radius: 6, floor: 0 },
+      ],
+      guards: [
+        { id: 'in-range', x: 3, z: 0, floor: 0, yaw: 0, waypoints: [{ x: 3, z: 0 }] },
+        { id: 'outside', x: 10, z: 0, floor: 0, yaw: 0, waypoints: [{ x: 10, z: 0 }] },
+      ],
+    };
+    const mgr = createGuardManager(compound);
+    // Noise at (0, 0) with radius 18: masked by Firing Range -> only 'in-range' hears it!
+    const heard = mgr.notifyNoise(0, 0, 0, 18);
+    expect(heard).toContain('in-range');
+    expect(heard).not.toContain('outside');
+
+    // Guard outside sees an active player footprint right in front of them -> Suspicious
+    const gOut = mgr.guards[1];
+    gOut.yaw = 0;
+    const alerted = mgr.checkFootprints([
+      {
+        id: 1,
+        x: 10,
+        z: 3,
+        yaw: 0,
+        floor: 0,
+        permanent: false,
+        age: 0,
+        fadeSec: 14,
+        isPlayer: true,
+        side: 1,
+        opacity: 1,
+      },
+    ]);
+    expect(alerted).toContain('outside');
+    expect(gOut.state).toBe('Suspicious');
+  });
 });

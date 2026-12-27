@@ -1,4 +1,11 @@
-import type { BreakerDef, CompoundData, FloorLevel, LightDef, PropDef } from '../types/compound';
+import type {
+  AcousticMaskZoneDef,
+  BreakerDef,
+  CompoundData,
+  FloorLevel,
+  LightDef,
+  PropDef,
+} from '../types/compound';
 
 export const BREAKER_INTERACT_RANGE = 2.05;
 export const BREAKER_DISPATCH_RADIUS = 16.0;
@@ -140,4 +147,31 @@ export function getNearestGeneratorDistance(
     if (d < nearest) nearest = d;
   }
   return nearest;
+}
+
+export function getAcousticMaskZoneAt(
+  x: number,
+  z: number,
+  floor: FloorLevel,
+  zones: readonly AcousticMaskZoneDef[] | undefined,
+): AcousticMaskZoneDef | null {
+  if (!zones || zones.length === 0) return null;
+  for (const zone of zones) {
+    if (zone.floor !== floor) continue;
+    const dx = x - zone.x;
+    const dz = z - zone.z;
+    if (dx * dx + dz * dz <= zone.radius * zone.radius) {
+      return zone;
+    }
+  }
+  return null;
+}
+
+export function isMaskedByAcousticZone(
+  x: number,
+  z: number,
+  floor: FloorLevel,
+  zones: readonly AcousticMaskZoneDef[] | undefined,
+): boolean {
+  return getAcousticMaskZoneAt(x, z, floor, zones) !== null;
 }
