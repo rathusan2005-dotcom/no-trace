@@ -234,7 +234,8 @@ export function createGameEngine(
     dt: number,
   ): number => {
     const fadeAlpha = immediate ? 1 : 1 - Math.exp(-10 * dt);
-    let warehouseUpperOpacity = 0;
+    let activeUpperOpacity = floor === 1 ? 1 : 0;
+    let foundInside = false;
     for (const building of compound.buildings) {
       const runtime = built.cutaways.get(building.id);
       if (!runtime) continue;
@@ -249,7 +250,14 @@ export function createGameEngine(
         runtime.currentUpperOpacity +
         (targets.upperFloorOpacity - runtime.currentUpperOpacity) * fadeAlpha;
       built.setCutawayOpacity(building.id, nextRoof, nextUpper);
-      warehouseUpperOpacity = nextUpper * (1 - nextRoof);
+
+      const fp = building.footprint;
+      if (fx >= fp.minX && fx <= fp.maxX && fz >= fp.minZ && fz <= fp.maxZ) {
+        activeUpperOpacity = nextUpper * (1 - nextRoof);
+        foundInside = true;
+      } else if (!foundInside && targets.roofOpacity === 0) {
+        activeUpperOpacity = nextUpper * (1 - nextRoof);
+      }
 
       if (building.darkInterior) {
         const targetBlackout = isBlackoutEngaged(fx, fz, floor, building) ? 1 : 0;
@@ -266,7 +274,7 @@ export function createGameEngine(
       built.setOverheadSpanOpacity(span.slab.id, nextSpan);
     }
 
-    return warehouseUpperOpacity;
+    return activeUpperOpacity;
   };
 
   const handleGuardNeutralized = (guardId: string) => {

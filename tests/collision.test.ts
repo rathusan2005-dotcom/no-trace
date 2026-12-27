@@ -296,4 +296,28 @@ describe('extractCompoundColliders prop blocksSight handling', () => {
     expect(colliders.find((c) => c.id === 'shutter-visual')).toBeUndefined();
     expect(colliders.find((c) => c.id === 'window-visual')).toBeUndefined();
   });
+
+  it('skips walls with solid: false when extracting colliders (visual-only upper crowns)', () => {
+    const compound: CompoundData = {
+      ...baseCompound,
+      walls: [
+        { id: 'solid-wall', x: 0, z: 0, width: 4, depth: 0.5, height: 3.5, floor: 0 },
+        {
+          id: 'crown-wall',
+          x: 0,
+          z: 0,
+          width: 4,
+          depth: 0.5,
+          height: 3.0,
+          y: 7.0,
+          floor: 1,
+          solid: false,
+          cutawayLayer: 'roof',
+        },
+      ],
+    };
+    const cols = extractCompoundColliders(compound);
+    expect(cols.some((c) => c.id === 'solid-wall')).toBe(true);
+    expect(cols.some((c) => c.id === 'crown-wall')).toBe(false);
+  });
 });

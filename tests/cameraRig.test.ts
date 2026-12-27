@@ -61,4 +61,15 @@ describe('createOrthoCameraRig', () => {
     expect(rig.isIntroActive()).toBe(false);
     expect(rig.getZoom()).toBeCloseTo(NORMAL_FRUSTUM_HALF_HEIGHT, 2);
   });
+
+  it('scales intro overview frustum wider for large 92x68 compounds', () => {
+    const rig = createOrthoCameraRig(1280, 720);
+    rig.startIntro(
+      { x: -30, y: 0, z: -20, floor: 0 },
+      { minX: -46, maxX: 46, minZ: -34, maxZ: 34 },
+      { x: -33, y: 0, z: 31 },
+    );
+    rig.updateIntro(2.8);
+    expect(rig.getZoom()).toBeGreaterThan(OVERVIEW_FRUSTUM_HALF_HEIGHT);
+  });
 });

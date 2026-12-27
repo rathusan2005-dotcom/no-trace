@@ -340,4 +340,20 @@ describe('buildCompoundScene geometry & cutaway invariants', () => {
     expect(built.root.getObjectByName('interior-floor-warehouse')).toBeUndefined();
     built.dispose();
   });
+
+  it('sizes moonKey shadow camera dynamically to span large 92x68 compounds', () => {
+    const large: CompoundData = {
+      ...dockyard,
+      bounds: { minX: -46, maxX: 46, minZ: -34, maxZ: 34 },
+    };
+    const built = buildCompoundScene(large);
+    const moonKey = built.root.children.find(
+      (c): c is THREE.DirectionalLight => c instanceof THREE.DirectionalLight,
+    );
+    expect(moonKey).toBeDefined();
+    expect(moonKey!.shadow.camera.right).toBeGreaterThanOrEqual(50);
+    expect(moonKey!.shadow.camera.left).toBeLessThanOrEqual(-50);
+    expect(moonKey!.target.parent).toBe(built.root);
+    built.dispose();
+  });
 });

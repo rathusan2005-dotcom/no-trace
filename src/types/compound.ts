@@ -6,6 +6,12 @@ export type CutawayLayer = 'roof' | 'upperFloor' | 'always';
 
 export type RoofProfile = 'flat' | 'gable' | 'shed';
 
+export type DoorUnlockMode =
+  | 'keyholder'
+  | 'terminal'
+  | 'pickup'
+  | 'terminal-or-pickup';
+
 export type MaterialKey =
   | 'asphaltWet'
   | 'corrugatedSteel'
@@ -75,6 +81,8 @@ export interface WallDef {
   buildingId?: string;
   cutawayLayer?: CutawayLayer;
   isRailing?: boolean;
+  /** When false, renders visually (e.g. upper skyline crowns) with no collision or sight block. */
+  solid?: boolean;
 }
 
 export interface SlabDef {
@@ -200,6 +208,8 @@ export interface GuardSpawnDef {
   buildingId?: string;
   patrolWaitSec?: number;
   waypoints: Vec2[];
+  patrolVariants?: Vec2[][];
+  keyholderCandidate?: boolean;
 }
 
 export interface CameraDef {
@@ -229,6 +239,17 @@ export interface LockedDoorDef {
   floor: FloorLevel;
   buildingId?: string;
   cutawayLayer?: CutawayLayer;
+  unlockBy?: DoorUnlockMode;
+}
+
+export interface KeyPickupDef {
+  id: string;
+  label: string;
+  x: number;
+  z: number;
+  floor: FloorLevel;
+  doorIds: string[];
+  buildingId?: string;
 }
 
 export interface HidingSpotDef {
@@ -245,6 +266,7 @@ export interface TerminalLinkDef {
   z: number;
   floor: FloorLevel;
   cameraIds: string[];
+  doorIds?: string[];
 }
 
 export interface ObjectiveDef {
@@ -279,6 +301,9 @@ export interface CompoundData {
   hidingSpots: HidingSpotDef[];
   terminalLinks: TerminalLinkDef[];
   lockedDoors?: LockedDoorDef[];
+  keyPickups?: KeyPickupDef[];
+  officeLabel?: string;
+  extractionLabel?: string;
   objective: ObjectiveDef | null;
   extraction: ExtractionDef | null;
 }

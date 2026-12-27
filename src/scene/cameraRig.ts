@@ -79,6 +79,7 @@ export function createOrthoCameraRig(width: number, height: number): OrthoCamera
   let introActive = false;
   let introElapsed = 0;
   let introKeyholder: IntroCutawayFocus | null = null;
+  let introOverviewZoom = OVERVIEW_FRUSTUM_HALF_HEIGHT;
   const introOverviewPos = new THREE.Vector3();
   const introPlayerPos = new THREE.Vector3();
 
@@ -143,6 +144,12 @@ export function createOrthoCameraRig(width: number, height: number): OrthoCamera
       introActive = true;
       introElapsed = 0;
       introKeyholder = { ...keyholderPos };
+      const spanX = compoundBounds.maxX - compoundBounds.minX;
+      const spanZ = compoundBounds.maxZ - compoundBounds.minZ;
+      introOverviewZoom = Math.max(
+        OVERVIEW_FRUSTUM_HALF_HEIGHT,
+        Math.max(spanX, spanZ) * 0.34,
+      );
       introOverviewPos.set(
         (compoundBounds.minX + compoundBounds.maxX) * 0.5,
         0,
@@ -204,7 +211,7 @@ export function createOrthoCameraRig(width: number, height: number): OrthoCamera
         );
         currentZoom =
           KEYHOLDER_FRUSTUM_HALF_HEIGHT +
-          (OVERVIEW_FRUSTUM_HALF_HEIGHT - KEYHOLDER_FRUSTUM_HALF_HEIGHT) * u;
+          (introOverviewZoom - KEYHOLDER_FRUSTUM_HALF_HEIGHT) * u;
         applyProjection();
         syncCamera();
         return {
@@ -224,8 +231,8 @@ export function createOrthoCameraRig(width: number, height: number): OrthoCamera
           introOverviewPos.z + (introPlayerPos.z - introOverviewPos.z) * u,
         );
         currentZoom =
-          OVERVIEW_FRUSTUM_HALF_HEIGHT +
-          (NORMAL_FRUSTUM_HALF_HEIGHT - OVERVIEW_FRUSTUM_HALF_HEIGHT) * u;
+          introOverviewZoom +
+          (NORMAL_FRUSTUM_HALF_HEIGHT - introOverviewZoom) * u;
         applyProjection();
         syncCamera();
         return {

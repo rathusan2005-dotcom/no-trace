@@ -22,6 +22,7 @@ export function extractCompoundColliders(compound: CompoundData): AABBCollider[]
   const colliders: AABBCollider[] = [];
 
   for (const w of compound.walls) {
+    if (w.solid === false) continue;
     colliders.push({
       id: w.id,
       minX: w.x - w.width / 2,

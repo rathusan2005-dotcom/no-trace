@@ -653,19 +653,27 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   root.add(hemi);
 
   const moonKey = new THREE.DirectionalLight(0x8cc0e0, 0.78);
-  moonKey.position.set(14, 34, 24);
+  const halfSpan =
+    Math.max(
+      compound.bounds.maxX - compound.bounds.minX,
+      compound.bounds.maxZ - compound.bounds.minZ,
+    ) *
+      0.5 +
+    14;
+  moonKey.position.set(centerX + 18, 42, centerZ + 28);
+  moonKey.target.position.set(centerX, 0, centerZ);
   moonKey.castShadow = true;
   moonKey.shadow.mapSize.set(2048, 2048);
   moonKey.shadow.camera.near = 4;
-  moonKey.shadow.camera.far = 96;
-  moonKey.shadow.camera.left = -32;
-  moonKey.shadow.camera.right = 32;
-  moonKey.shadow.camera.top = 32;
-  moonKey.shadow.camera.bottom = -32;
+  moonKey.shadow.camera.far = 140;
+  moonKey.shadow.camera.left = -halfSpan;
+  moonKey.shadow.camera.right = halfSpan;
+  moonKey.shadow.camera.top = halfSpan;
+  moonKey.shadow.camera.bottom = -halfSpan;
   moonKey.shadow.bias = -0.0005;
   moonKey.shadow.normalBias = 0.03;
   moonKey.shadow.radius = 2.2;
-  root.add(moonKey);
+  root.add(moonKey, moonKey.target);
 
   // Soft edge-faded volumetric sodium halo cone (apex anchored directly at lamp bulb)
   const makeHaloMaterial = (colorHex: string) =>
