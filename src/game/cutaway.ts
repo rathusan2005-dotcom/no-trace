@@ -1,6 +1,7 @@
-import type { BuildingCutawayDef, FloorLevel, RampDef } from '../types/compound';
+import type { BuildingCutawayDef, FloorLevel, RampDef, SlabDef } from '../types/compound';
 
 export const DOOR_PEEK_RADIUS = 4.2;
+export const OVERHEAD_FADE_PAD = 0.55;
 export const RAMP_UPPER_PEEK_Y = 0.2;
 export const RAMP_APPROACH_PAD = 1.4;
 
@@ -68,4 +69,65 @@ export function getCutawayTargets(
     roofOpacity: 0,
     upperFloorOpacity: floor === 0 ? 0 : 1,
   };
+}
+
+/**
+ * Returns true when a Floor 0 player is standing underneath a non-cutaway
+ * overhead span (bridge, catwalk, or container archway) so that only that
+ * span fades locally without hiding unrelated rooms.
+ */
+export function isUnderOverheadSpan(
+  playerX: number,
+  playerZ: number,
+  floor: FloorLevel,
+  slab: SlabDef,
+): boolean {
+  if (floor !== 0) return false;
+  if (slab.cutawayLayer !== 'always') return false;
+  if (slab.y < 2.5) return false;
+
+  const halfW = slab.width / 2 + OVERHEAD_FADE_PAD;
+  const halfD = slab.depth / 2 + OVERHEAD_FADE_PAD;
+  return (
+    playerX >= slab.x - halfW &&
+    playerX <= slab.x + halfW &&
+    playerZ >= slab.z - halfD &&
+    playerZ <= slab.z + halfD
+  );
+}
+
+/**
+ * Returns true when a `darkInterior` building's blackout mask should engage
+ * (inside footprint or within doorway peek radius on Floor 0).
+ */
+export function isBlackoutEngaged(
+  playerX: number,
+  playerZ: number,
+  floor: FloorLevel,
+  building: BuildingCutawayDef,
+): boolean {
+  if (!building.darkInterior) return false;
+
+  const { minX, maxX, minZ, maxZ } = building.footprint;
+  if (
+    playerX >= minX &&
+    playerX <= maxX &&
+    playerZ >= minZ &&
+    playerZ <= maxZ
+  ) {
+    return true;
+  }
+
+  if (floor === 0 && building.doorways && building.doorways.length > 0) {
+    const peekRadiusSq = DOOR_PEEK_RADIUS * DOOR_PEEK_RADIUS;
+    for (const door of building.doorways) {
+      const dx = playerX - door.x;
+      const dz = playerZ - door.z;
+      if (dx * dx + dz * dz <= peekRadiusSq) {
+        return true;
+      }
+    }
+  }
+
+  return false;
 }

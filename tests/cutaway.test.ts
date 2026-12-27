@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { getCutawayTargets } from '../src/game/cutaway';
-import type { BuildingCutawayDef } from '../src/types/compound';
+import {
+  DOOR_PEEK_RADIUS,
+  getCutawayTargets,
+  isBlackoutEngaged,
+  isUnderOverheadSpan,
+} from '../src/game/cutaway';
+import type { BuildingCutawayDef, SlabDef } from '../src/types/compound';
 
 const warehouse: BuildingCutawayDef = {
   id: 'warehouse',
@@ -71,5 +76,58 @@ describe('getCutawayTargets', () => {
       ramps: [ramp],
     });
     expect(climbing).toEqual({ roofOpacity: 0, upperFloorOpacity: 1 });
+  });
+});
+
+describe('isUnderOverheadSpan', () => {
+  const bridgeSlab: SlabDef = {
+    id: 'plank-bridge-1',
+    x: 0,
+    z: 0,
+    width: 6,
+    depth: 2,
+    thickness: 0.2,
+    y: 3.5,
+    color: '#5a4633',
+    cutawayLayer: 'always',
+    walkableFloor: 1,
+  };
+
+  it('detects floor 0 player underneath an always-layer span with 0.55m padding', () => {
+    expect(isUnderOverheadSpan(0, 0, 0, bridgeSlab)).toBe(true);
+    expect(isUnderOverheadSpan(3.5, 1.5, 0, bridgeSlab)).toBe(true);
+    expect(isUnderOverheadSpan(3.6, 0, 0, bridgeSlab)).toBe(false);
+    expect(isUnderOverheadSpan(0, 1.6, 0, bridgeSlab)).toBe(false);
+  });
+
+  it('returns false on floor 1, for non-always slabs, or low slabs below 2.5m', () => {
+    expect(isUnderOverheadSpan(0, 0, 1, bridgeSlab)).toBe(false);
+    expect(
+      isUnderOverheadSpan(0, 0, 0, { ...bridgeSlab, cutawayLayer: 'upperFloor' }),
+    ).toBe(false);
+    expect(isUnderOverheadSpan(0, 0, 0, { ...bridgeSlab, y: 2.0 })).toBe(false);
+  });
+});
+
+describe('isBlackoutEngaged', () => {
+  const chapel: BuildingCutawayDef = {
+    id: 'chapel',
+    name: 'Abandoned Chapel',
+    footprint: { minX: -6, maxX: 6, minZ: -8, maxZ: 2 },
+    upperFloorY: 3.5,
+    roofY: 6.5,
+    darkInterior: true,
+    doorways: [{ x: 0, z: 2 }],
+  };
+
+  it('engages inside a darkInterior building or within DOOR_PEEK_RADIUS of a doorway', () => {
+    expect(isBlackoutEngaged(0, -3, 0, chapel)).toBe(true);
+    expect(isBlackoutEngaged(0, 2 + DOOR_PEEK_RADIUS - 0.1, 0, chapel)).toBe(true);
+    expect(isBlackoutEngaged(0, 2 + DOOR_PEEK_RADIUS + 0.2, 0, chapel)).toBe(false);
+  });
+
+  it('does not engage when darkInterior is false or unset', () => {
+    expect(isBlackoutEngaged(0, -3, 0, { ...chapel, darkInterior: false })).toBe(false);
+    expect(isBlackoutEngaged(0, -3, 0, warehouse)).toBe(false);
   });
 });

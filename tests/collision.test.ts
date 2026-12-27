@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  extractCompoundColliders,
   resolveCircleAABBs,
   sampleElevation,
 } from '../src/game/collision';
-import type { AABBCollider, RampDef, RectBounds, SlabDef } from '../src/types/compound';
+import type {
+  AABBCollider,
+  CompoundData,
+  RampDef,
+  RectBounds,
+  SlabDef,
+} from '../src/types/compound';
 
 const bounds: RectBounds = { minX: -25, maxX: 25, minZ: -19, maxZ: 23 };
 
@@ -178,5 +185,115 @@ describe('sampleElevation', () => {
     expect(onMezzanine.y).toBeCloseTo(3.5, 4);
     expect(onMezzanine.floor).toBe(1);
     expect(onMezzanine.onRamp).toBe(false);
+  });
+});
+
+describe('extractCompoundColliders prop blocksSight handling', () => {
+  const baseCompound: CompoundData = {
+    id: 'test-sight',
+    name: 'Sight Test',
+    bounds,
+    spawn: { x: 0, z: 0, floor: 0, yaw: 0 },
+    buildings: [],
+    walls: [],
+    slabs: [],
+    ramps: [],
+    props: [
+      {
+        id: 'rail-pillar',
+        kind: 'pillarRail',
+        x: 0,
+        z: 0,
+        width: 2,
+        height: 1.1,
+        depth: 0.2,
+        color: '#455763',
+        floor: 0,
+      },
+      {
+        id: 'rail-bridge',
+        kind: 'bridgeRail',
+        x: 4,
+        z: 0,
+        width: 2,
+        height: 1.1,
+        depth: 0.2,
+        color: '#455763',
+        floor: 1,
+      },
+      {
+        id: 'crate-see-through',
+        kind: 'crate',
+        x: 8,
+        z: 0,
+        width: 1,
+        height: 1,
+        depth: 1,
+        color: '#6b533b',
+        floor: 0,
+        blocksSight: false,
+      },
+      {
+        id: 'rail-explicit-block',
+        kind: 'bridgeRail',
+        x: 12,
+        z: 0,
+        width: 2,
+        height: 1.5,
+        depth: 0.2,
+        color: '#455763',
+        floor: 0,
+        blocksSight: true,
+      },
+      {
+        id: 'shutter-visual',
+        kind: 'bayShutter',
+        x: 0,
+        z: 4,
+        width: 4,
+        height: 0.9,
+        depth: 0.3,
+        color: '#455561',
+        floor: 0,
+        solid: false,
+      },
+      {
+        id: 'window-visual',
+        kind: 'boardedWindow',
+        x: 5,
+        z: 4,
+        width: 1.4,
+        height: 2.0,
+        depth: 0.2,
+        color: '#3a2b1d',
+        floor: 0,
+        solid: false,
+      },
+    ],
+    lights: [],
+    guards: [],
+    cameras: [],
+    hidingSpots: [],
+    terminalLinks: [],
+    objective: null,
+    extraction: null,
+  };
+
+  it('defaults pillarRail and bridgeRail to blocksSight: false', () => {
+    const colliders = extractCompoundColliders(baseCompound);
+    expect(colliders.find((c) => c.id === 'rail-pillar')?.blocksSight).toBe(false);
+    expect(colliders.find((c) => c.id === 'rail-bridge')?.blocksSight).toBe(false);
+  });
+
+  it('honors explicit blocksSight overrides on solid props', () => {
+    const colliders = extractCompoundColliders(baseCompound);
+    expect(colliders.find((c) => c.id === 'crate-see-through')?.blocksSight).toBe(false);
+    expect(colliders.find((c) => c.id === 'rail-explicit-block')?.blocksSight).toBe(true);
+  });
+
+  it('omits colliders for non-solid bayShutter and boardedWindow props', () => {
+    const colliders = extractCompoundColliders(baseCompound);
+    expect(colliders.find((c) => c.id === 'shutter-visual')).toBeUndefined();
+    expect(colliders.find((c) => c.id === 'window-visual')).toBeUndefined();
   });
 });

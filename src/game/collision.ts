@@ -2,11 +2,21 @@ import type {
   AABBCollider,
   CompoundData,
   FloorLevel,
+  PropKind,
   RampDef,
   RectBounds,
   SlabDef,
   Vec2,
 } from '../types/compound';
+
+const NON_SIGHT_BLOCKING_PROPS: ReadonlySet<PropKind> = new Set<PropKind>([
+  'lightPole',
+  'pillarRail',
+  'bridgeRail',
+  'bayShutter',
+  'boardedWindow',
+  'hazardDecal',
+]);
 
 export function extractCompoundColliders(compound: CompoundData): AABBCollider[] {
   const colliders: AABBCollider[] = [];
@@ -34,7 +44,7 @@ export function extractCompoundColliders(compound: CompoundData): AABBCollider[]
       maxZ: p.z + p.depth / 2,
       floor: p.floor,
       height: p.height,
-      blocksSight: p.kind !== 'lightPole',
+      blocksSight: p.blocksSight ?? !NON_SIGHT_BLOCKING_PROPS.has(p.kind),
     });
   }
 

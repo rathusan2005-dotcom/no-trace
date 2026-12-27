@@ -2,7 +2,36 @@ export type FloorLevel = 0 | 1;
 
 export type ColliderFloor = FloorLevel | 'all';
 
-export type CutawayLayer = 'roof' | 'upperFloor';
+export type CutawayLayer = 'roof' | 'upperFloor' | 'always';
+
+export type RoofProfile = 'flat' | 'gable' | 'shed';
+
+export type MaterialKey =
+  | 'asphaltWet'
+  | 'corrugatedSteel'
+  | 'chainLink'
+  | 'weatheredBrick'
+  | 'peelingPlaster'
+  | 'agedStone'
+  | 'wornWoodPlank'
+  | 'cobbleAlley'
+  | 'pouredConcrete'
+  | 'metalGrating'
+  | 'rollingShutter'
+  | 'hazardTrim'
+  | 'tileInterior';
+
+export interface GroundZoneDef {
+  id: string;
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  material: MaterialKey;
+  color?: string;
+  y?: number;
+  buildingId?: string;
+}
 
 export interface Vec2 {
   x: number;
@@ -41,6 +70,7 @@ export interface WallDef {
   y?: number;
   floor: ColliderFloor;
   color?: string;
+  material?: MaterialKey;
   blackCap?: boolean;
   buildingId?: string;
   cutawayLayer?: CutawayLayer;
@@ -56,7 +86,9 @@ export interface SlabDef {
   thickness: number;
   y: number;
   color: string;
-  buildingId: string;
+  material?: MaterialKey;
+  roofProfile?: RoofProfile;
+  buildingId?: string;
   cutawayLayer: CutawayLayer;
   walkableFloor?: FloorLevel;
 }
@@ -85,7 +117,23 @@ export type PropKind =
   | 'desk'
   | 'fencePost'
   | 'lightPole'
-  | 'roofUnit';
+  | 'roofUnit'
+  | 'pew'
+  | 'altar'
+  | 'pillar'
+  | 'candleCluster'
+  | 'confessional'
+  | 'woodenWardrobe'
+  | 'jerseyBarrier'
+  | 'serverRack'
+  | 'bayShutter'
+  | 'boardedWindow'
+  | 'pillarRail'
+  | 'bridgeRail'
+  | 'oilDrum'
+  | 'palletStack'
+  | 'bollard'
+  | 'hazardDecal';
 
 export interface PropDef {
   id: string;
@@ -97,8 +145,11 @@ export interface PropDef {
   height: number;
   depth: number;
   color: string;
+  material?: MaterialKey;
   floor: ColliderFloor;
   solid?: boolean;
+  blocksSight?: boolean;
+  rotationY?: number;
   buildingId?: string;
   cutawayLayer?: CutawayLayer;
   accentColor?: string;
@@ -106,7 +157,7 @@ export interface PropDef {
 
 export interface LightDef {
   id: string;
-  kind: 'sodium' | 'crimson' | 'interior';
+  kind: 'sodium' | 'crimson' | 'interior' | 'candle' | 'windowShaft';
   x: number;
   y: number;
   z: number;
@@ -114,6 +165,10 @@ export interface LightDef {
   intensity: number;
   distance: number;
   decay?: number;
+  radius?: number;
+  flicker?: boolean;
+  targetX?: number;
+  targetZ?: number;
   buildingId?: string;
   cutawayLayer?: CutawayLayer;
 }
@@ -126,6 +181,8 @@ export interface BuildingCutawayDef {
   roofY: number;
   /** Threshold coordinates where approaching from outside peeks inside early. */
   doorways?: Vec2[];
+  /** When true, interior is masked pitch-dark outside candle light radii. */
+  darkInterior?: boolean;
 }
 
 export type EscalationState = 'Patrol' | 'Suspicious' | 'Investigating' | 'Alert';
@@ -210,6 +267,7 @@ export interface CompoundData {
   bounds: RectBounds;
   spawn: Vec2 & { floor: FloorLevel; yaw: number };
   buildings: BuildingCutawayDef[];
+  groundZones?: GroundZoneDef[];
   walls: WallDef[];
   slabs: SlabDef[];
   ramps: RampDef[];
