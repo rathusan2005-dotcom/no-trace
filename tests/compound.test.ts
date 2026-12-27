@@ -117,6 +117,23 @@ describe('dockyard.json compound integrity', () => {
     }
   });
 
+  it('treats 2F warehouse parapet walls as solid low cover (blocking sight when crouched) and includes BETA 3 cameras, lockers, and locked 2F office door', () => {
+    const northParapet = dockyard.walls.find((w) => w.id === 'wh-u-rail-north-mid');
+    const eastParapet = dockyard.walls.find((w) => w.id === 'wh-u-rail-east-atrium');
+    expect(northParapet).toBeDefined();
+    expect(eastParapet).toBeDefined();
+    expect(northParapet?.isRailing).toBeFalsy();
+    expect(eastParapet?.isRailing).toBeFalsy();
+
+    expect(dockyard.guards.length).toBe(5);
+    expect(dockyard.guards.some((g) => g.role === 'security')).toBe(true);
+    expect(dockyard.cameras.length).toBe(3);
+    expect(dockyard.hidingSpots.length).toBeGreaterThanOrEqual(6);
+    expect(dockyard.hidingSpots.some((h) => h.floor === 1)).toBe(true);
+    expect(dockyard.lockedDoors?.some((d) => d.id === 'door-2f-office')).toBe(true);
+    expect(dockyard.terminalLinks[0]?.cameraIds.length).toBe(3);
+  });
+
   it('places all Dockyard guards and patrol waypoints on walkable reachable NavGrid cells', () => {
     expect(dockyard.guards.length).toBeGreaterThanOrEqual(5);
     const grids = buildCompoundNavGrids(dockyard);

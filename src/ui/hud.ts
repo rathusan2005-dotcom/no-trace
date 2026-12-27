@@ -1,3 +1,4 @@
+import type { InteractPrompt } from '../game/objectives';
 import type { EscalationState, FloorLevel } from '../types/compound';
 
 export interface HudState {
@@ -5,6 +6,7 @@ export interface HudState {
   floor: FloorLevel;
   crouched: boolean;
   sprinting: boolean;
+  draggingBody: boolean;
   stamina: number;
   staminaExhausted: boolean;
   insideBuildingName: string | null;
@@ -13,11 +15,18 @@ export interface HudState {
   hp: number;
   maxHp: number;
   alive: boolean;
+  extracted: boolean;
   escalation: EscalationState;
+  globalAlarmActive: boolean;
   focusBlend: number;
   lureReady: boolean;
   aimingLure: boolean;
   hitFlash: number;
+  objectiveText: string;
+  interactPrompt: InteractPrompt | null;
+  toastText: string | null;
+  toastTone: 'info' | 'warn' | 'alert';
+  introActive: boolean;
 }
 
 export interface HudController {
@@ -40,9 +49,12 @@ export function createHud(container: HTMLElement, compoundName: string): HudCont
     <div class="hud-focus-vignette" data-role="focus-vignette"></div>
     <div class="hud-hit-flash" data-role="hit-flash"></div>
     <div class="hud-top">
-      <div class="hud-brand">
-        <div class="hud-title">NO TRACE</div>
-        <div class="hud-subtitle" data-role="location"></div>
+      <div class="hud-brand-stack">
+        <div class="hud-brand">
+          <div class="hud-title">NO TRACE</div>
+          <div class="hud-subtitle" data-role="location"></div>
+        </div>
+        <div class="hud-objective" data-role="objective"></div>
       </div>
       <div class="hud-status">
         <div class="hud-health" data-role="health" aria-label="Health">
@@ -56,11 +68,26 @@ export function createHud(container: HTMLElement, compoundName: string): HudCont
         <div class="hud-badge" data-role="posture">STAND</div>
       </div>
     </div>
+    <div class="hud-toast" data-role="toast" aria-hidden="true"></div>
+    <div class="hud-intro-hint" data-role="intro-hint" aria-hidden="true">
+      KEYHOLDER LOCATED · PRESS <kbd>SPACE</kbd> / <kbd>CLICK</kbd> TO SKIP
+    </div>
+    <div class="hud-interact" data-role="interact-pill" aria-hidden="true">
+      <kbd data-role="interact-key">E</kbd>
+      <span data-role="interact-label">INTERACT</span>
+    </div>
     <div class="hud-downed" data-role="downed-overlay" aria-hidden="true">
       <div class="hud-downed-card">
         <div class="hud-downed-kicker">INFILTRATION COMPROMISED</div>
         <div class="hud-downed-title">AGENT DOWN</div>
         <div class="hud-downed-prompt">Press <kbd>R</kbd> to restart Compound</div>
+      </div>
+    </div>
+    <div class="hud-extracted" data-role="extracted-overlay" aria-hidden="true">
+      <div class="hud-extracted-card">
+        <div class="hud-extracted-kicker">PRIMARY OBJECTIVE SECURED</div>
+        <div class="hud-extracted-title">EXTRACTION COMPLETE</div>
+        <div class="hud-extracted-prompt">Press <kbd>R</kbd> to replay Compound</div>
       </div>
     </div>
     <div class="hud-stamina" data-role="stamina-box" aria-hidden="true">
@@ -82,9 +109,13 @@ export function createHud(container: HTMLElement, compoundName: string): HudCont
       <div class="hud-controls">
         <kbd>WASD</kbd> Move
         <span class="hud-sep">·</span>
-        <kbd>Shift</kbd> Sprint
+        <kbd>LMB</kbd> Shoot
+        <span class="hud-sep">·</span>
+        <kbd>E</kbd> Interact
         <span class="hud-sep">·</span>
         <kbd>C</kbd> Crouch
+        <span class="hud-sep">·</span>
+        <kbd>Shift</kbd> Sprint
         <span class="hud-sep">·</span>
         <span class="hud-lure-hint" data-role="lure-hint"><kbd>Hold Q</kbd> Lure</span>
         <span class="hud-sep">·</span>
@@ -101,6 +132,7 @@ export function createHud(container: HTMLElement, compoundName: string): HudCont
   container.appendChild(hud);
 
   const locationEl = hud.querySelector<HTMLElement>('[data-role="location"]')!;
+  const objectiveEl = hud.querySelector<HTMLElement>('[data-role="objective"]')!;
   const floorEl = hud.querySelector<HTMLElement>('[data-role="floor"]')!;
   const postureEl = hud.querySelector<HTMLElement>('[data-role="posture"]')!;
   const escalationEl = hud.querySelector<HTMLElement>('[data-role="escalation"]')!;
@@ -108,6 +140,12 @@ export function createHud(container: HTMLElement, compoundName: string): HudCont
   const focusVignetteEl = hud.querySelector<HTMLElement>('[data-role="focus-vignette"]')!;
   const hitFlashEl = hud.querySelector<HTMLElement>('[data-role="hit-flash"]')!;
   const downedEl = hud.querySelector<HTMLElement>('[data-role="downed-overlay"]')!;
+  const extractedEl = hud.querySelector<HTMLElement>('[data-role="extracted-overlay"]')!;
+  const interactPillEl = hud.querySelector<HTMLElement>('[data-role="interact-pill"]')!;
+  const interactKeyEl = hud.querySelector<HTMLElement>('[data-role="interact-key"]')!;
+  const interactLabelEl = hud.querySelector<HTMLElement>('[data-role="interact-label"]')!;
+  const toastEl = hud.querySelector<HTMLElement>('[data-role="toast"]')!;
+  const introHintEl = hud.querySelector<HTMLElement>('[data-role="intro-hint"]')!;
   const lureHintEl = hud.querySelector<HTMLElement>('[data-role="lure-hint"]')!;
   const aimHintEl = hud.querySelector<HTMLElement>('[data-role="aim-hint"]')!;
   const staminaBoxEl = hud.querySelector<HTMLElement>('[data-role="stamina-box"]')!;
@@ -120,19 +158,24 @@ export function createHud(container: HTMLElement, compoundName: string): HudCont
   locationEl.textContent = `${compoundName.toUpperCase()} · EXTERIOR`;
 
   let lastLocation = '';
+  let lastObjective = '';
   let lastFloor: FloorLevel | null = null;
   let lastPosture = '';
   let lastResetActive: boolean | null = null;
   let lastResetPct = -1;
   let lastHp = -1;
   let lastAlive: boolean | null = null;
-  let lastEscalation: EscalationState | null = null;
+  let lastExtracted: boolean | null = null;
+  let lastEscalationKey = '';
   let lastLureReady: boolean | null = null;
   let lastAimingLure: boolean | null = null;
   let lastFocusVisible: boolean | null = null;
   let lastStaminaVisible: boolean | null = null;
   let lastStaminaPct = -1;
   let lastExhausted: boolean | null = null;
+  let lastInteractKey = '';
+  let lastToastKey = '';
+  let lastIntroActive: boolean | null = null;
 
   return {
     element: hud,
@@ -146,21 +189,36 @@ export function createHud(container: HTMLElement, compoundName: string): HudCont
         lastLocation = nextLocation;
       }
 
+      if (state.objectiveText !== lastObjective) {
+        objectiveEl.textContent = state.objectiveText;
+        lastObjective = state.objectiveText;
+      }
+
       if (state.floor !== lastFloor) {
         floorEl.textContent = state.floor === 1 ? '2F · UPPER' : 'G · GROUND';
         floorEl.classList.toggle('hud-badge--upper', state.floor === 1);
         lastFloor = state.floor;
       }
 
-      const nextPosture = state.sprinting
-        ? 'SPRINT'
-        : state.crouched
-          ? 'CROUCH'
-          : 'STAND';
+      const nextPosture = state.draggingBody
+        ? state.crouched
+          ? 'CROUCH · DRAG'
+          : 'DRAGGING'
+        : state.sprinting
+          ? 'SPRINT'
+          : state.crouched
+            ? 'CROUCH'
+            : 'STAND';
       if (nextPosture !== lastPosture) {
         postureEl.textContent = nextPosture;
-        postureEl.classList.toggle('hud-badge--crouch', nextPosture === 'CROUCH');
-        postureEl.classList.toggle('hud-badge--sprint', nextPosture === 'SPRINT');
+        postureEl.classList.toggle(
+          'hud-badge--crouch',
+          nextPosture === 'CROUCH' || nextPosture === 'CROUCH · DRAG',
+        );
+        postureEl.classList.toggle(
+          'hud-badge--sprint',
+          nextPosture === 'SPRINT' || nextPosture === 'DRAGGING',
+        );
         lastPosture = nextPosture;
       }
 
@@ -173,15 +231,19 @@ export function createHud(container: HTMLElement, compoundName: string): HudCont
         lastHp = state.hp;
       }
 
-      if (state.escalation !== lastEscalation) {
-        escalationEl.textContent = ESCALATION_LABEL[state.escalation];
-        escalationEl.classList.toggle('hud-badge--clear', state.escalation === 'Patrol');
-        escalationEl.classList.toggle(
-          'hud-badge--warn',
-          state.escalation === 'Suspicious' || state.escalation === 'Investigating',
-        );
-        escalationEl.classList.toggle('hud-badge--alert', state.escalation === 'Alert');
-        lastEscalation = state.escalation;
+      const escKey = `${state.escalation}:${state.globalAlarmActive}`;
+      if (escKey !== lastEscalationKey) {
+        escalationEl.textContent = state.globalAlarmActive
+          ? 'GLOBAL ALARM'
+          : ESCALATION_LABEL[state.escalation];
+        const isAlert = state.globalAlarmActive || state.escalation === 'Alert';
+        const isWarn =
+          !isAlert &&
+          (state.escalation === 'Suspicious' || state.escalation === 'Investigating');
+        escalationEl.classList.toggle('hud-badge--clear', !isAlert && !isWarn);
+        escalationEl.classList.toggle('hud-badge--warn', isWarn);
+        escalationEl.classList.toggle('hud-badge--alert', isAlert);
+        lastEscalationKey = escKey;
       }
 
       const focusActive = state.focusBlend > 0.08;
@@ -202,6 +264,49 @@ export function createHud(container: HTMLElement, compoundName: string): HudCont
         downedEl.classList.toggle('hud-downed--visible', !state.alive);
         downedEl.setAttribute('aria-hidden', state.alive ? 'true' : 'false');
         lastAlive = state.alive;
+      }
+
+      if (state.extracted !== lastExtracted) {
+        extractedEl.classList.toggle('hud-extracted--visible', state.extracted);
+        extractedEl.setAttribute('aria-hidden', state.extracted ? 'false' : 'true');
+        lastExtracted = state.extracted;
+      }
+
+      if (state.introActive !== lastIntroActive) {
+        introHintEl.classList.toggle('hud-intro-hint--visible', state.introActive);
+        introHintEl.setAttribute('aria-hidden', state.introActive ? 'false' : 'true');
+        lastIntroActive = state.introActive;
+      }
+
+      const prompt = state.alive && !state.extracted && !state.introActive ? state.interactPrompt : null;
+      const interactKey = prompt ? `${prompt.kind}:${prompt.label}:${prompt.actionable}` : '';
+      if (interactKey !== lastInteractKey) {
+        if (prompt) {
+          interactPillEl.classList.add('hud-interact--visible');
+          interactPillEl.classList.toggle('hud-interact--locked', !prompt.actionable);
+          interactPillEl.setAttribute('aria-hidden', 'false');
+          interactKeyEl.style.display = prompt.actionable ? 'inline-block' : 'none';
+          interactLabelEl.textContent = prompt.label;
+        } else {
+          interactPillEl.classList.remove('hud-interact--visible');
+          interactPillEl.setAttribute('aria-hidden', 'true');
+        }
+        lastInteractKey = interactKey;
+      }
+
+      const toastKey = state.toastText ? `${state.toastTone}:${state.toastText}` : '';
+      if (toastKey !== lastToastKey) {
+        if (state.toastText) {
+          toastEl.textContent = state.toastText;
+          toastEl.classList.add('hud-toast--visible');
+          toastEl.classList.toggle('hud-toast--warn', state.toastTone === 'warn');
+          toastEl.classList.toggle('hud-toast--alert', state.toastTone === 'alert');
+          toastEl.setAttribute('aria-hidden', 'false');
+        } else {
+          toastEl.classList.remove('hud-toast--visible');
+          toastEl.setAttribute('aria-hidden', 'true');
+        }
+        lastToastKey = toastKey;
       }
 
       if (state.lureReady !== lastLureReady) {

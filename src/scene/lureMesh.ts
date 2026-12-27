@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { AimLaserResult } from '../game/combat';
 import type { GuardShotEvent } from '../game/guards';
 import type { ActiveLureProjectile, ActiveSoundRing, LurePreview } from '../game/lure';
 
@@ -19,6 +20,15 @@ export interface AffectedGuardHint {
 export interface StealthEffectsVisual {
   readonly root: THREE.Group;
   spawnTracer(shot: GuardShotEvent): void;
+  spawnPlayerTracer(
+    fromX: number,
+    fromY: number,
+    fromZ: number,
+    toX: number,
+    toY: number,
+    toZ: number,
+  ): void;
+  setAimLaser(laser: AimLaserResult | null): void;
   setLurePreview(preview: LurePreview | null, affectedGuard: AffectedGuardHint | null): void;
   update(
     projectiles: readonly ActiveLureProjectile[],
@@ -130,6 +140,36 @@ export function createStealthEffectsVisual(): StealthEffectsVisual {
   targetGuardRing.renderOrder = 14;
   previewGroup.add(targetGuardRing);
 
+  // --- SUPPRESSED PISTOL LIVE AIM LASER + TARGET LOCK DOT ---
+  const laserPositions = new Float32Array(6);
+  const laserGeo = new THREE.BufferGeometry();
+  const laserPosAttr = new THREE.BufferAttribute(laserPositions, 3);
+  laserPosAttr.setUsage(THREE.DynamicDrawUsage);
+  laserGeo.setAttribute('position', laserPosAttr);
+  const laserMat = new THREE.LineBasicMaterial({
+    color: 0xff6b57,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+  });
+  const laserLine = new THREE.Line(laserGeo, laserMat);
+  laserLine.frustumCulled = false;
+  laserLine.visible = false;
+  laserLine.renderOrder = 15;
+  root.add(laserLine);
+
+  const laserDotGeo = new THREE.SphereGeometry(0.11, 10, 8);
+  const laserDotMat = new THREE.MeshBasicMaterial({
+    color: 0xff7b66,
+    transparent: true,
+    opacity: 0.85,
+    depthTest: false,
+  });
+  const laserDot = new THREE.Mesh(laserDotGeo, laserDotMat);
+  laserDot.visible = false;
+  laserDot.renderOrder = 16;
+  root.add(laserDot);
+
   const boltMeshes = new Map<number, THREE.Mesh>();
   const ringMeshes = new Map<number, { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }>();
   const tracers: ActiveTracer[] = [];
@@ -149,6 +189,59 @@ export function createStealthEffectsVisual(): StealthEffectsVisual {
     line.renderOrder = 18;
     root.add(line);
     tracers.push({ line, mat, geo, elapsed: 0, duration: 0.14 });
+  };
+
+  const spawnPlayerTracer = (
+    fromX: number,
+    fromY: number,
+    fromZ: number,
+    toX: number,
+    toY: number,
+    toZ: number,
+  ) => {
+    const geo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(fromX, fromY, fromZ),
+      new THREE.Vector3(toX, toY, toZ),
+    ]);
+    const mat = new THREE.LineBasicMaterial({
+      color: 0xffe49c,
+      transparent: true,
+      opacity: 0.95,
+      depthWrite: false,
+    });
+    const line = new THREE.Line(geo, mat);
+    line.renderOrder = 17;
+    root.add(line);
+    tracers.push({ line, mat, geo, elapsed: 0, duration: 0.11 });
+  };
+
+  const setAimLaser = (laser: AimLaserResult | null) => {
+    if (!laser) {
+      laserLine.visible = false;
+      laserDot.visible = false;
+      return;
+    }
+    laserLine.visible = true;
+    laserPositions[0] = laser.fromX;
+    laserPositions[1] = laser.fromY;
+    laserPositions[2] = laser.fromZ;
+    laserPositions[3] = laser.toX;
+    laserPositions[4] = laser.toY;
+    laserPositions[5] = laser.toZ;
+    laserPosAttr.needsUpdate = true;
+
+    const lockedTarget = laser.hitKind === 'guard' || laser.hitKind === 'camera';
+    laserMat.color.setHex(lockedTarget ? 0xff3b45 : 0xff8a65);
+    laserMat.opacity = lockedTarget ? 0.68 : 0.34;
+
+    laserDot.visible = laser.hitKind !== 'none';
+    if (laserDot.visible) {
+      laserDot.position.set(laser.toX, laser.toY, laser.toZ);
+      laserDotMat.color.setHex(lockedTarget ? 0xff2e38 : 0xffb36b);
+      const scale = lockedTarget ? 1.25 : 0.72;
+      laserDot.scale.setScalar(scale);
+      laserDotMat.opacity = lockedTarget ? 0.96 : 0.72;
+    }
   };
 
   const setLurePreview = (
@@ -189,6 +282,8 @@ export function createStealthEffectsVisual(): StealthEffectsVisual {
 
   const reset = () => {
     previewGroup.visible = false;
+    laserLine.visible = false;
+    laserDot.visible = false;
 
     for (const m of boltMeshes.values()) root.remove(m);
     boltMeshes.clear();
@@ -210,6 +305,8 @@ export function createStealthEffectsVisual(): StealthEffectsVisual {
   return {
     root,
     spawnTracer,
+    spawnPlayerTracer,
+    setAimLaser,
     setLurePreview,
 
     update(projectiles, rings, upperCutawayOpacity, dt) {
@@ -314,6 +411,10 @@ export function createStealthEffectsVisual(): StealthEffectsVisual {
       previewRingMat.dispose();
       targetGuardRingGeo.dispose();
       targetGuardRingMat.dispose();
+      laserGeo.dispose();
+      laserMat.dispose();
+      laserDotGeo.dispose();
+      laserDotMat.dispose();
     },
   };
 }

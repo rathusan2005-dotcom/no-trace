@@ -3,6 +3,7 @@ import type {
   CompoundData,
   EscalationState,
   FloorLevel,
+  GuardRole,
   GuardSpawnDef,
   Vec2,
 } from '../types/compound';
@@ -33,6 +34,31 @@ export const GUNSHOT_NOISE_RADIUS = 14.0;
 export const BUMP_RADIUS = 0.92;
 export const FOOTSTEP_HEAR_RADIUS = 3.1;
 export const SPRINT_HEAR_RADIUS = 6.2;
+
+export const EVIDENCE_ALERT_RADIUS = 9.0;
+
+export interface EvidenceItem {
+  id: string;
+  kind: 'body' | 'brokenCamera';
+  x: number;
+  z: number;
+  floor: FloorLevel;
+}
+
+export interface GuardEvidenceDiscovery {
+  guardId: string;
+  evidenceId: string;
+  kind: 'body' | 'brokenCamera';
+  x: number;
+  z: number;
+  floor: FloorLevel;
+}
+
+export interface GuardDamageResult {
+  hit: boolean;
+  neutralized: boolean;
+  guard: GuardRuntime | null;
+}
 
 export interface PlayerPerceptionInput {
   x: number;
@@ -67,6 +93,10 @@ export interface GuardStepResult {
 export interface GuardRuntime {
   id: string;
   name: string;
+  role: GuardRole;
+  isKeyholder: boolean;
+  alive: boolean;
+  hp: number;
   x: number;
   y: number;
   z: number;
@@ -94,16 +124,25 @@ export interface GuardRuntime {
   alertTimer: number;
   shotTimer: number;
   hasFiredFirstShot: boolean;
+  hitStaggerTimer: number;
   stuckTimer: number;
   stuckAnchor: Vec2;
   stuckRepaths: number;
   repathCooldown: number;
   lastPathGoal: Vec2 | null;
+  discoveredEvidenceIds: Set<string>;
 }
 
 export interface GuardManager {
   readonly guards: readonly GuardRuntime[];
   reset(): void;
+  setKeyholder(guardId: string | null): void;
+  getSecurityGuard(): GuardRuntime | null;
+  damageGuard(guardId: string, shooterX: number, shooterZ: number): GuardDamageResult;
+  neutralizeGuard(guardId: string): GuardRuntime | null;
+  dispatchGuard(guardId: string, x: number, z: number, escalateToAlert?: boolean): boolean;
+  triggerGlobalAlarm(x: number, z: number, floor: FloorLevel): string[];
+  checkEvidenceSightings(items: readonly EvidenceItem[]): GuardEvidenceDiscovery[];
   findLureTargetGuard(x: number, z: number, floor: FloorLevel, radius: number): GuardRuntime | null;
   notifyLure(x: number, z: number, floor: FloorLevel, radius: number): string | null;
   notifyNoise(
@@ -160,6 +199,10 @@ function createGuardFromDef(def: GuardSpawnDef, compound: CompoundData): GuardRu
   return {
     id: def.id,
     name: def.name ?? def.id,
+    role: def.role ?? 'patrol',
+    isKeyholder: false,
+    alive: true,
+    hp: 2,
     x: def.x,
     y: floorElevationY(compound, def.floor),
     z: def.z,
@@ -186,11 +229,13 @@ function createGuardFromDef(def: GuardSpawnDef, compound: CompoundData): GuardRu
     alertTimer: 0,
     shotTimer: 0,
     hasFiredFirstShot: false,
+    hitStaggerTimer: 0,
     stuckTimer: 0,
     stuckAnchor: { x: def.x, z: def.z },
     stuckRepaths: 0,
     repathCooldown: 0,
     lastPathGoal: null,
+    discoveredEvidenceIds: new Set<string>(),
   };
 }
 
@@ -344,6 +389,7 @@ export function createGuardManager(
     const grid = grids[floor];
 
     for (const g of guards) {
+      if (!g.alive) continue;
       if (g.id === excludeGuardId) continue;
       if (g.floor !== floor) continue;
       if (g.state === 'Alert') continue;
@@ -382,6 +428,7 @@ export function createGuardManager(
     let bestDistSq = Infinity;
 
     for (const g of guards) {
+      if (!g.alive) continue;
       if (g.floor !== floor) continue;
       if (g.state === 'Alert') continue;
 
@@ -419,6 +466,196 @@ export function createGuardManager(
     return bestGuard.id;
   };
 
+  const setKeyholder = (guardId: string | null) => {
+    for (const g of guards) {
+      g.isKeyholder = guardId !== null && g.id === guardId;
+    }
+  };
+
+  const getSecurityGuard = (): GuardRuntime | null => {
+    return guards.find((g) => g.alive && g.role === 'security') ?? null;
+  };
+
+  const neutralizeGuard = (guardId: string): GuardRuntime | null => {
+    const g = guards.find((item) => item.id === guardId);
+    if (!g || !g.alive) return null;
+    g.alive = false;
+    g.hp = 0;
+    g.canSeePlayer = false;
+    g.aimProgress = 0;
+    g.aimTarget = null;
+    g.path = [];
+    g.state = 'Patrol';
+    g.awareness = 0;
+    return g;
+  };
+
+  const damageGuard = (
+    guardId: string,
+    shooterX: number,
+    shooterZ: number,
+  ): GuardDamageResult => {
+    const g = guards.find((item) => item.id === guardId);
+    if (!g || !g.alive) {
+      return { hit: false, neutralized: false, guard: null };
+    }
+
+    // Option A: Patrol/Suspicious = 1-shot neutralize; Investigating/Alert = 2-shot
+    const unaware = g.state === 'Patrol' || g.state === 'Suspicious';
+    if (unaware) {
+      neutralizeGuard(g.id);
+      return { hit: true, neutralized: true, guard: g };
+    }
+
+    g.hp = Math.max(0, g.hp - 1);
+    if (g.hp <= 0) {
+      neutralizeGuard(g.id);
+      return { hit: true, neutralized: true, guard: g };
+    }
+
+    // Survived first shot while heightened: stagger briefly and snap Alert toward shooter
+    g.hitStaggerTimer = 0.24;
+    g.lastKnownPos = { x: shooterX, z: shooterZ };
+    g.investigateTarget = { x: shooterX, z: shooterZ };
+    g.yaw = Math.atan2(shooterX - g.x, shooterZ - g.z);
+    enterState(g, 'Alert');
+    return { hit: true, neutralized: false, guard: g };
+  };
+
+  const dispatchGuard = (
+    guardId: string,
+    x: number,
+    z: number,
+    escalateToAlert = false,
+  ): boolean => {
+    const g = guards.find((item) => item.id === guardId);
+    if (!g || !g.alive) return false;
+
+    const target = { x, z };
+    g.investigateTarget = target;
+    g.lastKnownPos = target;
+    g.awareness = Math.max(
+      g.awareness,
+      escalateToAlert ? AWARENESS_STAGE2 : AWARENESS_STAGE1,
+    );
+
+    if (escalateToAlert) {
+      if (g.state !== 'Alert') {
+        enterState(g, 'Alert');
+      } else {
+        g.alertTimer = ALERT_SEARCH_SEC;
+        requestPath(g, target, true);
+      }
+    } else if (g.state !== 'Alert') {
+      g.waitTimer = 0;
+      if (g.state !== 'Investigating') {
+        enterState(g, 'Investigating');
+      } else {
+        requestPath(g, target, true);
+      }
+    }
+    return true;
+  };
+
+  const triggerGlobalAlarm = (x: number, z: number, floor: FloorLevel): string[] => {
+    const alertedIds: string[] = [];
+    for (const g of guards) {
+      if (!g.alive) continue;
+      if (g.floor === floor) {
+        const grid = grids[g.floor];
+        const path = grid.findPath({ x: g.x, z: g.z }, { x, z });
+        g.lastKnownPos = { x, z };
+        g.investigateTarget = { x, z };
+        g.awareness = AWARENESS_STAGE2;
+        if (g.state !== 'Alert') {
+          enterState(g, 'Alert');
+        } else {
+          g.alertTimer = ALERT_SEARCH_SEC;
+        }
+        if (path) {
+          g.path = path;
+          g.lastPathGoal = { x, z };
+        }
+      } else {
+        // Guards on other floors heighten to active Alert sweep on their floor
+        g.lastKnownPos = { x: g.x, z: g.z };
+        g.investigateTarget = { x: g.x, z: g.z };
+        g.awareness = AWARENESS_STAGE2;
+        if (g.state !== 'Alert') {
+          enterState(g, 'Alert');
+        } else {
+          g.alertTimer = ALERT_SEARCH_SEC;
+        }
+      }
+      alertedIds.push(g.id);
+    }
+    return alertedIds;
+  };
+
+  const checkEvidenceSightings = (
+    items: readonly EvidenceItem[],
+  ): GuardEvidenceDiscovery[] => {
+    const discoveries: GuardEvidenceDiscovery[] = [];
+    if (items.length === 0) return discoveries;
+
+    for (const g of guards) {
+      if (!g.alive) continue;
+      for (const item of items) {
+        if (item.floor !== g.floor) continue;
+        if (g.discoveredEvidenceIds.has(item.id)) continue;
+
+        const inCone = isPointInVisionCone(
+          g.x,
+          g.z,
+          g.yaw,
+          g.fovRad,
+          g.sightRange,
+          item.x,
+          item.z,
+        );
+        if (!inCone) continue;
+
+        // Bodies lie on the floor (hidden behind low cover); broken cameras are wall-mounted
+        const lowCoverBlocks = item.kind === 'body';
+        if (
+          !hasLineOfSight(
+            g.x,
+            g.z,
+            item.x,
+            item.z,
+            resolvedColliders,
+            g.floor,
+            lowCoverBlocks,
+          )
+        ) {
+          continue;
+        }
+
+        g.discoveredEvidenceIds.add(item.id);
+        discoveries.push({
+          guardId: g.id,
+          evidenceId: item.id,
+          kind: item.kind,
+          x: item.x,
+          z: item.z,
+          floor: item.floor,
+        });
+
+        g.investigateTarget = { x: item.x, z: item.z };
+        g.lastKnownPos = { x: item.x, z: item.z };
+        g.awareness = Math.max(g.awareness, AWARENESS_STAGE1 + 25);
+        if (g.state !== 'Alert') {
+          g.waitTimer = 0;
+          enterState(g, 'Investigating');
+        }
+        // Alert nearby floor peers to the discovered Evidence
+        notifyNoise(item.x, item.z, item.floor, EVIDENCE_ALERT_RADIUS, g.id);
+      }
+    }
+
+    return discoveries;
+  };
+
   const update = (dt: number, player: PlayerPerceptionInput): GuardStepResult => {
     const safeDt = Math.max(0, dt);
     const shots: GuardShotEvent[] = [];
@@ -426,8 +663,16 @@ export function createGuardManager(
     let anySpotted = false;
 
     for (const g of guards) {
+      if (!g.alive) continue;
       if (g.repathCooldown > 0) {
         g.repathCooldown = Math.max(0, g.repathCooldown - safeDt);
+      }
+      if (g.hitStaggerTimer > 0) {
+        g.hitStaggerTimer = Math.max(0, g.hitStaggerTimer - safeDt);
+        if (STATE_RANK[g.state] > STATE_RANK[highestState]) {
+          highestState = g.state;
+        }
+        continue;
       }
 
       // --- 1. PERCEPTION (Vision + Close Standing Footsteps + Physical Bump) ---
@@ -708,7 +953,9 @@ export function createGuardManager(
     const minSep = GUARD_RADIUS * 2.25;
     const minSepSq = minSep * minSep;
     for (let i = 0; i < guards.length; i++) {
+      if (!guards[i].alive) continue;
       for (let j = i + 1; j < guards.length; j++) {
+        if (!guards[j].alive) continue;
         const a = guards[i];
         const b = guards[j];
         if (a.floor !== b.floor) continue;
@@ -753,6 +1000,13 @@ export function createGuardManager(
       return guards;
     },
     reset,
+    setKeyholder,
+    getSecurityGuard,
+    damageGuard,
+    neutralizeGuard,
+    dispatchGuard,
+    triggerGlobalAlarm,
+    checkEvidenceSightings,
     findLureTargetGuard,
     notifyLure,
     notifyNoise,

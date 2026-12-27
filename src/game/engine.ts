@@ -1,16 +1,32 @@
 import * as THREE from 'three';
+import { createAlarmAudio } from './alarmAudio';
+import { createBodyManager } from './bodies';
+import { createCameraManager } from './cameras';
 import { resolveCircleAABBs, sampleElevation } from './collision';
+import {
+  computeAimLaser,
+  createCombatController,
+  findTakedownCandidate,
+} from './combat';
 import { getCutawayTargets } from './cutaway';
 import { createGuardManager, SPRINT_HEAR_RADIUS } from './guards';
 import { HoldResetController } from './holdReset';
 import { shouldIgnoreGameplayKey } from './input';
 import { computeLurePreview, createLureSystem } from './lure';
 import { buildCompoundNavGrids } from './navGrid';
+import { createObjectiveController, type InteractPrompt } from './objectives';
 import { createStaminaController } from './stamina';
+import { createBodyVisualManager } from '../scene/bodyMesh';
 import { buildCompoundScene } from '../scene/buildCompound';
+import {
+  createCameraVisual,
+  createGlobalAlarmBeacons,
+  type CameraVisual,
+} from '../scene/cameraMesh';
 import { createOrthoCameraRig } from '../scene/cameraRig';
 import { createGuardVisual, type GuardVisual } from '../scene/guardMesh';
 import { createStealthEffectsVisual } from '../scene/lureMesh';
+import { createObjectiveVisuals } from '../scene/objectiveMesh';
 import { createPlayerMesh } from '../scene/playerMesh';
 import type { CompoundData, EscalationState, FloorLevel } from '../types/compound';
 import { createHud } from '../ui/hud';
@@ -21,9 +37,10 @@ export interface GameEngine {
   dispose(): void;
 }
 
-const STAND_SPEED = 5.4;
+const STAND_SPEED = 6.1;
 const SPRINT_SPEED = 7.8;
-const CROUCH_SPEED = 2.75;
+const CROUCH_SPEED = 3.0;
+const DRAG_SPEED_MULT = 0.8;
 const PLAYER_RADIUS = 0.42;
 const MAX_PLAYER_HP = 3;
 const RESET_HOLD_SECONDS = 0.6;
@@ -58,8 +75,13 @@ export function createGameEngine(
 
   const navGrids = buildCompoundNavGrids(compound, built.colliders);
   const guardManager = createGuardManager(compound, built.colliders, navGrids);
+  const combatCtrl = createCombatController();
+  const bodyManager = createBodyManager(compound.hidingSpots);
+  const cameraManager = createCameraManager(compound, built.colliders);
+  const objectiveCtrl = createObjectiveController(compound);
   const lureSystem = createLureSystem();
   const staminaCtrl = createStaminaController();
+  const alarmAudio = createAlarmAudio();
 
   const cameraRig = createOrthoCameraRig(
     container.clientWidth || window.innerWidth,
@@ -75,6 +97,22 @@ export function createGameEngine(
     scene.add(visual.root);
     guardVisuals.push(visual);
   }
+
+  const cameraVisuals: CameraVisual[] = [];
+  for (const cam of cameraManager.cameras) {
+    const visual = createCameraVisual(cam);
+    scene.add(visual.root);
+    cameraVisuals.push(visual);
+  }
+
+  const globalBeacons = createGlobalAlarmBeacons(compound);
+  scene.add(globalBeacons.root);
+
+  const bodyVisuals = createBodyVisualManager();
+  scene.add(bodyVisuals.root);
+
+  const objectiveVisuals = createObjectiveVisuals(compound);
+  scene.add(objectiveVisuals.root);
 
   const effectsVisual = createStealthEffectsVisual();
   scene.add(effectsVisual.root);
@@ -102,8 +140,22 @@ export function createGameEngine(
   let aimingLure = false;
   let sprintRippleTimer = 0;
   let compoundAlert: EscalationState = 'Patrol';
+  let currentPrompt: InteractPrompt | null = null;
+  let toastText: string | null = null;
+  let toastTone: 'info' | 'warn' | 'alert' = 'info';
+  let toastTimer = 0;
   let rafId: number | null = null;
   let lastTime = 0;
+
+  const showToast = (
+    text: string,
+    tone: 'info' | 'warn' | 'alert' = 'info',
+    duration = 3.2,
+  ) => {
+    toastText = text;
+    toastTone = tone;
+    toastTimer = duration;
+  };
 
   const getLureAimCoords = () => {
     let aimX = player.x + Math.sin(player.yaw) * 5.0;
@@ -118,17 +170,7 @@ export function createGameEngine(
     return { aimX, aimZ };
   };
 
-  const snapCutawaysImmediate = () => {
-    for (const building of compound.buildings) {
-      const target = getCutawayTargets(player.x, player.z, player.floor, building, {
-        playerY: player.y,
-        ramps: compound.ramps,
-      });
-      built.setCutawayOpacity(building.id, target.roofOpacity, target.upperFloorOpacity);
-    }
-  };
-
-  const getGuardCutawayOpacity = (x: number, z: number, floor: FloorLevel): number => {
+  const getCutawayOpacityAt = (x: number, z: number, floor: FloorLevel): number => {
     for (const b of compound.buildings) {
       const fp = b.footprint;
       const inFootprint =
@@ -142,6 +184,45 @@ export function createGameEngine(
       return Math.max(0, 1 - runtime.currentRoofOpacity);
     }
     return 1;
+  };
+
+  const applyCutawaysForFocus = (
+    fx: number,
+    fy: number,
+    fz: number,
+    floor: FloorLevel,
+    immediate: boolean,
+    dt: number,
+  ): number => {
+    const fadeAlpha = immediate ? 1 : 1 - Math.exp(-10 * dt);
+    let warehouseUpperOpacity = 0;
+    for (const building of compound.buildings) {
+      const runtime = built.cutaways.get(building.id);
+      if (!runtime) continue;
+      const targets = getCutawayTargets(fx, fz, floor, building, {
+        playerY: fy,
+        ramps: compound.ramps,
+      });
+      const nextRoof =
+        runtime.currentRoofOpacity +
+        (targets.roofOpacity - runtime.currentRoofOpacity) * fadeAlpha;
+      const nextUpper =
+        runtime.currentUpperOpacity +
+        (targets.upperFloorOpacity - runtime.currentUpperOpacity) * fadeAlpha;
+      built.setCutawayOpacity(building.id, nextRoof, nextUpper);
+      warehouseUpperOpacity = nextUpper * (1 - nextRoof);
+    }
+    return warehouseUpperOpacity;
+  };
+
+  const handleGuardNeutralized = (guardId: string) => {
+    const unlock = objectiveCtrl.onGuardNeutralized(guardId);
+    if (unlock.unlockedOffice) {
+      for (const doorId of unlock.doorIds) {
+        built.setDoorUnlocked(doorId, true);
+      }
+      showToast('OFFICE KEY ACQUIRED · 2F OFFICE UNLOCKED', 'info', 4.0);
+    }
   };
 
   const resetInfiltration = () => {
@@ -158,28 +239,84 @@ export function createGameEngine(
     aimingLure = false;
     sprintRippleTimer = 0;
     compoundAlert = 'Patrol';
+    currentPrompt = null;
+    toastText = null;
+    toastTimer = 0;
 
     guardManager.reset();
+    combatCtrl.reset();
+    bodyManager.reset();
+    cameraManager.reset();
     lureSystem.reset();
     staminaCtrl.reset();
     effectsVisual.reset();
+    bodyVisuals.reset();
     holdReset.reset();
+    alarmAudio.setGlobalAlarm(false);
 
-    cameraRig.snapTo(player.x, player.y, player.z);
+    // Re-lock all dynamic security doors
+    for (const door of compound.lockedDoors ?? []) {
+      built.setDoorUnlocked(door.id, false);
+    }
+
+    // Roll a fresh random Keyholder (excluding Security Room guard)
+    const keyholderId = objectiveCtrl.reset(guardManager.guards);
+    guardManager.setKeyholder(keyholderId);
+
+    const keyholderGuard = guardManager.guards.find((g) => g.id === keyholderId) ?? null;
+
+    if (keyholderGuard) {
+      cameraRig.startIntro(
+        {
+          x: keyholderGuard.x,
+          y: keyholderGuard.y,
+          z: keyholderGuard.z,
+          floor: keyholderGuard.floor,
+        },
+        compound.bounds,
+        { x: player.x, y: player.y, z: player.z },
+      );
+      applyCutawaysForFocus(
+        keyholderGuard.x,
+        keyholderGuard.y,
+        keyholderGuard.z,
+        keyholderGuard.floor,
+        true,
+        0,
+      );
+    } else {
+      cameraRig.snapTo(player.x, player.y, player.z);
+      applyCutawaysForFocus(player.x, player.y, player.z, player.floor, true, 0);
+    }
+
     playerMesh.setState(player.x, player.y, player.z, player.yaw, player.crouched, 1);
-    snapCutawaysImmediate();
 
     for (let i = 0; i < guardManager.guards.length; i++) {
       const g = guardManager.guards[i];
-      const cut = getGuardCutawayOpacity(g.x, g.z, g.floor);
-      guardVisuals[i]?.update(g, built.colliders, 0, cut, 1, player.x, player.z);
+      const cut = getCutawayOpacityAt(g.x, g.z, g.floor);
+      guardVisuals[i]?.update(
+        g,
+        built.colliders,
+        0,
+        cut,
+        1,
+        player.x,
+        player.z,
+        cameraRig.isIntroActive(),
+      );
+    }
+
+    for (let i = 0; i < cameraManager.cameras.length; i++) {
+      const cam = cameraManager.cameras[i];
+      const cut = getCutawayOpacityAt(cam.x, cam.z, cam.floor);
+      cameraVisuals[i]?.update(cam, built.colliders, 0, cut, 0.016);
     }
   };
 
   resetInfiltration();
 
   const releaseLureThrow = () => {
-    if (!player.alive || !lureSystem.canThrow()) return;
+    if (!player.alive || objectiveCtrl.extracted || !lureSystem.canThrow()) return;
     const { aimX, aimZ } = getLureAimCoords();
     lureSystem.throwLure(
       player.x,
@@ -193,10 +330,145 @@ export function createGameEngine(
     );
   };
 
+  const executeInteract = () => {
+    if (!player.alive || objectiveCtrl.extracted || cameraRig.isIntroActive()) return;
+    if (!currentPrompt || !currentPrompt.actionable) return;
+
+    switch (currentPrompt.kind) {
+      case 'hideBody': {
+        if (bodyManager.hideDraggedBody(currentPrompt.targetId)) {
+          showToast('BODY HIDDEN · ZERO EVIDENCE', 'info', 2.4);
+        }
+        break;
+      }
+      case 'dropBody': {
+        bodyManager.dropDrag();
+        break;
+      }
+      case 'takedown': {
+        const neutralized = guardManager.neutralizeGuard(currentPrompt.targetId);
+        if (neutralized) {
+          bodyManager.spawnBody(neutralized);
+          handleGuardNeutralized(neutralized.id);
+        }
+        break;
+      }
+      case 'pickupBriefcase': {
+        if (objectiveCtrl.pickupBriefcase()) {
+          showToast('BRIEFCASE SECURED · EXTRACT AT VAN', 'info', 3.8);
+        }
+        break;
+      }
+      case 'disableTerminal': {
+        const count = cameraManager.disableTerminal(currentPrompt.targetId);
+        if (count > 0) {
+          showToast(
+            `SECURITY TERMINAL · ${count} CAMERAS DISABLED`,
+            'info',
+            3.4,
+          );
+        } else {
+          showToast('SECURITY TERMINAL · CAMERAS OFFLINE', 'info', 2.4);
+        }
+        break;
+      }
+      case 'dragBody': {
+        bodyManager.startDrag(currentPrompt.targetId);
+        break;
+      }
+      default:
+        break;
+    }
+  };
+
+  const fireSilencedPistol = () => {
+    if (
+      !player.alive ||
+      objectiveCtrl.extracted ||
+      cameraRig.isIntroActive() ||
+      aimingLure
+    ) {
+      return;
+    }
+
+    // Auto-drop dragged body on Left-Click so players are never jammed in combat
+    if (bodyManager.draggedBodyId !== null) {
+      bodyManager.dropDrag();
+    }
+
+    const shot = combatCtrl.fire(
+      player.x,
+      player.y,
+      player.z,
+      player.yaw,
+      player.floor,
+      player.crouched,
+      built.colliders,
+      guardManager.guards,
+      cameraManager.cameras,
+    );
+    if (!shot.fired) return;
+
+    effectsVisual.spawnPlayerTracer(
+      shot.fromX,
+      shot.fromY,
+      shot.fromZ,
+      shot.toX,
+      shot.toY,
+      shot.toZ,
+    );
+
+    // Subtle muffled suppressed-shot ring (~4.2m)
+    lureSystem.spawnSoundRing(
+      player.x,
+      player.y,
+      player.z,
+      player.floor,
+      shot.shotNoiseRadius,
+      'footstep',
+    );
+    guardManager.notifyNoise(
+      player.x,
+      player.z,
+      player.floor,
+      shot.shotNoiseRadius,
+    );
+
+    if (shot.impactNoiseRadius > 0) {
+      guardManager.notifyNoise(
+        shot.toX,
+        shot.toZ,
+        player.floor,
+        shot.impactNoiseRadius,
+      );
+    }
+
+    if (shot.hitKind === 'guard' && shot.targetId) {
+      const dmg = guardManager.damageGuard(shot.targetId, player.x, player.z);
+      if (dmg.neutralized && dmg.guard) {
+        bodyManager.spawnBody(dmg.guard);
+        handleGuardNeutralized(dmg.guard.id);
+      }
+    } else if (shot.hitKind === 'camera' && shot.targetId) {
+      const camEvt = cameraManager.shootCamera(shot.targetId);
+      if (camEvt) {
+        const secGuard = guardManager.getSecurityGuard();
+        if (secGuard) {
+          guardManager.dispatchGuard(secGuard.id, camEvt.x, camEvt.z, false);
+          showToast('CAMERA SHOT · SECURITY WATCH DISPATCHED', 'warn', 3.4);
+        } else {
+          showToast('CAMERA DESTROYED · NO OPERATOR ON DUTY', 'info', 2.8);
+        }
+      }
+    }
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (shouldIgnoreGameplayKey(e)) {
       return;
     }
+    alarmAudio.unlock();
+
     const code = e.code;
     if (
       code === 'ArrowUp' ||
@@ -208,7 +480,17 @@ export function createGameEngine(
       e.preventDefault();
     }
 
-    if (code === 'KeyR' && !e.repeat && !player.alive) {
+    // Skip intro flyover cleanly on Space or Escape
+    if (cameraRig.isIntroActive() && (code === 'Space' || code === 'Escape')) {
+      if (!e.repeat) {
+        cameraRig.skipIntro();
+        applyCutawaysForFocus(player.x, player.y, player.z, player.floor, true, 0);
+      }
+      return;
+    }
+
+    // Single-tap R resets immediately when Downed or Extracted
+    if (code === 'KeyR' && !e.repeat && (!player.alive || objectiveCtrl.extracted)) {
       resetInfiltration();
       return;
     }
@@ -218,13 +500,24 @@ export function createGameEngine(
       return;
     }
 
-    if (player.alive && code === 'KeyC' && !e.repeat) {
-      player.crouched = !player.crouched;
-    }
+    if (player.alive && !objectiveCtrl.extracted && !cameraRig.isIntroActive()) {
+      if (code === 'KeyC' && !e.repeat) {
+        player.crouched = !player.crouched;
+      }
 
-    // Hold Q to aim Lure trajectory & sound ring; release Q to throw
-    if (player.alive && code === 'KeyQ' && !e.repeat && lureSystem.canThrow()) {
-      aimingLure = true;
+      if (code === 'KeyE' && !e.repeat) {
+        executeInteract();
+      }
+
+      // Hold Q to aim Lure trajectory & sound ring; release Q to throw
+      if (
+        code === 'KeyQ' &&
+        !e.repeat &&
+        lureSystem.canThrow() &&
+        bodyManager.draggedBodyId === null
+      ) {
+        aimingLure = true;
+      }
     }
 
     keys.add(code);
@@ -236,16 +529,29 @@ export function createGameEngine(
 
     if (code === 'KeyQ' && aimingLure) {
       aimingLure = false;
-      if (player.alive) {
+      if (player.alive && !objectiveCtrl.extracted) {
         releaseLureThrow();
       }
     }
   };
 
   const onPointerDown = (e: PointerEvent) => {
+    alarmAudio.unlock();
+
+    if (cameraRig.isIntroActive() && e.button === 0) {
+      cameraRig.skipIntro();
+      applyCutawaysForFocus(player.x, player.y, player.z, player.floor, true, 0);
+      return;
+    }
+
     // Right-click cancels an active Hold-Q lure aim without throwing
     if (e.button === 2 && aimingLure) {
       aimingLure = false;
+      return;
+    }
+
+    if (e.button === 0) {
+      fireSilencedPistol();
     }
   };
 
@@ -285,32 +591,116 @@ export function createGameEngine(
   window.addEventListener('resize', onResize);
 
   const step = (dt: number) => {
-    // 1. Hold-R reset check (unscaled dt)
-    const resetState = holdReset.update(player.alive && keys.has('KeyR'), dt);
+    // 0. Toast fade timer (unscaled dt)
+    if (toastTimer > 0) {
+      toastTimer = Math.max(0, toastTimer - dt);
+      if (toastTimer <= 0) {
+        toastText = null;
+      }
+    }
+
+    // 1. Intro Camera Flyover — pauses live AI/movement so Compound stays fair
+    if (cameraRig.isIntroActive()) {
+      const introFrame = cameraRig.updateIntro(dt);
+      const focusTarget = introFrame.cutawayFocus ?? {
+        x: player.x,
+        y: player.y,
+        z: player.z,
+        floor: player.floor,
+      };
+      const upperOp = applyCutawaysForFocus(
+        focusTarget.x,
+        focusTarget.y,
+        focusTarget.z,
+        focusTarget.floor,
+        false,
+        dt,
+      );
+
+      for (let i = 0; i < guardManager.guards.length; i++) {
+        const g = guardManager.guards[i];
+        const cut = getCutawayOpacityAt(g.x, g.z, g.floor);
+        guardVisuals[i]?.update(g, built.colliders, 0, cut, dt, player.x, player.z, true);
+      }
+      for (let i = 0; i < cameraManager.cameras.length; i++) {
+        const cam = cameraManager.cameras[i];
+        const cut = getCutawayOpacityAt(cam.x, cam.z, cam.floor);
+        cameraVisuals[i]?.update(cam, built.colliders, 0, cut, dt);
+      }
+      effectsVisual.setAimLaser(null);
+      effectsVisual.setLurePreview(null, null);
+      effectsVisual.update(lureSystem.projectiles, lureSystem.rings, upperOp, 0);
+      objectiveVisuals.update({
+        briefcaseSecured: objectiveCtrl.briefcaseSecured,
+        officeUnlocked: objectiveCtrl.officeUnlocked,
+        draggingBody: false,
+        terminalDisabled: false,
+        playerFloor: player.floor,
+        getCutawayOpacity: getCutawayOpacityAt,
+        getSpotCount: bodyManager.getSpotCount,
+        dt,
+      });
+
+      hud.update({
+        compoundName: compound.name,
+        floor: player.floor,
+        crouched: player.crouched,
+        sprinting: false,
+        draggingBody: false,
+        stamina: staminaCtrl.stamina,
+        staminaExhausted: staminaCtrl.exhausted,
+        insideBuildingName: null,
+        resetActive: false,
+        resetProgress: 0,
+        hp: player.hp,
+        maxHp: MAX_PLAYER_HP,
+        alive: player.alive,
+        extracted: objectiveCtrl.extracted,
+        escalation: compoundAlert,
+        globalAlarmActive: false,
+        focusBlend: 0,
+        lureReady: true,
+        aimingLure: false,
+        hitFlash: 0,
+        objectiveText: objectiveCtrl.getObjectiveBanner(),
+        interactPrompt: null,
+        toastText,
+        toastTone,
+        introActive: true,
+      });
+      return;
+    }
+
+    // 2. Hold-R reset check (unscaled dt)
+    const playable = player.alive && !objectiveCtrl.extracted;
+    const resetState = holdReset.update(playable && keys.has('KeyR'), dt);
     if (resetState.triggered) {
       resetInfiltration();
       return;
     }
 
-    // 2. Hold-Space Tactical Focus blend + smooth 0.5x timescale
-    const focusHeld = player.alive && keys.has('Space');
+    // 3. Hold-Space Tactical Focus blend + smooth 0.5x timescale
+    const focusHeld = playable && keys.has('Space');
     const targetFocus = focusHeld ? 1 : 0;
     const focusAlpha = 1 - Math.exp(-12 * dt);
     focusBlend += (targetFocus - focusBlend) * focusAlpha;
     if (focusBlend < 0.002 && targetFocus === 0) focusBlend = 0;
 
     const timeScale = 1 - focusBlend * (1 - FOCUS_TIME_SCALE);
-    const simDt = dt * timeScale;
+    const simDt = objectiveCtrl.extracted ? 0 : dt * timeScale;
+
+    combatCtrl.update(simDt);
 
     if (hitFlash > 0) {
       hitFlash = Math.max(0, hitFlash - dt * 2.8);
     }
 
-    // 3. Camera-relative WASD movement + Shift stamina sprint
+    // 4. Camera-relative WASD movement + Shift stamina sprint + 80% drag speed
+    const isDragging = bodyManager.draggedBodyId !== null;
     let playerMoving = false;
     let inputForward = 0;
     let inputRight = 0;
-    if (player.alive) {
+    if (playable) {
       if (keys.has('KeyW') || keys.has('ArrowUp')) inputForward += 1;
       if (keys.has('KeyS') || keys.has('ArrowDown')) inputForward -= 1;
       if (keys.has('KeyD') || keys.has('ArrowRight')) inputRight += 1;
@@ -319,15 +709,15 @@ export function createGameEngine(
 
     const hasMoveInput = inputForward !== 0 || inputRight !== 0;
     const shiftHeld = keys.has('ShiftLeft') || keys.has('ShiftRight');
-    const wantSprint = player.alive && shiftHeld && hasMoveInput;
+    const wantSprint = playable && !isDragging && shiftHeld && hasMoveInput;
     if (wantSprint && player.crouched && !staminaCtrl.exhausted && staminaCtrl.stamina > 0) {
       player.crouched = false;
     }
 
     const staminaState = staminaCtrl.update(wantSprint, hasMoveInput, simDt);
-    const isSprinting = staminaState.sprinting && hasMoveInput && player.alive;
+    const isSprinting = staminaState.sprinting && hasMoveInput && playable && !isDragging;
 
-    if (player.alive && hasMoveInput) {
+    if (playable && hasMoveInput) {
       const { forward, right } = cameraRig.getBasisXZ();
       let mx = forward.x * inputForward + right.x * inputRight;
       let mz = forward.z * inputForward + right.z * inputRight;
@@ -337,11 +727,13 @@ export function createGameEngine(
         mz /= len;
       }
 
-      const speed = isSprinting
+      const baseSpeed = isSprinting
         ? SPRINT_SPEED
         : player.crouched
           ? CROUCH_SPEED
           : STAND_SPEED;
+      const speed = isDragging ? baseSpeed * DRAG_SPEED_MULT : baseSpeed;
+
       const prevX = player.x;
       const prevZ = player.z;
       const nextX = player.x + mx * speed * simDt;
@@ -371,6 +763,26 @@ export function createGameEngine(
       player.floor = elev.floor;
     }
 
+    // Update dragged body physics behind player
+    if (isDragging) {
+      bodyManager.updateDrag(
+        player.x,
+        player.y,
+        player.z,
+        player.floor,
+        player.yaw,
+        built.colliders,
+        compound.bounds,
+        simDt,
+      );
+    }
+
+    // Check extraction once briefcase is secured
+    if (playable && objectiveCtrl.checkExtraction(player.x, player.z, player.floor)) {
+      aimingLure = false;
+      alarmAudio.setGlobalAlarm(false);
+    }
+
     // Subtle acoustic ripple rings radiating off feet while sprinting
     if (isSprinting && playerMoving) {
       sprintRippleTimer -= simDt;
@@ -389,10 +801,10 @@ export function createGameEngine(
       sprintRippleTimer = 0.06;
     }
 
-    // 4. Mouse aim & subtle camera look-lead
+    // 5. Mouse aim, live suppressed-pistol aim laser & subtle camera look-lead
     let leadX = 0;
     let leadZ = 0;
-    if (hasMouseInput && player.alive) {
+    if (hasMouseInput && playable) {
       const aim = cameraRig.getAimPoint(mouseNdcX, mouseNdcY, player.y);
       if (aim) {
         const dx = aim.x - player.x;
@@ -407,8 +819,25 @@ export function createGameEngine(
       }
     }
 
-    // 5. Hold-Q Lure Aim Preview + update active Lures
-    if (aimingLure && player.alive && lureSystem.canThrow()) {
+    if (playable && !aimingLure) {
+      const laser = computeAimLaser(
+        player.x,
+        player.y,
+        player.z,
+        player.yaw,
+        player.floor,
+        player.crouched,
+        built.colliders,
+        guardManager.guards,
+        cameraManager.cameras,
+      );
+      effectsVisual.setAimLaser(laser);
+    } else {
+      effectsVisual.setAimLaser(null);
+    }
+
+    // 6. Hold-Q Lure Aim Preview + update active Lures
+    if (aimingLure && playable && lureSystem.canThrow()) {
       const { aimX, aimZ } = getLureAimCoords();
       const preview = computeLurePreview(
         player.x,
@@ -441,7 +870,76 @@ export function createGameEngine(
       guardManager.notifyLure(impact.x, impact.z, impact.floor, impact.radius);
     }
 
-    // 6. Update Guards
+    // 7. Update Security Cameras & Dual Sirens
+    const camStep = cameraManager.update(
+      simDt,
+      {
+        x: player.x,
+        z: player.z,
+        floor: player.floor,
+        crouched: player.crouched,
+        alive: playable,
+      },
+      bodyManager.bodies,
+    );
+
+    if (camStep.globalAlarmTriggered && camStep.globalAlarmTarget) {
+      guardManager.triggerGlobalAlarm(
+        camStep.globalAlarmTarget.x,
+        camStep.globalAlarmTarget.z,
+        camStep.globalAlarmTarget.floor,
+      );
+      showToast('GLOBAL ALARM · CAMERA DETECTED INTRUDER', 'alert', 3.6);
+    }
+
+    for (const bodyAlarm of camStep.localBodyAlarms) {
+      guardManager.notifyNoise(
+        bodyAlarm.x,
+        bodyAlarm.z,
+        bodyAlarm.floor,
+        bodyAlarm.sirenRadius,
+      );
+      lureSystem.spawnSoundRing(
+        bodyAlarm.x,
+        0.05,
+        bodyAlarm.z,
+        bodyAlarm.floor,
+        bodyAlarm.sirenRadius,
+        'gunshot',
+      );
+      showToast('CAMERA SPOTTED BODY · LOCAL SIREN', 'warn', 3.6);
+    }
+
+    for (const disp of camStep.securityDispatches) {
+      const sec = guardManager.getSecurityGuard();
+      if (sec) {
+        guardManager.dispatchGuard(sec.id, disp.x, disp.z, disp.reason === 'player');
+      }
+    }
+
+    const globalAlarmOn = camStep.globalAlarmActive && playable;
+    globalBeacons.update(globalAlarmOn, dt);
+    alarmAudio.setGlobalAlarm(globalAlarmOn);
+
+    // 8. Check Guard Evidence sightings (unhidden bodies & broken cameras) + Update Guards
+    if (simDt > 0) {
+      const evidenceItems = [
+        ...bodyManager.getVisibleEvidence(),
+        ...cameraManager.getBrokenCameraEvidence(),
+      ];
+      const discoveries = guardManager.checkEvidenceSightings(evidenceItems);
+      if (discoveries.length > 0) {
+        const first = discoveries[0];
+        showToast(
+          first.kind === 'body'
+            ? 'GUARD DISCOVERED A BODY'
+            : 'GUARD SPOTTED BROKEN CAMERA',
+          'warn',
+          3.2,
+        );
+      }
+    }
+
     const guardResult = guardManager.update(simDt, {
       x: player.x,
       y: player.y,
@@ -450,7 +948,7 @@ export function createGameEngine(
       crouched: player.crouched,
       moving: playerMoving,
       sprinting: isSprinting && playerMoving,
-      alive: player.alive,
+      alive: playable,
     });
     compoundAlert = guardResult.highestState;
 
@@ -464,23 +962,54 @@ export function createGameEngine(
         shot.noiseRadius,
         'gunshot',
       );
-      if (shot.hitPlayer && player.alive) {
+      if (shot.hitPlayer && playable) {
         player.hp = Math.max(0, player.hp - 1);
         hitFlash = 1.0;
         if (player.hp <= 0) {
           player.alive = false;
           aimingLure = false;
+          bodyManager.dropDrag();
+          alarmAudio.setGlobalAlarm(false);
         }
       }
     }
 
-    // 7. Smooth building cutaway fade with doorway & ramp peek (unscaled dt)
+    // 9. Resolve context-sensitive [E] interaction prompt
+    const takedownTarget =
+      playable && !isDragging
+        ? findTakedownCandidate(
+            player.x,
+            player.z,
+            player.floor,
+            guardManager.guards,
+            built.colliders,
+          )
+        : null;
+    const draggableBody =
+      playable && !isDragging
+        ? bodyManager.findDraggableBody(player.x, player.z, player.floor)
+        : null;
+    const availableHidingSpot =
+      playable && isDragging
+        ? bodyManager.findAvailableHidingSpot(player.x, player.z, player.floor)
+        : null;
+
+    currentPrompt = playable
+      ? objectiveCtrl.resolveInteractPrompt({
+          playerX: player.x,
+          playerZ: player.z,
+          playerFloor: player.floor,
+          draggedBodyId: bodyManager.draggedBodyId,
+          availableHidingSpot,
+          takedownTarget,
+          draggableBody,
+          isTerminalDisabled: cameraManager.isTerminalDisabled,
+        })
+      : null;
+
+    // 10. Smooth building cutaway fade with doorway & ramp peek (unscaled dt)
     let insideBuildingName: string | null = null;
-    const fadeAlpha = 1 - Math.exp(-10 * dt);
-    let warehouseUpperOpacity = 0;
     for (const building of compound.buildings) {
-      const runtime = built.cutaways.get(building.id);
-      if (!runtime) continue;
       const fp = building.footprint;
       if (
         player.x >= fp.minX &&
@@ -490,21 +1019,17 @@ export function createGameEngine(
       ) {
         insideBuildingName = building.name;
       }
-      const targets = getCutawayTargets(player.x, player.z, player.floor, building, {
-        playerY: player.y,
-        ramps: compound.ramps,
-      });
-      const nextRoof =
-        runtime.currentRoofOpacity +
-        (targets.roofOpacity - runtime.currentRoofOpacity) * fadeAlpha;
-      const nextUpper =
-        runtime.currentUpperOpacity +
-        (targets.upperFloorOpacity - runtime.currentUpperOpacity) * fadeAlpha;
-      built.setCutawayOpacity(building.id, nextRoof, nextUpper);
-      warehouseUpperOpacity = nextUpper * (1 - nextRoof);
     }
+    const warehouseUpperOpacity = applyCutawaysForFocus(
+      player.x,
+      player.y,
+      player.z,
+      player.floor,
+      false,
+      dt,
+    );
 
-    // 8. Sync visuals, camera, and HUD
+    // 11. Sync visuals, camera, and HUD
     playerMesh.setState(
       player.x,
       player.y,
@@ -516,9 +1041,44 @@ export function createGameEngine(
 
     for (let i = 0; i < guardManager.guards.length; i++) {
       const g = guardManager.guards[i];
-      const cut = getGuardCutawayOpacity(g.x, g.z, g.floor);
-      guardVisuals[i]?.update(g, built.colliders, focusBlend, cut, dt, player.x, player.z);
+      const cut = getCutawayOpacityAt(g.x, g.z, g.floor);
+      guardVisuals[i]?.update(
+        g,
+        built.colliders,
+        focusBlend,
+        cut,
+        dt,
+        player.x,
+        player.z,
+        false,
+      );
     }
+
+    for (let i = 0; i < cameraManager.cameras.length; i++) {
+      const cam = cameraManager.cameras[i];
+      const cut = getCutawayOpacityAt(cam.x, cam.z, cam.floor);
+      cameraVisuals[i]?.update(cam, built.colliders, focusBlend, cut, dt);
+    }
+
+    bodyVisuals.update(
+      bodyManager.bodies,
+      getCutawayOpacityAt,
+      draggableBody?.guardId ?? null,
+    );
+
+    const anyTermDisabled = compound.terminalLinks.every((t) =>
+      cameraManager.isTerminalDisabled(t.id),
+    );
+    objectiveVisuals.update({
+      briefcaseSecured: objectiveCtrl.briefcaseSecured,
+      officeUnlocked: objectiveCtrl.officeUnlocked,
+      draggingBody: isDragging,
+      terminalDisabled: anyTermDisabled,
+      playerFloor: player.floor,
+      getCutawayOpacity: getCutawayOpacityAt,
+      getSpotCount: bodyManager.getSpotCount,
+      dt,
+    });
 
     effectsVisual.update(
       lureSystem.projectiles,
@@ -534,6 +1094,7 @@ export function createGameEngine(
       floor: player.floor,
       crouched: player.crouched,
       sprinting: isSprinting && playerMoving,
+      draggingBody: isDragging,
       stamina: staminaState.stamina,
       staminaExhausted: staminaState.exhausted,
       insideBuildingName,
@@ -542,11 +1103,18 @@ export function createGameEngine(
       hp: player.hp,
       maxHp: MAX_PLAYER_HP,
       alive: player.alive,
+      extracted: objectiveCtrl.extracted,
       escalation: compoundAlert,
+      globalAlarmActive: globalAlarmOn,
       focusBlend,
       lureReady: lureSystem.canThrow(),
       aimingLure,
       hitFlash,
+      objectiveText: objectiveCtrl.getObjectiveBanner(),
+      interactPrompt: currentPrompt,
+      toastText,
+      toastTone,
+      introActive: false,
     });
   };
 
@@ -579,7 +1147,12 @@ export function createGameEngine(
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('resize', onResize);
+      alarmAudio.dispose();
       for (const gv of guardVisuals) gv.dispose();
+      for (const cv of cameraVisuals) cv.dispose();
+      globalBeacons.dispose();
+      bodyVisuals.dispose();
+      objectiveVisuals.dispose();
       effectsVisual.dispose();
       hud.destroy();
       renderer.dispose();

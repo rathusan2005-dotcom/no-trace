@@ -211,4 +211,57 @@ describe('Guard AI 2-stage detection, low cover, footsteps, lure & Alert cooldow
     expect(mgr.guards[0].state).toBe('Suspicious');
     expect(mgr.guards[1].state).toBe('Patrol');
   });
+
+  it('Option A damage: 1-shots Patrol/Suspicious guards and 2-shots Investigating/Alert guards', () => {
+    const compound = makeTestCompound();
+    const mgr = createGuardManager(compound);
+
+    // g1 is Patrol -> 1 shot neutralizes immediately
+    const res1 = mgr.damageGuard('g1', 0, 4);
+    expect(res1.neutralized).toBe(true);
+    expect(mgr.guards[0].alive).toBe(false);
+
+    // g2 is Alert -> 1st shot survives and faces shooter, 2nd shot neutralizes
+    mgr.dispatchGuard('g2', 8, 4, true);
+    const hit1 = mgr.damageGuard('g2', 8, 5);
+    expect(hit1.hit).toBe(true);
+    expect(hit1.neutralized).toBe(false);
+    expect(mgr.guards[1].alive).toBe(true);
+
+    const hit2 = mgr.damageGuard('g2', 8, 5);
+    expect(hit2.neutralized).toBe(true);
+    expect(mgr.guards[1].alive).toBe(false);
+  });
+
+  it('discovers visible Evidence once per guard and ignores dispatch once neutralized', () => {
+    const compound = makeTestCompound();
+    const mgr = createGuardManager(compound);
+
+    // Body in front of g1 at (0, 2) (not blocked by low crate at z=3)
+    const disc1 = mgr.checkEvidenceSightings([
+      { id: 'body:g2', kind: 'body', x: 0, z: 2, floor: 0 },
+    ]);
+    expect(disc1.length).toBe(1);
+    expect(mgr.guards[0].state).toBe('Investigating');
+
+    // Same body does not re-trigger discovery for g1
+    const disc2 = mgr.checkEvidenceSightings([
+      { id: 'body:g2', kind: 'body', x: 0, z: 2, floor: 0 },
+    ]);
+    expect(disc2.length).toBe(0);
+
+    // Neutralized guard cannot be dispatched
+    mgr.neutralizeGuard('g1');
+    expect(mgr.dispatchGuard('g1', 5, 5)).toBe(false);
+  });
+
+  it('triggerGlobalAlarm alerts all surviving guards across the Compound', () => {
+    const compound = makeTestCompound();
+    const mgr = createGuardManager(compound);
+
+    const alerted = mgr.triggerGlobalAlarm(4, 4, 0);
+    expect(alerted).toEqual(['g1', 'g2']);
+    expect(mgr.guards[0].state).toBe('Alert');
+    expect(mgr.guards[1].state).toBe('Alert');
+  });
 });

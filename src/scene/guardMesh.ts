@@ -14,6 +14,7 @@ export interface GuardVisual {
     dt: number,
     playerX?: number,
     playerZ?: number,
+    highlightKeyholder?: boolean,
   ): void;
   dispose(): void;
 }
@@ -57,6 +58,8 @@ const CONE_FRAG_SHADER = /* glsl */ `
 interface StatusMarkerTextures {
   question: THREE.CanvasTexture | null;
   exclaim: THREE.CanvasTexture | null;
+  cameraRole: THREE.CanvasTexture | null;
+  keyRole: THREE.CanvasTexture | null;
 }
 
 let cachedMarkers: StatusMarkerTextures | null = null;
@@ -64,7 +67,7 @@ let cachedMarkers: StatusMarkerTextures | null = null;
 function getStatusMarkerTextures(): StatusMarkerTextures {
   if (cachedMarkers) return cachedMarkers;
   if (typeof document === 'undefined') {
-    cachedMarkers = { question: null, exclaim: null };
+    cachedMarkers = { question: null, exclaim: null, cameraRole: null, keyRole: null };
     return cachedMarkers;
   }
 
@@ -94,9 +97,83 @@ function getStatusMarkerTextures(): StatusMarkerTextures {
     return tex;
   };
 
+  const makeCameraBadge = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 96;
+    canvas.height = 96;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.clearRect(0, 0, 96, 96);
+      ctx.beginPath();
+      ctx.arc(48, 48, 35, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(26, 12, 18, 0.94)';
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#ff575f';
+      ctx.stroke();
+
+      // CCTV camera silhouette
+      ctx.fillStyle = '#ff9aa0';
+      ctx.fillRect(26, 37, 30, 20);
+      ctx.beginPath();
+      ctx.moveTo(56, 42);
+      ctx.lineTo(71, 34);
+      ctx.lineTo(71, 60);
+      ctx.lineTo(56, 52);
+      ctx.closePath();
+      ctx.fill();
+      // Status dot
+      ctx.fillStyle = '#ff2e38';
+      ctx.beginPath();
+      ctx.arc(33, 44, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  };
+
+  const makeKeyBadge = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 96;
+    canvas.height = 96;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.clearRect(0, 0, 96, 96);
+      ctx.beginPath();
+      ctx.arc(48, 48, 36, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(30, 22, 8, 0.95)';
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#ffbe44';
+      ctx.stroke();
+
+      // Crisp key silhouette
+      ctx.strokeStyle = '#ffe08a';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(36, 48, 10, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(46, 48);
+      ctx.lineTo(70, 48);
+      ctx.moveTo(60, 48);
+      ctx.lineTo(60, 58);
+      ctx.moveTo(68, 48);
+      ctx.lineTo(68, 56);
+      ctx.stroke();
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  };
+
   cachedMarkers = {
     question: makeBadge('?', 'rgba(18, 22, 28, 0.9)', '#ffaa33', '#ffd27a'),
     exclaim: makeBadge('!', 'rgba(42, 10, 14, 0.94)', '#ff3540', '#ff6b72'),
+    cameraRole: makeCameraBadge(),
+    keyRole: makeKeyBadge(),
   };
   return cachedMarkers;
 }
@@ -245,6 +322,20 @@ export function createGuardVisual(guardId: string): GuardVisual {
   markerSprite.visible = false;
   bodyRoot.add(markerSprite);
 
+  // --- DIEGETIC ROLE BADGE (Camera Operator icon / Keyholder key icon) ---
+  const roleMat = new THREE.SpriteMaterial({
+    map: undefined,
+    transparent: true,
+    opacity: 0,
+    depthTest: false,
+  });
+  const roleSprite = new THREE.Sprite(roleMat);
+  roleSprite.position.set(0, 2.55, 0);
+  roleSprite.scale.set(0.76, 0.76, 1);
+  roleSprite.renderOrder = 24;
+  roleSprite.visible = false;
+  root.add(roleSprite);
+
   // --- DYNAMIC CLIPPED VISION CONE (world-space floor polygon) ---
   const vertexCount = CONE_SEGMENTS + 2; // 0 = origin, 1..N+1 = arc samples
   const conePositions = new Float32Array(vertexCount * 3);
@@ -384,18 +475,57 @@ export function createGuardVisual(guardId: string): GuardVisual {
     guardId,
     root,
 
-    update(guard, colliders, focusBlend, cutawayOpacity, dt, playerX = 0, playerZ = 0) {
+    update(
+      guard,
+      colliders,
+      focusBlend,
+      cutawayOpacity,
+      dt,
+      playerX = 0,
+      playerZ = 0,
+      highlightKeyholder = false,
+    ) {
+      if (!guard.alive) {
+        root.visible = false;
+        return;
+      }
+
       const clampedCut = Math.max(0, Math.min(1, cutawayOpacity));
       const distToPlayer = Math.hypot(guard.x - playerX, guard.z - playerZ);
       const distFade = Math.max(0, Math.min(1, 1 - (distToPlayer - 14) / 14));
       const instinctStrength = focusBlend * (1 - clampedCut) * distFade;
 
+      const isSpecialIntro = highlightKeyholder && guard.isKeyholder;
       const showReal = clampedCut > 0.03;
       const showInstinct = instinctStrength > 0.025;
-      root.visible = showReal || showInstinct;
+      root.visible = showReal || showInstinct || isSpecialIntro;
       if (!root.visible) return;
 
       pulsePhase += Math.max(0, dt) * 6;
+
+      // Update role badge (Camera Operator or Keyholder)
+      const hasRoleBadge = guard.isKeyholder || guard.role === 'security';
+      if (hasRoleBadge && (showReal || showInstinct || isSpecialIntro)) {
+        const tex = guard.isKeyholder ? markers.keyRole : markers.cameraRole;
+        if (tex && roleMat.map !== tex) {
+          roleMat.map = tex;
+          roleMat.needsUpdate = true;
+        }
+        roleSprite.visible = true;
+        const badgeHeight = markerSprite.visible ? 3.02 : 2.38;
+        roleSprite.position.set(guard.x, guard.y + badgeHeight, guard.z);
+        const pulse = isSpecialIntro
+          ? 1.45 + 0.22 * Math.sin(pulsePhase * 1.4)
+          : guard.isKeyholder
+            ? 0.88 + 0.08 * Math.sin(pulsePhase * 0.9)
+            : 0.78;
+        roleSprite.scale.set(pulse, pulse, 1);
+        roleMat.opacity = isSpecialIntro
+          ? 1
+          : Math.max(clampedCut, instinctStrength * 0.92);
+      } else {
+        roleSprite.visible = false;
+      }
 
       // Smooth color transition by Escalation State & awareness
       getStateColorTarget(guard.state, guard.awareness, targetColor);
@@ -557,6 +687,7 @@ export function createGuardVisual(guardId: string): GuardVisual {
       aimGeo.dispose();
       aimMat.dispose();
       markerMat.dispose();
+      roleMat.dispose();
       instinctBodyGeo.dispose();
       instinctFillMat.dispose();
       instinctEdgeGeo.dispose();

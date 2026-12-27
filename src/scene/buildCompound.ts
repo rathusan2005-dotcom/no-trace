@@ -4,6 +4,7 @@ import type {
   AABBCollider,
   CompoundData,
   CutawayLayer,
+  LockedDoorDef,
   PropDef,
   RampDef,
   SlabDef,
@@ -31,6 +32,7 @@ export interface BuiltCompoundScene {
   colliders: AABBCollider[];
   cutaways: Map<string, BuildingCutawayRuntime>;
   setCutawayOpacity(buildingId: string, roofOpacity: number, upperOpacity: number): void;
+  setDoorUnlocked(doorId: string, unlocked: boolean): void;
 }
 
 interface ProceduralTextures {
@@ -399,6 +401,12 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       addInkEdges(wireMesh, undefined, undefined, 0.6);
       root.add(wireMesh);
     } else {
+      // Offset upper-floor walls slightly above walkable slab top (s.y + 0.018) to prevent Z-fighting
+      const upperLift = baseY > 0.1 ? 0.022 : 0;
+      const effectiveBaseY = baseY + upperLift;
+      const capHeight = w.blackCap ? 0.06 : 0;
+      const bodyHeight = Math.max(0.1, w.height - upperLift - capHeight);
+
       const mat = new THREE.MeshStandardMaterial({
         color: w.color ?? '#2f3d48',
         ...(!w.isRailing && textures.corrugatedBump
@@ -408,11 +416,11 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
         metalness: w.isRailing ? 0.45 : 0.18,
       });
       const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(w.width, w.height, w.depth),
+        new THREE.BoxGeometry(w.width, bodyHeight, w.depth),
         mat,
       );
       mesh.name = `wall-${w.id}`;
-      mesh.position.set(w.x, baseY + w.height / 2, w.z);
+      mesh.position.set(w.x, effectiveBaseY + bodyHeight / 2, w.z);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       registerCutaway(mesh, mat, w.buildingId, w.cutawayLayer, 1);
@@ -420,14 +428,18 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       root.add(mesh);
 
       if (w.blackCap) {
-        const capHeight = 0.06;
-        const capMat = new THREE.MeshBasicMaterial({ color: 0x06080b });
+        const capMat = new THREE.MeshBasicMaterial({
+          color: 0x06080b,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        });
         const cap = new THREE.Mesh(
-          new THREE.BoxGeometry(w.width + 0.02, capHeight, w.depth + 0.02),
+          new THREE.BoxGeometry(w.width + 0.01, capHeight, w.depth + 0.01),
           capMat,
         );
         cap.name = `wall-cap-${w.id}`;
-        // Flush top at baseY + w.height so ground caps never poke through 2F floor slabs
+        // Sits directly on top of bodyHeight, flush at baseY + w.height (<= 3.5 for ground walls)
         cap.position.set(w.x, baseY + w.height - capHeight / 2, w.z);
         registerCutaway(cap, capMat, w.buildingId, w.cutawayLayer, 1);
         root.add(cap);
@@ -453,9 +465,12 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       new THREE.BoxGeometry(s.width, s.thickness, s.depth),
       mat,
     );
-    // Align top surface of walkable floor slab precisely at s.y
+    mesh.name = `slab-${s.id}`;
+    // Lift upper-floor walkable slab top by 1.8cm above ground wall caps (y=3.5) to eliminate Z-fighting
     const centerY =
-      s.cutawayLayer === 'roof' ? s.y + s.thickness / 2 : s.y - s.thickness / 2;
+      s.cutawayLayer === 'roof'
+        ? s.y + s.thickness / 2
+        : s.y + 0.018 - s.thickness / 2;
     mesh.position.set(s.x, centerY, s.z);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -466,6 +481,72 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
 
   for (const s of compound.slabs) {
     buildSlab(s);
+  }
+
+  // --- LOCKED DOORS (DYNAMICALLY UNLOCKABLE, e.g. 2F OFFICE) ---
+  interface DoorRuntimeVisual {
+    def: LockedDoorDef;
+    panelGroup: THREE.Group;
+    stripMat: THREE.MeshBasicMaterial;
+    closedPos: THREE.Vector3;
+    openPos: THREE.Vector3;
+    unlocked: boolean;
+  }
+  const doorVisuals = new Map<string, DoorRuntimeVisual>();
+
+  for (const d of compound.lockedDoors ?? []) {
+    const baseY = (d.y ?? 0) + ((d.y ?? 0) > 0.1 ? 0.022 : 0);
+    const doorH = Math.max(0.5, d.height - ((d.y ?? 0) > 0.1 ? 0.022 : 0));
+    const panelGroup = new THREE.Group();
+    panelGroup.name = `locked-door-${d.id}`;
+    const closedPos = new THREE.Vector3(d.x, baseY, d.z);
+    // Slide door smoothly into its partition wall along its longer horizontal axis when unlocked
+    const alongZ = d.depth >= d.width;
+    const openPos = new THREE.Vector3(
+      d.x + (alongZ ? 0 : d.width * 0.92),
+      baseY,
+      d.z + (alongZ ? d.depth * 0.92 : 0),
+    );
+    panelGroup.position.copy(closedPos);
+
+    const doorMat = new THREE.MeshStandardMaterial({
+      color: 0x26323c,
+      roughness: 0.45,
+      metalness: 0.55,
+    });
+    const panel = new THREE.Mesh(
+      new THREE.BoxGeometry(d.width, doorH - 0.06, d.depth),
+      doorMat,
+    );
+    panel.position.y = (doorH - 0.06) / 2;
+    panel.castShadow = true;
+    panel.receiveShadow = true;
+    registerCutaway(panel, doorMat, d.buildingId, d.cutawayLayer, 1);
+    addInkEdges(panel, d.buildingId, d.cutawayLayer, 0.9);
+    panelGroup.add(panel);
+
+    const stripMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
+    const strip = new THREE.Mesh(
+      new THREE.BoxGeometry(
+        alongZ ? d.width + 0.06 : d.width * 0.65,
+        0.16,
+        alongZ ? d.depth * 0.65 : d.depth + 0.06,
+      ),
+      stripMat,
+    );
+    strip.position.y = 1.45;
+    registerCutaway(strip, stripMat, d.buildingId, d.cutawayLayer, 1);
+    panelGroup.add(strip);
+
+    root.add(panelGroup);
+    doorVisuals.set(d.id, {
+      def: d,
+      panelGroup,
+      stripMat,
+      closedPos,
+      openPos,
+      unlocked: false,
+    });
   }
 
   // --- RAMPS / INTERIOR STAIRWAYS ---
@@ -569,7 +650,7 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   };
 
   const buildProp = (p: PropDef) => {
-    const baseY = p.y ?? 0;
+    const baseY = (p.y ?? 0) + ((p.y ?? 0) > 0.1 && p.cutawayLayer === 'upperFloor' ? 0.02 : 0);
     addContactShadow(p);
 
     if (p.kind === 'container') {
@@ -694,6 +775,35 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       lid.castShadow = true;
       addInkEdges(lid);
       root.add(lid);
+    } else if (p.kind === 'locker') {
+      // Industrial steel Hiding Spot locker with subtle teal status accent
+      const mat = new THREE.MeshStandardMaterial({
+        color: p.color,
+        roughness: 0.58,
+        metalness: 0.42,
+      });
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(p.width, p.height, p.depth),
+        mat,
+      );
+      body.name = `prop-${p.id}`;
+      body.position.set(p.x, baseY + p.height / 2, p.z);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      registerCutaway(body, mat, p.buildingId, p.cutawayLayer, 1);
+      addInkEdges(body, p.buildingId, p.cutawayLayer, 0.9);
+      root.add(body);
+
+      const trimMat = new THREE.MeshBasicMaterial({
+        color: p.accentColor ?? '#5ec2d4',
+      });
+      const trim = new THREE.Mesh(
+        new THREE.BoxGeometry(p.width * 0.72, 0.07, p.depth * 0.72),
+        trimMat,
+      );
+      trim.position.set(p.x, baseY + p.height + 0.02, p.z);
+      registerCutaway(trim, trimMat, p.buildingId, p.cutawayLayer, 1);
+      root.add(trim);
     } else if (p.kind === 'desk') {
       const deskMat = new THREE.MeshStandardMaterial({
         color: p.color,
@@ -848,6 +958,26 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       applyLayerOpacity(runtime.upperFloor, upperOpacity);
       for (const item of runtime.lightsUpper) {
         item.light.intensity = item.baseIntensity * upperOpacity;
+      }
+      // Keep unlocked doors hidden/retracted regardless of cutaway
+      for (const door of doorVisuals.values()) {
+        if (door.unlocked) {
+          door.panelGroup.visible = false;
+        }
+      }
+    },
+
+    setDoorUnlocked(doorId: string, unlocked: boolean) {
+      const col = colliders.find((c) => c.id === doorId);
+      if (col) {
+        col.active = !unlocked;
+      }
+      const visual = doorVisuals.get(doorId);
+      if (visual) {
+        visual.unlocked = unlocked;
+        visual.panelGroup.position.copy(unlocked ? visual.openPos : visual.closedPos);
+        visual.panelGroup.visible = !unlocked;
+        visual.stripMat.color.setHex(unlocked ? 0x4cc9f0 : 0xff3b30);
       }
     },
   };

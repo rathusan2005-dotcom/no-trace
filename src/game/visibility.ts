@@ -24,6 +24,9 @@ export function colliderBlocksSight(
   floor: FloorLevel,
   mode: SightCoverMode,
 ): boolean {
+  if (box.active === false) {
+    return false;
+  }
   if (box.blocksSight === false) {
     return false;
   }
@@ -214,6 +217,7 @@ export function hasClearWalkSegment(
   const ndz = dz / dist;
 
   for (const box of colliders) {
+    if (box.active === false) continue;
     if (box.floor !== 'all' && box.floor !== floor) continue;
     const inflated: AABBCollider = {
       id: box.id,

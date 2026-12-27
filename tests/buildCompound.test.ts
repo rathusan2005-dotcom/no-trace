@@ -43,6 +43,25 @@ describe('buildCompoundScene geometry & cutaway invariants', () => {
       const box = new THREE.Box3().setFromObject(cap);
       expect(box.max.y, `${cap.name} protrudes above y=3.5`).toBeLessThanOrEqual(3.5);
     }
+
+    // Upper floor slabs sit cleanly above ground wall caps (no coplanar Z-fighting at y=3.5)
+    const eastSlab = built.root.getObjectByName('slab-wh-upper-east-wing');
+    expect(eastSlab).toBeDefined();
+    const slabBox = new THREE.Box3().setFromObject(eastSlab!);
+    expect(slabBox.max.y).toBeGreaterThan(3.505);
+  });
+
+  it('toggles locked 2F office door collider and mesh visibility via setDoorUnlocked', () => {
+    const built = buildCompoundScene(dockyard);
+    const doorCol = built.colliders.find((c) => c.id === 'door-2f-office');
+    expect(doorCol).toBeDefined();
+    expect(doorCol?.active).toBe(true);
+
+    built.setDoorUnlocked('door-2f-office', true);
+    expect(doorCol?.active).toBe(false);
+
+    built.setDoorUnlocked('door-2f-office', false);
+    expect(doorCol?.active).toBe(true);
   });
 
   it('hides camera-facing upper south and east warehouse walls when roof cutaway is active on 2F', () => {

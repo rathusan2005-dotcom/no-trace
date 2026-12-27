@@ -27,6 +27,8 @@ export interface AABBCollider {
   height?: number;
   /** Whether this collider blocks sightlines & shots (false for railings and thin light poles). */
   blocksSight?: boolean;
+  /** Optional dynamic active toggle (e.g. locked doors set to false once unlocked). Defaults to true. */
+  active?: boolean;
 }
 
 export interface WallDef {
@@ -78,6 +80,7 @@ export type PropKind =
   | 'car'
   | 'van'
   | 'dumpster'
+  | 'locker'
   | 'crate'
   | 'desk'
   | 'fencePost'
@@ -127,9 +130,12 @@ export interface BuildingCutawayDef {
 
 export type EscalationState = 'Patrol' | 'Suspicious' | 'Investigating' | 'Alert';
 
+export type GuardRole = 'patrol' | 'security';
+
 export interface GuardSpawnDef {
   id: string;
   name?: string;
+  role?: GuardRole;
   x: number;
   z: number;
   floor: FloorLevel;
@@ -144,9 +150,28 @@ export interface CameraDef {
   x: number;
   y: number;
   z: number;
+  floor?: FloorLevel;
   yaw: number;
   sweepDeg: number;
+  range?: number;
+  fovDeg?: number;
+  sweepSpeedDeg?: number;
   terminalId?: string;
+  buildingId?: string;
+}
+
+export interface LockedDoorDef {
+  id: string;
+  label?: string;
+  x: number;
+  z: number;
+  y?: number;
+  width: number;
+  depth: number;
+  height: number;
+  floor: FloorLevel;
+  buildingId?: string;
+  cutawayLayer?: CutawayLayer;
 }
 
 export interface HidingSpotDef {
@@ -195,6 +220,7 @@ export interface CompoundData {
   cameras: CameraDef[];
   hidingSpots: HidingSpotDef[];
   terminalLinks: TerminalLinkDef[];
+  lockedDoors?: LockedDoorDef[];
   objective: ObjectiveDef | null;
   extraction: ExtractionDef | null;
 }

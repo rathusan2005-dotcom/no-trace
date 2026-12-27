@@ -38,6 +38,20 @@ export function extractCompoundColliders(compound: CompoundData): AABBCollider[]
     });
   }
 
+  for (const d of compound.lockedDoors ?? []) {
+    colliders.push({
+      id: d.id,
+      minX: d.x - d.width / 2,
+      maxX: d.x + d.width / 2,
+      minZ: d.z - d.depth / 2,
+      maxZ: d.z + d.depth / 2,
+      floor: d.floor,
+      height: d.height,
+      blocksSight: true,
+      active: true,
+    });
+  }
+
   return colliders;
 }
 
@@ -65,6 +79,9 @@ export function resolveCircleAABBs(
   const iterations = 3;
   for (let iter = 0; iter < iterations; iter++) {
     for (const box of colliders) {
+      if (box.active === false) {
+        continue;
+      }
       if (box.floor !== 'all' && box.floor !== activeFloor) {
         continue;
       }

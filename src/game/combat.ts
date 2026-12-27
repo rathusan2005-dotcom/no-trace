@@ -1,0 +1,287 @@
+import type { AABBCollider, FloorLevel } from '../types/compound';
+import type { GuardRuntime } from './guards';
+import { castSightRay, hasLineOfSight } from './visibility';
+
+export const PISTOL_MAX_RANGE = 18.0;
+export const PISTOL_COOLDOWN_SEC = 0.28;
+export const PISTOL_SHOT_NOISE_RADIUS = 4.2;
+export const PISTOL_IMPACT_NOISE_RADIUS = 2.5;
+export const TAKEDOWN_RANGE = 1.55;
+
+const GUARD_HIT_RADIUS = 0.45;
+const CAMERA_HIT_RADIUS = 0.55;
+
+export interface ShootableCamera {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  floor: FloorLevel;
+  state: 'Active' | 'Suspicious' | 'Alarm' | 'Broken' | 'Disabled';
+}
+
+export type AimHitKind = 'none' | 'cover' | 'guard' | 'camera';
+
+export interface AimLaserResult {
+  fromX: number;
+  fromY: number;
+  fromZ: number;
+  toX: number;
+  toY: number;
+  toZ: number;
+  hitKind: AimHitKind;
+  targetId: string | null;
+  dist: number;
+}
+
+export interface PistolFireResult extends AimLaserResult {
+  fired: boolean;
+  shotNoiseRadius: number;
+  impactNoiseRadius: number;
+}
+
+export interface CombatController {
+  canFire(): boolean;
+  update(dt: number): void;
+  reset(): void;
+  fire(
+    originX: number,
+    originY: number,
+    originZ: number,
+    yaw: number,
+    floor: FloorLevel,
+    crouched: boolean,
+    colliders: readonly AABBCollider[],
+    guards: readonly GuardRuntime[],
+    cameras: readonly ShootableCamera[],
+    maxRange?: number,
+  ): PistolFireResult;
+}
+
+/**
+ * 2D ray vs circle intersection along normalized direction (dx, dz).
+ * Returns smallest non-negative distance t <= maxDist or null.
+ */
+function raycastCircle2D(
+  ox: number,
+  oz: number,
+  dx: number,
+  dz: number,
+  maxDist: number,
+  cx: number,
+  cz: number,
+  radius: number,
+): number | null {
+  const fx = ox - cx;
+  const fz = oz - cz;
+  const b = 2 * (fx * dx + fz * dz);
+  const c = fx * fx + fz * fz - radius * radius;
+  const disc = b * b - 4 * c;
+  if (disc < 0) return null;
+  const sqrtDisc = Math.sqrt(disc);
+  const t1 = (-b - sqrtDisc) * 0.5;
+  const t2 = (-b + sqrtDisc) * 0.5;
+  if (t1 >= 0 && t1 <= maxDist) return t1;
+  if (t2 >= 0 && t2 <= maxDist) return t2;
+  return null;
+}
+
+export function computeAimLaser(
+  originX: number,
+  originY: number,
+  originZ: number,
+  yaw: number,
+  floor: FloorLevel,
+  crouched: boolean,
+  colliders: readonly AABBCollider[],
+  guards: readonly GuardRuntime[],
+  cameras: readonly ShootableCamera[],
+  maxRange = PISTOL_MAX_RANGE,
+): AimLaserResult {
+  const dx = Math.sin(yaw);
+  const dz = Math.cos(yaw);
+  const muzzleOffset = 0.52;
+  const muzzleY = originY + (crouched ? 0.72 : 1.07);
+  const fromX = originX + dx * muzzleOffset;
+  const fromZ = originZ + dz * muzzleOffset;
+
+  // Player posture controls cover mode: crouched shots & laser stop at low cover
+  const coverMode = crouched ? 'crouched' : 'full';
+  const coverHit = castSightRay(
+    originX,
+    originZ,
+    dx,
+    dz,
+    maxRange,
+    colliders,
+    floor,
+    coverMode,
+  );
+
+  let bestDist = coverHit.dist;
+  let hitKind: AimHitKind = coverHit.hit ? 'cover' : 'none';
+  let targetId: string | null = coverHit.colliderId;
+  let hitY = muzzleY;
+
+  for (const g of guards) {
+    if (!g.alive || g.floor !== floor) continue;
+    const t = raycastCircle2D(
+      originX,
+      originZ,
+      dx,
+      dz,
+      bestDist,
+      g.x,
+      g.z,
+      GUARD_HIT_RADIUS,
+    );
+    if (t !== null && t < bestDist) {
+      bestDist = t;
+      hitKind = 'guard';
+      targetId = g.id;
+      hitY = g.y + 1.08;
+    }
+  }
+
+  for (const cam of cameras) {
+    if (cam.floor !== floor) continue;
+    if (cam.state === 'Broken' || cam.state === 'Disabled') continue;
+    // Allow aiming slightly past a wall-mounted camera's backing wall if unobstructed up to camera face
+    const t = raycastCircle2D(
+      originX,
+      originZ,
+      dx,
+      dz,
+      Math.min(maxRange, bestDist + 0.35),
+      cam.x,
+      cam.z,
+      CAMERA_HIT_RADIUS,
+    );
+    if (t !== null && t <= bestDist + 0.25) {
+      // Ensure no solid cover blocks before the camera
+      const checkCamCover = castSightRay(
+        originX,
+        originZ,
+        dx,
+        dz,
+        Math.max(0, t - 0.15),
+        colliders,
+        floor,
+        coverMode,
+      );
+      if (!checkCamCover.hit && t < bestDist + 0.25) {
+        bestDist = t;
+        hitKind = 'camera';
+        targetId = cam.id;
+        hitY = cam.y;
+      }
+    }
+  }
+
+  const endDist = Math.max(muzzleOffset, bestDist);
+  return {
+    fromX,
+    fromY: muzzleY,
+    fromZ,
+    toX: originX + dx * endDist,
+    toY: hitY,
+    toZ: originZ + dz * endDist,
+    hitKind,
+    targetId,
+    dist: bestDist,
+  };
+}
+
+export function createCombatController(): CombatController {
+  let cooldown = 0;
+
+  return {
+    canFire() {
+      return cooldown <= 0;
+    },
+
+    update(dt: number) {
+      if (cooldown > 0) {
+        cooldown = Math.max(0, cooldown - Math.max(0, dt));
+      }
+    },
+
+    reset() {
+      cooldown = 0;
+    },
+
+    fire(
+      originX,
+      originY,
+      originZ,
+      yaw,
+      floor,
+      crouched,
+      colliders,
+      guards,
+      cameras,
+      maxRange = PISTOL_MAX_RANGE,
+    ): PistolFireResult {
+      const laser = computeAimLaser(
+        originX,
+        originY,
+        originZ,
+        yaw,
+        floor,
+        crouched,
+        colliders,
+        guards,
+        cameras,
+        maxRange,
+      );
+
+      if (cooldown > 0) {
+        return {
+          ...laser,
+          fired: false,
+          shotNoiseRadius: 0,
+          impactNoiseRadius: 0,
+        };
+      }
+
+      cooldown = PISTOL_COOLDOWN_SEC;
+      return {
+        ...laser,
+        fired: true,
+        shotNoiseRadius: PISTOL_SHOT_NOISE_RADIUS,
+        impactNoiseRadius: laser.hitKind === 'cover' ? PISTOL_IMPACT_NOISE_RADIUS : 0,
+      };
+    },
+  };
+}
+
+export function findTakedownCandidate(
+  playerX: number,
+  playerZ: number,
+  playerFloor: FloorLevel,
+  guards: readonly GuardRuntime[],
+  colliders: readonly AABBCollider[],
+  maxRange = TAKEDOWN_RANGE,
+): GuardRuntime | null {
+  let best: GuardRuntime | null = null;
+  let bestDistSq = maxRange * maxRange;
+
+  for (const g of guards) {
+    if (!g.alive || g.floor !== playerFloor) continue;
+    if (g.state === 'Alert') continue;
+
+    const dx = g.x - playerX;
+    const dz = g.z - playerZ;
+    const dSq = dx * dx + dz * dz;
+    if (dSq > bestDistSq) continue;
+
+    if (!hasLineOfSight(playerX, playerZ, g.x, g.z, colliders, playerFloor, false)) {
+      continue;
+    }
+
+    bestDistSq = dSq;
+    best = g;
+  }
+
+  return best;
+}

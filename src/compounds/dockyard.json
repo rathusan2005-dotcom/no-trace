@@ -303,8 +303,7 @@
       "color": "#455763",
       "blackCap": false,
       "buildingId": "warehouse",
-      "cutawayLayer": "upperFloor",
-      "isRailing": true
+      "cutawayLayer": "upperFloor"
     },
     {
       "id": "wh-u-rail-east-atrium",
@@ -318,8 +317,21 @@
       "color": "#455763",
       "blackCap": false,
       "buildingId": "warehouse",
-      "cutawayLayer": "upperFloor",
-      "isRailing": true
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "id": "wh-u-office-part-n",
+      "x": 14,
+      "z": -14.3,
+      "width": 0.3,
+      "depth": 3.4,
+      "height": 3.5,
+      "y": 3.5,
+      "floor": 1,
+      "color": "#2b3742",
+      "blackCap": true,
+      "buildingId": "warehouse",
+      "cutawayLayer": "upperFloor"
     },
     {
       "id": "wh-u-office-part-w",
@@ -643,6 +655,51 @@
     },
 
     {
+      "id": "locker-wh-north",
+      "kind": "locker",
+      "x": 9.8,
+      "z": -15.1,
+      "width": 1.5,
+      "height": 2.05,
+      "depth": 0.85,
+      "color": "#2d3d47",
+      "accentColor": "#5ec2d4",
+      "floor": 0,
+      "solid": true,
+      "buildingId": "warehouse"
+    },
+    {
+      "id": "locker-wh-sec",
+      "kind": "locker",
+      "x": 16.2,
+      "z": -4.25,
+      "width": 1.5,
+      "height": 2.05,
+      "depth": 0.85,
+      "color": "#2d3d47",
+      "accentColor": "#5ec2d4",
+      "floor": 0,
+      "solid": true,
+      "buildingId": "warehouse"
+    },
+    {
+      "id": "locker-wh-2f",
+      "kind": "locker",
+      "x": 18.1,
+      "z": 2.4,
+      "y": 3.5,
+      "width": 0.85,
+      "height": 2.05,
+      "depth": 1.5,
+      "color": "#2d3d47",
+      "accentColor": "#5ec2d4",
+      "floor": 1,
+      "solid": true,
+      "buildingId": "warehouse",
+      "cutawayLayer": "upperFloor"
+    },
+
+    {
       "id": "security-terminal-desk",
       "kind": "desk",
       "x": 16.6,
@@ -902,6 +959,7 @@
     {
       "id": "guard-security-room",
       "name": "Security Room Watch",
+      "role": "security",
       "x": 14.2,
       "z": 0.2,
       "floor": 0,
@@ -914,43 +972,68 @@
       ]
     },
     {
-      "id": "guard-warehouse-2f-mezz",
-      "name": "2F Mezzanine Patrol",
-      "x": 12.4,
+      "id": "guard-warehouse-2f-office",
+      "name": "2F Wing Patrol",
+      "x": 12.6,
       "z": -14.7,
       "floor": 1,
       "yaw": -1.57,
       "buildingId": "warehouse",
       "patrolWaitSec": 2.2,
       "waypoints": [
-        { "x": 12.4, "z": -14.7 },
-        { "x": 5.8, "z": -14.7 },
-        { "x": 12.4, "z": -14.7 },
-        { "x": 12.4, "z": -5.5 }
-      ]
-    },
-    {
-      "id": "guard-warehouse-2f-office",
-      "name": "2F Office Patrol",
-      "x": 15.5,
-      "z": -12.6,
-      "floor": 1,
-      "yaw": 0.0,
-      "buildingId": "warehouse",
-      "patrolWaitSec": 2.4,
-      "waypoints": [
-        { "x": 15.5, "z": -12.6 },
-        { "x": 16.5, "z": -6.8 },
-        { "x": 15.5, "z": -12.6 },
-        { "x": 12.6, "z": -12.6 },
+        { "x": 12.6, "z": -14.7 },
+        { "x": 6.2, "z": -14.7 },
+        { "x": 12.6, "z": -14.7 },
+        { "x": 12.6, "z": -5.5 },
         { "x": 12.6, "z": 1.5 },
-        { "x": 16.5, "z": 1.5 },
+        { "x": 16.4, "z": 1.5 },
         { "x": 12.6, "z": 1.5 },
-        { "x": 12.6, "z": -12.6 }
+        { "x": 12.6, "z": -11.5 }
       ]
     }
   ],
-  "cameras": [],
+  "cameras": [
+    {
+      "id": "cam-wh-interior",
+      "x": 18.55,
+      "y": 3.05,
+      "z": -10.5,
+      "floor": 0,
+      "yaw": -1.65,
+      "sweepDeg": 74,
+      "range": 11.5,
+      "fovDeg": 56,
+      "sweepSpeedDeg": 24,
+      "terminalId": "sec-term-main",
+      "buildingId": "warehouse"
+    },
+    {
+      "id": "cam-loading-bay",
+      "x": 12.2,
+      "y": 3.05,
+      "z": 4.38,
+      "floor": 0,
+      "yaw": -0.42,
+      "sweepDeg": 78,
+      "range": 11.5,
+      "fovDeg": 56,
+      "sweepSpeedDeg": 22,
+      "terminalId": "sec-term-main"
+    },
+    {
+      "id": "cam-north-yard",
+      "x": 0.62,
+      "y": 3.05,
+      "z": -8.2,
+      "floor": 0,
+      "yaw": -1.48,
+      "sweepDeg": 76,
+      "range": 11.5,
+      "fovDeg": 56,
+      "sweepSpeedDeg": 23,
+      "terminalId": "sec-term-main"
+    }
+  ],
   "hidingSpots": [
     {
       "id": "hide-dumpster-west",
@@ -972,6 +1055,27 @@
       "x": 20.6,
       "z": -3.5,
       "floor": 0
+    },
+    {
+      "id": "hide-locker-wh-north",
+      "propId": "locker-wh-north",
+      "x": 9.8,
+      "z": -14.0,
+      "floor": 0
+    },
+    {
+      "id": "hide-locker-wh-sec",
+      "propId": "locker-wh-sec",
+      "x": 16.2,
+      "z": -5.3,
+      "floor": 0
+    },
+    {
+      "id": "hide-locker-wh-2f",
+      "propId": "locker-wh-2f",
+      "x": 17.0,
+      "z": 2.4,
+      "floor": 1
     }
   ],
   "terminalLinks": [
@@ -980,7 +1084,26 @@
       "x": 16.6,
       "z": 1.2,
       "floor": 0,
-      "cameraIds": []
+      "cameraIds": [
+        "cam-wh-interior",
+        "cam-loading-bay",
+        "cam-north-yard"
+      ]
+    }
+  ],
+  "lockedDoors": [
+    {
+      "id": "door-2f-office",
+      "label": "2F Office",
+      "x": 14,
+      "z": -11.3,
+      "y": 3.5,
+      "width": 0.32,
+      "depth": 2.6,
+      "height": 3.5,
+      "floor": 1,
+      "buildingId": "warehouse",
+      "cutawayLayer": "upperFloor"
     }
   ],
   "objective": {

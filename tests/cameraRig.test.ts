@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createOrthoCameraRig } from '../src/scene/cameraRig';
+import {
+  createOrthoCameraRig,
+  KEYHOLDER_FRUSTUM_HALF_HEIGHT,
+  NORMAL_FRUSTUM_HALF_HEIGHT,
+  OVERVIEW_FRUSTUM_HALF_HEIGHT,
+} from '../src/scene/cameraRig';
 
 describe('createOrthoCameraRig', () => {
   it('preserves orthographic aspect ratio across window resizes', () => {
@@ -29,5 +34,31 @@ describe('createOrthoCameraRig', () => {
     expect(Math.hypot(forward.x, forward.z)).toBeCloseTo(1, 5);
     expect(Math.hypot(right.x, right.z)).toBeCloseTo(1, 5);
     expect(forward.x * right.x + forward.z * right.z).toBeCloseTo(0, 5);
+  });
+
+  it('runs 3-beat intro flyover (keyholder -> overview -> return) and supports instant skip', () => {
+    const rig = createOrthoCameraRig(1280, 720);
+    rig.startIntro(
+      { x: 12.6, y: 3.5, z: -14.7, floor: 1 },
+      { minX: -25, maxX: 25, minZ: -19, maxZ: 23 },
+      { x: -15, y: 0, z: 20.6 },
+    );
+
+    expect(rig.isIntroActive()).toBe(true);
+    expect(rig.getZoom()).toBeCloseTo(KEYHOLDER_FRUSTUM_HALF_HEIGHT, 2);
+
+    const f1 = rig.updateIntro(0.5);
+    expect(f1.phase).toBe('keyholder');
+    expect(f1.cutawayFocus?.floor).toBe(1);
+
+    const f2 = rig.updateIntro(2.0);
+    expect(f2.phase).toBe('overview');
+    expect(rig.getZoom()).toBeGreaterThan(NORMAL_FRUSTUM_HALF_HEIGHT);
+    expect(rig.getZoom()).toBeLessThanOrEqual(OVERVIEW_FRUSTUM_HALF_HEIGHT + 0.1);
+
+    // Skipping restores normal gameplay zoom immediately
+    rig.skipIntro();
+    expect(rig.isIntroActive()).toBe(false);
+    expect(rig.getZoom()).toBeCloseTo(NORMAL_FRUSTUM_HALF_HEIGHT, 2);
   });
 });
