@@ -44,11 +44,11 @@ export function createAtmosphereSystem(compound: CompoundData): AtmosphereSystem
   const bounds = compound.bounds;
 
   // --- 1. SLANTED RAIN STREAKS (camera-wrapped InstancedMesh, zero per-frame alloc) ---
-  const rainGeo = new THREE.PlaneGeometry(0.032, 0.78);
+  const rainGeo = new THREE.PlaneGeometry(0.024, 0.72);
   const rainMat = new THREE.MeshBasicMaterial({
-    color: 0x9abbd0,
+    color: 0x8fb2c8,
     transparent: true,
-    opacity: 0.28,
+    opacity: 0.16,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
@@ -69,12 +69,12 @@ export function createAtmosphereSystem(compound: CompoundData): AtmosphereSystem
   }
 
   // --- 2. EXTERIOR PUDDLE RIPPLE RINGS (guaranteed outside building footprints) ---
-  const rippleGeo = new THREE.RingGeometry(0.08, 0.115, 20);
+  const rippleGeo = new THREE.RingGeometry(0.09, 0.112, 24);
   rippleGeo.rotateX(-Math.PI / 2);
   const rippleMat = new THREE.MeshBasicMaterial({
-    color: 0xa4cbe0,
+    color: 0x96bed4,
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.16,
     depthWrite: false,
     side: THREE.DoubleSide,
   });

@@ -609,10 +609,11 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   }
 
   // --- NOIR LIGHTING RIG (04 & 05 INSPO) ---
-  const hemi = new THREE.HemisphereLight(0x6e9db8, 0x182632, 1.05);
+  // Cool slate-teal nocturnal fill keeps shadows legible without crushing silhouettes to pure black
+  const hemi = new THREE.HemisphereLight(0x82b6d2, 0x243848, 1.42);
   root.add(hemi);
 
-  const moonKey = new THREE.DirectionalLight(0x9bc4e0, 1.12);
+  const moonKey = new THREE.DirectionalLight(0xaad0ea, 1.22);
   moonKey.position.set(14, 34, 24);
   moonKey.castShadow = true;
   moonKey.shadow.mapSize.set(2048, 2048);
@@ -627,16 +628,52 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   moonKey.shadow.radius = 2.2;
   root.add(moonKey);
 
+  // Soft edge-faded volumetric sodium halo cone (no sharp geometric silhouette edges)
+  const makeHaloMaterial = (colorHex: string) =>
+    new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(colorHex) },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+        void main() {
+          vUv = uv;
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vNormalView = normalize(normalMatrix * normal);
+          vViewDir = normalize(-mvPos.xyz);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor;
+        varying vec2 vUv;
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+        void main() {
+          float vert = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.62, vUv.y);
+          float edge = pow(abs(dot(vNormalView, vViewDir)), 1.75);
+          float alpha = vert * edge * 0.14;
+          gl_FragColor = vec4(uColor, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+
   // Subtle volumetric halo cone material shared per sodium lamp color
   const candlesByBuilding = new Map<string, LightDef[]>();
   const addLight = (l: LightDef, idx: number) => {
     if (l.kind === 'sodium') {
       const spot = new THREE.SpotLight(
         l.color,
-        l.intensity * 1.65,
+        l.intensity * 1.55,
         Math.max(30, l.distance),
-        Math.PI * 0.36,
-        0.72,
+        Math.PI * 0.38,
+        0.78,
         l.decay ?? 1.45,
       );
       spot.name = `light-${l.id}`;
@@ -649,19 +686,11 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       spot.shadow.radius = 2.5;
       root.add(spot, spot.target);
 
-      // Soft translucent volumetric floodlight cone halo
+      // Soft translucent edge-faded volumetric floodlight halo
       const haloH = Math.max(3.5, l.y + 0.6);
-      const haloMat = new THREE.MeshBasicMaterial({
-        color: l.color,
-        transparent: true,
-        opacity: 0.055,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-      });
       const halo = new THREE.Mesh(
-        new THREE.ConeGeometry(haloH * 0.56, haloH, 16, 1, true),
-        haloMat,
+        new THREE.ConeGeometry(haloH * 0.56, haloH, 24, 1, true),
+        makeHaloMaterial(l.color),
       );
       halo.name = `halo-${l.id}`;
       halo.position.set(l.x + 0.35, haloH * 0.5, l.z + 0.25);

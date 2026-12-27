@@ -108,20 +108,27 @@ function buildAsphaltWet(): TextureSet {
       ctx.fillRect(gx, gy, 2, 2);
     }
 
-    // Dark damp puddle stains (matching wet roughness patches)
+    // Broad organic damp concrete washes (no circular polka-dot puddles)
     const pRand = makeRng(4242);
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 18; i++) {
       const px = pRand() * 512;
       const py = pRand() * 512;
-      const rad = 28 + pRand() * 58;
-      const grad = ctx.createRadialGradient(px, py, rad * 0.1, px, py, rad);
-      grad.addColorStop(0, 'rgba(12, 20, 27, 0.42)');
-      grad.addColorStop(0.65, 'rgba(14, 22, 30, 0.22)');
-      grad.addColorStop(1, 'rgba(14, 22, 30, 0)');
+      const rx = 56 + pRand() * 110;
+      const ry = 28 + pRand() * 68;
+      const angle = pRand() * Math.PI;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(angle);
+      ctx.scale(1, ry / rx);
+      const grad = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
+      grad.addColorStop(0, 'rgba(14, 22, 30, 0.24)');
+      grad.addColorStop(0.65, 'rgba(16, 25, 34, 0.11)');
+      grad.addColorStop(1, 'rgba(16, 25, 34, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(px, py, rad, 0, Math.PI * 2);
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
     }
 
     // Crisp concrete expansion joints
@@ -158,24 +165,31 @@ function buildAsphaltWet(): TextureSet {
   if (rough) {
     const [, rctx] = rough;
     // Damp concrete base roughness ~0.78..0.88
-    rctx.fillStyle = 'rgb(208,208,208)';
+    rctx.fillStyle = 'rgb(206,206,206)';
     rctx.fillRect(0, 0, 512, 512);
 
     const pRand = makeRng(4242);
-    // High-contrast wet puddles (0.14..0.28 roughness = RGB 36..72)
-    for (let i = 0; i < 16; i++) {
+    // Broad stretched damp sheen bands (0.42..0.72 roughness = RGB 108..184) — zero circular spots
+    for (let i = 0; i < 20; i++) {
       const px = pRand() * 512;
       const py = pRand() * 512;
-      const rad = 28 + pRand() * 58;
-      const inner = Math.round(38 + pRand() * 28);
-      const grad = rctx.createRadialGradient(px, py, rad * 0.15, px, py, rad);
-      grad.addColorStop(0, `rgba(${inner},${inner},${inner},0.92)`);
-      grad.addColorStop(0.55, `rgba(${inner + 24},${inner + 24},${inner + 24},0.55)`);
-      grad.addColorStop(1, 'rgba(208,208,208,0)');
+      const rx = 64 + pRand() * 124;
+      const ry = 32 + pRand() * 76;
+      const angle = pRand() * Math.PI;
+      const inner = Math.round(112 + pRand() * 44);
+      rctx.save();
+      rctx.translate(px, py);
+      rctx.rotate(angle);
+      rctx.scale(1, ry / rx);
+      const grad = rctx.createRadialGradient(0, 0, rx * 0.1, 0, 0, rx);
+      grad.addColorStop(0, `rgba(${inner},${inner},${inner},0.55)`);
+      grad.addColorStop(0.6, `rgba(${inner + 26},${inner + 26},${inner + 26},0.26)`);
+      grad.addColorStop(1, 'rgba(206,206,206,0)');
       rctx.fillStyle = grad;
       rctx.beginPath();
-      rctx.arc(px, py, rad, 0, Math.PI * 2);
+      rctx.arc(0, 0, rx, 0, Math.PI * 2);
       rctx.fill();
+      rctx.restore();
     }
 
     // Subtle mineral micro-roughness grain

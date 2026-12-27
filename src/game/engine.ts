@@ -1,5 +1,9 @@
 import * as THREE from 'three';
-import { createAlarmAudio } from './alarmAudio';
+import {
+  createGameAudio,
+  detectPlayerSurface,
+  type FootstepIntensity,
+} from './audio';
 import { createBodyManager } from './bodies';
 import { createCameraManager } from './cameras';
 import { resolveCircleAABBs, sampleElevation } from './collision';
@@ -8,16 +12,23 @@ import {
   createCombatController,
   findTakedownCandidate,
 } from './combat';
-import { getCutawayTargets } from './cutaway';
+import {
+  getCutawayTargets,
+  isBlackoutEngaged,
+  isUnderOverheadSpan,
+} from './cutaway';
 import { createGuardManager, SPRINT_HEAR_RADIUS } from './guards';
 import { HoldResetController } from './holdReset';
 import { shouldIgnoreGameplayKey } from './input';
 import { computeLurePreview, createLureSystem } from './lure';
 import { buildCompoundNavGrids } from './navGrid';
 import { createObjectiveController, type InteractPrompt } from './objectives';
+import { createRunStatsTracker, type RunSummary } from './ratings';
 import { createStaminaController } from './stamina';
+import { createAtmosphereSystem } from '../scene/atmosphere';
 import { createBodyVisualManager } from '../scene/bodyMesh';
 import { buildCompoundScene } from '../scene/buildCompound';
+import { createNoirPostProcessing } from '../scene/postProcessing';
 import {
   createCameraVisual,
   createGlobalAlarmBeacons,
@@ -73,6 +84,9 @@ export function createGameEngine(
   const built = buildCompoundScene(compound);
   scene.add(built.root);
 
+  const atmosphere = createAtmosphereSystem(compound);
+  scene.add(atmosphere.root);
+
   const navGrids = buildCompoundNavGrids(compound, built.colliders);
   const guardManager = createGuardManager(compound, built.colliders, navGrids);
   const combatCtrl = createCombatController();
@@ -81,9 +95,18 @@ export function createGameEngine(
   const objectiveCtrl = createObjectiveController(compound);
   const lureSystem = createLureSystem();
   const staminaCtrl = createStaminaController();
-  const alarmAudio = createAlarmAudio();
+  const audio = createGameAudio();
+  const runStats = createRunStatsTracker();
 
   const cameraRig = createOrthoCameraRig(
+    container.clientWidth || window.innerWidth,
+    container.clientHeight || window.innerHeight,
+  );
+
+  const postProcessing = createNoirPostProcessing(
+    renderer,
+    scene,
+    cameraRig.camera,
     container.clientWidth || window.innerWidth,
     container.clientHeight || window.innerHeight,
   );
@@ -117,7 +140,12 @@ export function createGameEngine(
   const effectsVisual = createStealthEffectsVisual();
   scene.add(effectsVisual.root);
 
-  const hud = createHud(container, compound.name);
+  const hud = createHud(container, compound.name, {
+    onToggleMute: () => {
+      const nextMuted = audio.toggleMute();
+      showToast(nextMuted ? 'AUDIO MUTED' : 'AUDIO ENABLED', 'info', 1.4);
+    },
+  });
   const holdReset = new HoldResetController(RESET_HOLD_SECONDS);
 
   const player = {
@@ -139,13 +167,18 @@ export function createGameEngine(
   let hitFlash = 0;
   let aimingLure = false;
   let sprintRippleTimer = 0;
+  let footstepTimer = 0.08;
+  let dragScrapeTimer = 0.14;
   let compoundAlert: EscalationState = 'Patrol';
+  let runSummary: RunSummary | null = null;
   let currentPrompt: InteractPrompt | null = null;
   let toastText: string | null = null;
   let toastTone: 'info' | 'warn' | 'alert' = 'info';
   let toastTimer = 0;
   let rafId: number | null = null;
   let lastTime = 0;
+  let elapsedTime = 0;
+  const blackoutOpacities = new Map<string, number>();
 
   const showToast = (
     text: string,
@@ -211,16 +244,33 @@ export function createGameEngine(
         (targets.upperFloorOpacity - runtime.currentUpperOpacity) * fadeAlpha;
       built.setCutawayOpacity(building.id, nextRoof, nextUpper);
       warehouseUpperOpacity = nextUpper * (1 - nextRoof);
+
+      if (building.darkInterior) {
+        const targetBlackout = isBlackoutEngaged(fx, fz, floor, building) ? 1 : 0;
+        const prevBlackout = blackoutOpacities.get(building.id) ?? 0;
+        const nextBlackout = prevBlackout + (targetBlackout - prevBlackout) * fadeAlpha;
+        blackoutOpacities.set(building.id, nextBlackout);
+        built.setBlackoutOpacity(building.id, nextBlackout);
+      }
     }
+
+    for (const span of built.overheadSpans) {
+      const targetSpan = isUnderOverheadSpan(fx, fz, floor, span.slab) ? 0.26 : 1.0;
+      const nextSpan = span.currentOpacity + (targetSpan - span.currentOpacity) * fadeAlpha;
+      built.setOverheadSpanOpacity(span.slab.id, nextSpan);
+    }
+
     return warehouseUpperOpacity;
   };
 
   const handleGuardNeutralized = (guardId: string) => {
+    runStats.recordGuardNeutralized();
     const unlock = objectiveCtrl.onGuardNeutralized(guardId);
     if (unlock.unlockedOffice) {
       for (const doorId of unlock.doorIds) {
         built.setDoorUnlocked(doorId, true);
       }
+      audio.playKeyUnlock();
       showToast('OFFICE KEY ACQUIRED · 2F OFFICE UNLOCKED', 'info', 4.0);
     }
   };
@@ -238,7 +288,10 @@ export function createGameEngine(
     hitFlash = 0;
     aimingLure = false;
     sprintRippleTimer = 0;
+    footstepTimer = 0.08;
+    dragScrapeTimer = 0.14;
     compoundAlert = 'Patrol';
+    runSummary = null;
     currentPrompt = null;
     toastText = null;
     toastTimer = 0;
@@ -249,10 +302,11 @@ export function createGameEngine(
     cameraManager.reset();
     lureSystem.reset();
     staminaCtrl.reset();
+    runStats.reset();
     effectsVisual.reset();
     bodyVisuals.reset();
     holdReset.reset();
-    alarmAudio.setGlobalAlarm(false);
+    audio.resetRunState();
 
     // Re-lock all dynamic security doors
     for (const door of compound.lockedDoors ?? []) {
@@ -328,6 +382,7 @@ export function createGameEngine(
       built.colliders,
       compound.bounds,
     );
+    audio.playLureThrow();
   };
 
   const executeInteract = () => {
@@ -336,7 +391,11 @@ export function createGameEngine(
 
     switch (currentPrompt.kind) {
       case 'hideBody': {
+        const spot = compound.hidingSpots.find((s) => s.id === currentPrompt!.targetId);
+        const prop = spot ? compound.props.find((p) => p.id === spot.propId) : undefined;
         if (bodyManager.hideDraggedBody(currentPrompt.targetId)) {
+          runStats.recordBodyHidden();
+          audio.playHideBody(prop?.kind === 'locker' ? 'locker' : 'dumpster');
           showToast('BODY HIDDEN · ZERO EVIDENCE', 'info', 2.4);
         }
         break;
@@ -348,6 +407,7 @@ export function createGameEngine(
       case 'takedown': {
         const neutralized = guardManager.neutralizeGuard(currentPrompt.targetId);
         if (neutralized) {
+          audio.playTakedown();
           bodyManager.spawnBody(neutralized);
           handleGuardNeutralized(neutralized.id);
         }
@@ -355,12 +415,15 @@ export function createGameEngine(
       }
       case 'pickupBriefcase': {
         if (objectiveCtrl.pickupBriefcase()) {
+          audio.playBriefcasePickup();
           showToast('BRIEFCASE SECURED · EXTRACT AT VAN', 'info', 3.8);
         }
         break;
       }
       case 'disableTerminal': {
         const count = cameraManager.disableTerminal(currentPrompt.targetId);
+        audio.playTerminalDisable();
+        runStats.recordTerminalDisabled(count);
         if (count > 0) {
           showToast(
             `SECURITY TERMINAL · ${count} CAMERAS DISABLED`,
@@ -409,6 +472,14 @@ export function createGameEngine(
     );
     if (!shot.fired) return;
 
+    runStats.recordShotFired();
+    audio.playSilencedShot();
+    if (shot.hitKind === 'cover') {
+      audio.playBulletImpact('wall');
+    } else if (shot.hitKind === 'guard' || shot.hitKind === 'camera') {
+      audio.playBulletImpact(shot.hitKind);
+    }
+
     effectsVisual.spawnPlayerTracer(
       shot.fromX,
       shot.fromY,
@@ -452,6 +523,7 @@ export function createGameEngine(
     } else if (shot.hitKind === 'camera' && shot.targetId) {
       const camEvt = cameraManager.shootCamera(shot.targetId);
       if (camEvt) {
+        runStats.recordCameraDestroyed();
         const secGuard = guardManager.getSecurityGuard();
         if (secGuard) {
           guardManager.dispatchGuard(secGuard.id, camEvt.x, camEvt.z, false);
@@ -467,9 +539,14 @@ export function createGameEngine(
     if (shouldIgnoreGameplayKey(e)) {
       return;
     }
-    alarmAudio.unlock();
+    audio.unlock();
 
     const code = e.code;
+    if (code === 'KeyM' && !e.repeat) {
+      const nextMuted = audio.toggleMute();
+      showToast(nextMuted ? 'AUDIO MUTED' : 'AUDIO ENABLED', 'info', 1.4);
+      return;
+    }
     if (
       code === 'ArrowUp' ||
       code === 'ArrowDown' ||
@@ -536,7 +613,7 @@ export function createGameEngine(
   };
 
   const onPointerDown = (e: PointerEvent) => {
-    alarmAudio.unlock();
+    audio.unlock();
 
     if (cameraRig.isIntroActive() && e.button === 0) {
       cameraRig.skipIntro();
@@ -580,6 +657,7 @@ export function createGameEngine(
     const h = container.clientHeight || window.innerHeight;
     renderer.setSize(w, h);
     cameraRig.resize(w, h);
+    postProcessing.setSize(w, h);
   };
 
   window.addEventListener('keydown', onKeyDown);
@@ -591,6 +669,10 @@ export function createGameEngine(
   window.addEventListener('resize', onResize);
 
   const step = (dt: number) => {
+    elapsedTime += dt;
+    built.updateLights(elapsedTime);
+    atmosphere.update(player.x, player.z, dt);
+
     // 0. Toast fade timer (unscaled dt)
     if (toastTimer > 0) {
       toastTimer = Math.max(0, toastTimer - dt);
@@ -656,6 +738,9 @@ export function createGameEngine(
         maxHp: MAX_PLAYER_HP,
         alive: player.alive,
         extracted: objectiveCtrl.extracted,
+        runSummary,
+        elapsedSeconds: runStats.elapsedSeconds,
+        muted: audio.muted,
         escalation: compoundAlert,
         globalAlarmActive: false,
         focusBlend: 0,
@@ -689,7 +774,24 @@ export function createGameEngine(
     const timeScale = 1 - focusBlend * (1 - FOCUS_TIME_SCALE);
     const simDt = objectiveCtrl.extracted ? 0 : dt * timeScale;
 
+    if (playable) {
+      runStats.tick(simDt);
+    }
+
     combatCtrl.update(simDt);
+
+    // Advance smooth guard fall animations & trigger floor-impact thud
+    const fallenBodies = bodyManager.updateFalls(simDt);
+    for (const fallen of fallenBodies) {
+      const surf = detectPlayerSurface(
+        fallen.x,
+        fallen.z,
+        fallen.y,
+        fallen.floor,
+        compound,
+      );
+      audio.playBodyFall(surf);
+    }
 
     if (hitFlash > 0) {
       hitFlash = Math.max(0, hitFlash - dt * 2.8);
@@ -780,7 +882,53 @@ export function createGameEngine(
     // Check extraction once briefcase is secured
     if (playable && objectiveCtrl.checkExtraction(player.x, player.z, player.floor)) {
       aimingLure = false;
-      alarmAudio.setGlobalAlarm(false);
+      const unhiddenBodies = bodyManager.bodies.filter((b) => !b.hidden).length;
+      runSummary = runStats.summarize(unhiddenBodies);
+      audio.playExtraction(runSummary.audioTone);
+    }
+
+    // Surface-matched footsteps & body-drag scrape foley
+    if (playable && playerMoving) {
+      const surface = detectPlayerSurface(
+        player.x,
+        player.z,
+        player.y,
+        player.floor,
+        compound,
+      );
+      const stepIntensity: FootstepIntensity = isDragging
+        ? 'drag'
+        : isSprinting
+          ? 'sprint'
+          : player.crouched
+            ? 'crouch'
+            : 'walk';
+      const stepInterval =
+        stepIntensity === 'sprint'
+          ? 0.26
+          : stepIntensity === 'walk'
+            ? 0.37
+            : stepIntensity === 'drag'
+              ? 0.48
+              : 0.5;
+      footstepTimer -= simDt;
+      if (footstepTimer <= 0) {
+        audio.playFootstep(surface, stepIntensity);
+        footstepTimer = stepInterval;
+      }
+
+      if (isDragging) {
+        dragScrapeTimer -= simDt;
+        if (dragScrapeTimer <= 0) {
+          audio.playBodyDragScrape(surface);
+          dragScrapeTimer = 0.54;
+        }
+      } else {
+        dragScrapeTimer = 0.14;
+      }
+    } else {
+      footstepTimer = 0.08;
+      dragScrapeTimer = 0.14;
     }
 
     // Subtle acoustic ripple rings radiating off feet while sprinting
@@ -868,6 +1016,14 @@ export function createGameEngine(
     const lureImpacts = lureSystem.update(simDt);
     for (const impact of lureImpacts) {
       guardManager.notifyLure(impact.x, impact.z, impact.floor, impact.radius);
+      const surf = detectPlayerSurface(
+        impact.x,
+        impact.z,
+        impact.y,
+        impact.floor,
+        compound,
+      );
+      audio.playLureImpact(surf);
     }
 
     // 7. Update Security Cameras & Dual Sirens
@@ -884,6 +1040,7 @@ export function createGameEngine(
     );
 
     if (camStep.globalAlarmTriggered && camStep.globalAlarmTarget) {
+      runStats.recordGlobalAlarmTriggered();
       guardManager.triggerGlobalAlarm(
         camStep.globalAlarmTarget.x,
         camStep.globalAlarmTarget.z,
@@ -919,7 +1076,6 @@ export function createGameEngine(
 
     const globalAlarmOn = camStep.globalAlarmActive && playable;
     globalBeacons.update(globalAlarmOn, dt);
-    alarmAudio.setGlobalAlarm(globalAlarmOn);
 
     // 8. Check Guard Evidence sightings (unhidden bodies & broken cameras) + Update Guards
     if (simDt > 0) {
@@ -929,6 +1085,7 @@ export function createGameEngine(
       ];
       const discoveries = guardManager.checkEvidenceSightings(evidenceItems);
       if (discoveries.length > 0) {
+        runStats.recordEvidenceDiscovered(discoveries.length);
         const first = discoveries[0];
         showToast(
           first.kind === 'body'
@@ -940,6 +1097,7 @@ export function createGameEngine(
       }
     }
 
+    const prevAlert = compoundAlert;
     const guardResult = guardManager.update(simDt, {
       x: player.x,
       y: player.y,
@@ -951,8 +1109,12 @@ export function createGameEngine(
       alive: playable,
     });
     compoundAlert = guardResult.highestState;
+    if (prevAlert !== 'Alert' && compoundAlert === 'Alert') {
+      runStats.recordAlertTriggered();
+    }
 
     for (const shot of guardResult.shots) {
+      audio.playGuardShot();
       effectsVisual.spawnTracer(shot);
       lureSystem.spawnSoundRing(
         shot.fromX,
@@ -965,11 +1127,12 @@ export function createGameEngine(
       if (shot.hitPlayer && playable) {
         player.hp = Math.max(0, player.hp - 1);
         hitFlash = 1.0;
+        audio.playPlayerHit();
         if (player.hp <= 0) {
           player.alive = false;
           aimingLure = false;
           bodyManager.dropDrag();
-          alarmAudio.setGlobalAlarm(false);
+          audio.playPlayerDown();
         }
       }
     }
@@ -1069,6 +1232,28 @@ export function createGameEngine(
     const anyTermDisabled = compound.terminalLinks.every((t) =>
       cameraManager.isTerminalDisabled(t.id),
     );
+
+    // Compute nearest Security Terminal distance for subtle electrical hum
+    let nearestTermDist = Infinity;
+    for (const t of compound.terminalLinks) {
+      if (t.floor !== player.floor || cameraManager.isTerminalDisabled(t.id)) continue;
+      const d = Math.hypot(player.x - t.x, player.z - t.z);
+      if (d < nearestTermDist) nearestTermDist = d;
+    }
+
+    audio.update({
+      insideBuilding: insideBuildingName !== null,
+      terminalDistance: nearestTermDist,
+      terminalDisabled: anyTermDisabled,
+      focusBlend,
+      escalation: compoundAlert,
+      globalAlarmActive: globalAlarmOn,
+      hp: player.hp,
+      alive: player.alive,
+      extracted: objectiveCtrl.extracted,
+      dt,
+    });
+
     objectiveVisuals.update({
       briefcaseSecured: objectiveCtrl.briefcaseSecured,
       officeUnlocked: objectiveCtrl.officeUnlocked,
@@ -1104,6 +1289,9 @@ export function createGameEngine(
       maxHp: MAX_PLAYER_HP,
       alive: player.alive,
       extracted: objectiveCtrl.extracted,
+      runSummary,
+      elapsedSeconds: runStats.elapsedSeconds,
+      muted: audio.muted,
       escalation: compoundAlert,
       globalAlarmActive: globalAlarmOn,
       focusBlend,
@@ -1123,7 +1311,7 @@ export function createGameEngine(
     const dt = lastTime === 0 ? 1 / 60 : Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
     step(dt);
-    renderer.render(scene, cameraRig.camera);
+    postProcessing.render();
   };
 
   return {
@@ -1147,7 +1335,10 @@ export function createGameEngine(
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('resize', onResize);
-      alarmAudio.dispose();
+      audio.dispose();
+      postProcessing.dispose();
+      atmosphere.dispose();
+      built.dispose();
       for (const gv of guardVisuals) gv.dispose();
       for (const cv of cameraVisuals) cv.dispose();
       globalBeacons.dispose();
