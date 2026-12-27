@@ -21,7 +21,7 @@ Visually, **v1.0.0** cements the game's ink-outlined noir identity with 13 headl
 ## 🧪 Active Beta & Iterative Updates
 <!-- Ongoing vX.Y.0 BETA N entries (archived here after graduation) -->
 
-### 🕵️ No Trace v1.1.0 BETA 7 — Chunky Retro 3D Overhaul, Performance & Smuggler's Haven Polish — *2026-12-27*
+### 🕵️ No Trace v2.0.0 BETA 1 — Chunky Retro 3D Overhaul, Performance & Smuggler's Haven Polish — *2026-12-27*
 A major visual identity pivot and performance pass across both compounds. Rather than fighting smooth PBR lighting over low-poly geometry (which felt either flat or pitch-black), **No Trace** commits to an intentional **Chunky Retro 3D** aesthetic inspired by *Signalis* and *GTA: Chinatown Wars* — complete with amber-orange × Prussian-teal split toning, screen-space silhouette outlines, lived-in interior storytelling decals, snappier camera-aware cutaways, and higher stealth density across **Smuggler's Haven**.
 
 - 🎨 **Chunky Retro 3D Pipeline & Split Toning (`src/scene/postProcessing.ts`, `src/scene/materials.ts`, `src/ui/hud.ts`, `src/game/engine.ts`):** Replaced `RenderPass` with `RenderPixelatedPass` at **`2.6×`** default (`RETRO`) with nearest-neighbor textures, built-in normal/depth edge outlines (`0.34 / 0.44`), half-res bloom, and a live **`CLEAN INK`** (`1.0×`) toggle (`V` or top-right HUD pill). Added a guaranteed **Prussian-slate shadow floor** (`uShadowFloor`) so unlit areas never crush to pitch black, gated subtle **4×4 Bayer ordered dithering** to mid-tone light transitions (`smoothstep(0.04, 0.18, luma)`), and shifted exterior sodium streetlamps on both compounds to warm **amber-orange** (`#ff7a20`–`#ff8c2c`) for crisp amber–teal contrast.
