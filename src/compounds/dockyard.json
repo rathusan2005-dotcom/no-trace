@@ -920,6 +920,64 @@
       "floor": 0,
       "solid": false,
       "blocksSight": false
+    },
+    {
+      "id": "gen-yard-west",
+      "kind": "generator",
+      "x": -0.2,
+      "z": -2,
+      "width": 1.5,
+      "height": 1.25,
+      "depth": 2.2,
+      "color": "#3d4a3f",
+      "accentColor": "#ffaa33",
+      "floor": 0,
+      "solid": true,
+      "noiseMaskRadius": 5.5
+    },
+    {
+      "id": "gen-wh-east",
+      "kind": "generator",
+      "x": 20.6,
+      "z": -11.5,
+      "width": 1.5,
+      "height": 1.25,
+      "depth": 2.2,
+      "color": "#3d4a3f",
+      "accentColor": "#ffaa33",
+      "floor": 0,
+      "solid": true,
+      "noiseMaskRadius": 5.5
+    },
+    {
+      "id": "prop-breaker-wh-south",
+      "kind": "breaker",
+      "x": 3.2,
+      "y": 1,
+      "z": 4.39,
+      "width": 0.72,
+      "height": 0.85,
+      "depth": 0.28,
+      "color": "#2b3640",
+      "accentColor": "#48e59a",
+      "floor": 0,
+      "solid": false,
+      "blocksSight": false
+    },
+    {
+      "id": "prop-breaker-yard-west",
+      "kind": "breaker",
+      "x": 0.61,
+      "y": 1,
+      "z": -8.5,
+      "width": 0.28,
+      "height": 0.85,
+      "depth": 0.72,
+      "color": "#2b3640",
+      "accentColor": "#48e59a",
+      "floor": 0,
+      "solid": false,
+      "blocksSight": false
     }
   ],
   "lights": [
@@ -986,7 +1044,8 @@
       "color": "#ff7e24",
       "intensity": 120,
       "distance": 28,
-      "decay": 1.5
+      "decay": 1.5,
+      "flicker": true
     },
     {
       "id": "sodium-north-mid",
@@ -1073,7 +1132,8 @@
       "intensity": 44,
       "distance": 22,
       "decay": 1.5,
-      "buildingId": "warehouse"
+      "buildingId": "warehouse",
+      "flicker": true
     },
     {
       "id": "interior-wh-upper",
@@ -1372,5 +1432,32 @@
   "loadout": {
     "empDarts": 1,
     "smokeCanisters": 2
-  }
+  },
+  "breakers": [
+    {
+      "id": "breaker-wh-south",
+      "propId": "prop-breaker-wh-south",
+      "x": 3.2,
+      "z": 4.6,
+      "floor": 0,
+      "label": "Bay Power",
+      "lightIds": [
+        "sodium-bay-apron",
+        "interior-wh-ground",
+        "crimson-bay-spill"
+      ]
+    },
+    {
+      "id": "breaker-yard-west",
+      "propId": "prop-breaker-yard-west",
+      "x": 0.3,
+      "z": -8.5,
+      "floor": 0,
+      "label": "West Yard Grid",
+      "lightIds": [
+        "sodium-yard-center",
+        "sodium-north-mid"
+      ]
+    }
+  ]
 }

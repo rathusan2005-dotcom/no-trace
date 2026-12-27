@@ -105,6 +105,8 @@ export interface PlayerPerceptionInput {
   crouched: boolean;
   moving: boolean;
   sprinting?: boolean;
+  noiseMasked?: boolean;
+  sightRangeMult?: number;
   alive: boolean;
 }
 
@@ -195,6 +197,12 @@ export interface GuardManager {
     escalateToAlert?: boolean,
     floor?: FloorLevel,
   ): boolean;
+  dispatchNearestGuardTo(
+    x: number,
+    z: number,
+    floor: FloorLevel,
+    maxRadius: number,
+  ): GuardRuntime | null;
   triggerGlobalAlarm(x: number, z: number, floor: FloorLevel): string[];
   checkEvidenceSightings(
     items: readonly EvidenceItem[],
@@ -914,7 +922,9 @@ export function createGuardManager(
 
       if (samePlane) {
         distToPlayer = Math.hypot(player.x - g.x, player.z - g.z);
-        const sightDist = g.state === 'Alert' ? GUARD_FIRE_RANGE : g.sightRange;
+        const sightMult = player.sightRangeMult ?? 1;
+        const sightDist =
+          (g.state === 'Alert' ? GUARD_FIRE_RANGE : g.sightRange) * sightMult;
         if (
           isPointInVisionCone(
             g.x,
@@ -968,10 +978,17 @@ export function createGuardManager(
         sameFloor &&
         !player.crouched &&
         player.moving &&
-        distToPlayer <= (player.sprinting ? SPRINT_HEAR_RADIUS : FOOTSTEP_HEAR_RADIUS) &&
+        (!player.noiseMasked || player.sprinting) &&
+        distToPlayer <=
+          (player.sprinting
+            ? player.noiseMasked
+              ? SPRINT_HEAR_RADIUS * 0.55
+              : SPRINT_HEAR_RADIUS
+            : FOOTSTEP_HEAR_RADIUS) &&
         hasLineOfSight(g.x, g.z, player.x, player.z, resolvedColliders, g.floor, false)
       ) {
         // Close standing footsteps (3.1m) or louder sprint footsteps (6.2m) alert guard to turn & investigate
+        // Generator hum masks standing footsteps and halves sprint hearing distance
         g.lastKnownPos = { x: player.x, z: player.z, floor: player.floor };
         g.investigateTarget = { x: player.x, z: player.z, floor: player.floor };
         const footRate = player.sprinting ? 140 : 85;
@@ -1264,6 +1281,29 @@ export function createGuardManager(
     damageGuard,
     neutralizeGuard,
     dispatchGuard,
+    dispatchNearestGuardTo(
+      x: number,
+      z: number,
+      floor: FloorLevel,
+      maxRadius: number,
+    ): GuardRuntime | null {
+      let best: GuardRuntime | null = null;
+      let bestDistSq = maxRadius * maxRadius;
+      for (const g of guards) {
+        if (!g.alive || g.role === 'security' || g.floor !== floor) continue;
+        if (g.state === 'Alert') continue;
+        const dx = g.x - x;
+        const dz = g.z - z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq <= bestDistSq) {
+          bestDistSq = dSq;
+          best = g;
+        }
+      }
+      if (!best) return null;
+      dispatchGuard(best.id, x, z, false, floor);
+      return best;
+    },
     triggerGlobalAlarm,
     checkEvidenceSightings,
     findLureTargetGuard,

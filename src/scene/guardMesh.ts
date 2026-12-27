@@ -6,6 +6,7 @@ import type { AABBCollider, EscalationState } from '../types/compound';
 export interface GuardVisual {
   readonly guardId: string;
   readonly root: THREE.Group;
+  triggerRecoil(): void;
   update(
     guard: GuardRuntime,
     colliders: readonly AABBCollider[],
@@ -556,10 +557,19 @@ export function createGuardVisual(guardId: string): GuardVisual {
 
   const targetColor = new THREE.Color();
   let pulsePhase = 0;
+  let lastGuardX = 0;
+  let lastGuardZ = 0;
+  let hasLastPos = false;
+  let stridePhase = Math.random() * Math.PI * 2;
+  let recoil = 0;
 
   return {
     guardId,
     root,
+
+    triggerRecoil() {
+      recoil = 1;
+    },
 
     update(
       guard,
@@ -661,9 +671,37 @@ export function createGuardVisual(guardId: string): GuardVisual {
         return;
       }
 
-      // Position body
-      bodyRoot.position.set(guard.x, guard.y, guard.z);
+      // Position body with subtle patrolling walk bob, breathing, and rifle recoil
+      const safeDt = Math.max(0.001, dt);
+      let moveSpeed = 0;
+      if (hasLastPos) {
+        moveSpeed = Math.hypot(guard.x - lastGuardX, guard.z - lastGuardZ) / safeDt;
+      }
+      lastGuardX = guard.x;
+      lastGuardZ = guard.z;
+      hasLastPos = true;
+
+      const isMoving = moveSpeed > 0.25;
+      if (isMoving) {
+        stridePhase += safeDt * Math.min(13, 5.5 + moveSpeed * 1.4);
+      } else {
+        stridePhase += safeDt * 1.8;
+      }
+      if (recoil > 0) {
+        recoil = Math.max(0, recoil - safeDt * 6.5);
+      }
+
+      const walkBobY = isMoving ? Math.abs(Math.sin(stridePhase)) * 0.032 : 0;
+      const walkRollZ = isMoving ? Math.sin(stridePhase) * 0.032 : 0;
+      const breatheScale = isMoving ? 1 : 1 + Math.sin(stridePhase) * 0.012;
+
+      bodyRoot.position.set(guard.x, guard.y + walkBobY, guard.z);
       bodyRoot.rotation.y = guard.yaw;
+      bodyRoot.rotation.z = walkRollZ;
+      bodyRoot.scale.set(1, breatheScale, 1);
+
+      rifle.position.set(0.24, 1.04 + recoil * 0.04, 0.46 - recoil * 0.14);
+      rifle.rotation.x = -recoil * 0.22;
 
       ringMat.color.copy(coneColor);
       visorMat.color.copy(coneColor);

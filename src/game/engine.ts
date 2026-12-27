@@ -4,6 +4,12 @@ import {
   detectPlayerSurface,
   type FootstepIntensity,
 } from './audio';
+import {
+  BREAKER_DISPATCH_RADIUS,
+  createBreakerManager,
+  getNearestGeneratorDistance,
+  isMaskedByGenerator,
+} from './breakers';
 import { createBodyManager } from './bodies';
 import { createCameraManager } from './cameras';
 import { resolveCircleAABBs, sampleElevation } from './collision';
@@ -24,6 +30,7 @@ import {
   computeEffectiveFocusBlend,
   getDarkInteriorAt,
 } from './darkness';
+import { createFocusController } from './focus';
 import { createGuardManager, SPRINT_HEAR_RADIUS } from './guards';
 import { HoldResetController } from './holdReset';
 import { shouldIgnoreGameplayKey } from './input';
@@ -36,6 +43,7 @@ import { createStaminaController } from './stamina';
 import { createAtmosphereSystem } from '../scene/atmosphere';
 import { createBodyVisualManager } from '../scene/bodyMesh';
 import { buildCompoundScene } from '../scene/buildCompound';
+import { createCombatVfxVisual } from '../scene/combatVfx';
 import {
   createNoirPostProcessing,
   VISUAL_MODE_LABELS,
@@ -114,6 +122,8 @@ export function createGameEngine(
   const bodyManager = createBodyManager(compound.hidingSpots);
   const cameraManager = createCameraManager(compound, built.colliders);
   const objectiveCtrl = createObjectiveController(compound);
+  const breakerManager = createBreakerManager(compound);
+  const focusCtrl = createFocusController();
   const lureSystem = createLureSystem();
   const staminaCtrl = createStaminaController();
   const audio = createGameAudio();
@@ -160,6 +170,9 @@ export function createGameEngine(
 
   const effectsVisual = createStealthEffectsVisual();
   scene.add(effectsVisual.root);
+
+  const combatVfx = createCombatVfxVisual();
+  scene.add(combatVfx.root);
 
   const smokeVisuals = createSmokeVisualManager();
   scene.add(smokeVisuals.root);
@@ -226,6 +239,7 @@ export function createGameEngine(
   let mouseNdcY = 0;
   let hasMouseInput = false;
   let focusBlend = 0;
+  let lastFocusDepleted = false;
   let hitFlash = 0;
   let activeTool: 'pistol' | 'emp' | 'smoke' = 'pistol';
   let aimingLure = false;
@@ -363,6 +377,7 @@ export function createGameEngine(
     player.hp = MAX_PLAYER_HP;
     player.alive = true;
     focusBlend = 0;
+    lastFocusDepleted = false;
     hitFlash = 0;
     activeTool = 'pistol';
     aimingLure = false;
@@ -385,6 +400,11 @@ export function createGameEngine(
     smokeSystem.reset(compound.loadout?.smokeCanisters ?? 2);
     bodyManager.reset();
     cameraManager.reset();
+    breakerManager.reset();
+    focusCtrl.reset();
+    built.resetDynamicProps();
+    cameraRig.clearTrauma();
+    combatVfx.reset();
     lureSystem.reset();
     staminaCtrl.reset();
     runStats.reset();
@@ -569,6 +589,9 @@ export function createGameEngine(
         const prop = spot ? compound.props.find((p) => p.id === spot.propId) : undefined;
         if (bodyManager.hideDraggedBody(currentPrompt.targetId)) {
           runStats.recordBodyHidden();
+          if (spot) {
+            built.triggerHidingSpotOpen(spot.propId);
+          }
           audio.playHideBody(prop?.kind === 'locker' ? 'locker' : 'dumpster');
           showToast('BODY HIDDEN · ZERO EVIDENCE', 'info', 2.4);
         }
@@ -582,8 +605,49 @@ export function createGameEngine(
         const neutralized = guardManager.neutralizeGuard(currentPrompt.targetId);
         if (neutralized) {
           audio.playTakedown();
+          cameraRig.addTrauma(0.22);
           bodyManager.spawnBody(neutralized);
           handleGuardNeutralized(neutralized.id);
+        }
+        break;
+      }
+      case 'sabotageBreaker': {
+        const res = breakerManager.sabotageBreaker(currentPrompt.targetId);
+        if (res) {
+          built.setBreakerSabotaged(res.breaker.propId, true);
+          for (const lightId of res.lightIds) {
+            built.setLightPowered(lightId, false);
+          }
+          combatVfx.spawnImpactSparks(
+            res.breaker.x,
+            1.05,
+            res.breaker.z,
+            player.yaw,
+            'camera',
+          );
+          cameraRig.addTrauma(0.16);
+          audio.playBreakerCut();
+          lureSystem.spawnSoundRing(
+            res.breaker.x,
+            0.05,
+            res.breaker.z,
+            res.breaker.floor,
+            3.8,
+            'footstep',
+          );
+          const dispatched = guardManager.dispatchNearestGuardTo(
+            res.breaker.x,
+            res.breaker.z,
+            res.breaker.floor,
+            BREAKER_DISPATCH_RADIUS,
+          );
+          showToast(
+            dispatched
+              ? 'POWER CUT · LIGHTS OUT (GUARD INVESTIGATING)'
+              : 'POWER CUT · LIGHTS OUT',
+            'info',
+            3.2,
+          );
         }
         break;
       }
@@ -684,10 +748,33 @@ export function createGameEngine(
 
     runStats.recordShotFired();
     audio.playSilencedShot();
+    playerMesh.triggerRecoil();
+    cameraRig.addTrauma(0.14);
+    const shotSurf = detectPlayerSurface(
+      player.x,
+      player.z,
+      player.y,
+      player.floor,
+      compound,
+    );
+    audio.playBrassClink(shotSurf);
+    combatVfx.spawnMuzzleFlash(shot.fromX, shot.fromY, shot.fromZ, player.yaw, false);
+    combatVfx.spawnBrassCasing(
+      player.x,
+      player.y + (player.crouched ? 0.72 : 1.07),
+      player.z,
+      player.yaw,
+      player.y,
+    );
     if (shot.hitKind === 'cover') {
       audio.playBulletImpact('wall');
+      combatVfx.spawnImpactSparks(shot.toX, shot.toY, shot.toZ, player.yaw, 'wall');
     } else if (shot.hitKind === 'guard' || shot.hitKind === 'camera') {
       audio.playBulletImpact(shot.hitKind);
+      if (shot.hitKind === 'camera') {
+        combatVfx.spawnImpactSparks(shot.toX, shot.toY, shot.toZ, player.yaw, 'camera');
+        cameraRig.addTrauma(0.18);
+      }
     }
 
     effectsVisual.spawnPlayerTracer(
@@ -726,6 +813,17 @@ export function createGameEngine(
 
     if (shot.hitKind === 'guard' && shot.targetId) {
       const dmg = guardManager.damageGuard(shot.targetId, player.x, player.z);
+      // Visual-only directional blood splatter (rain washes away; not Evidence)
+      combatVfx.spawnBloodSplatter(
+        shot.toX,
+        shot.toY,
+        shot.toZ,
+        Math.sin(player.yaw),
+        Math.cos(player.yaw),
+        player.floor,
+        player.y,
+        dmg.neutralized,
+      );
       if (dmg.neutralized && dmg.guard) {
         bodyManager.spawnBody(dmg.guard);
         handleGuardNeutralized(dmg.guard.id);
@@ -1071,12 +1169,15 @@ export function createGameEngine(
       return;
     }
 
-    // 3. Hold-Space Tactical Focus blend + smooth 0.5x timescale
+    // 3. Hold-Space Tactical Focus with limited Concentration meter + smooth 0.5x timescale
+    const inCombat = compoundAlert === 'Alert' || cameraManager.globalAlarmActive;
     const focusHeld = playable && keys.has('Space');
-    const targetFocus = focusHeld ? 1 : 0;
-    const focusAlpha = 1 - Math.exp(-12 * dt);
-    focusBlend += (targetFocus - focusBlend) * focusAlpha;
-    if (focusBlend < 0.002 && targetFocus === 0) focusBlend = 0;
+    const focusState = focusCtrl.update(focusHeld, inCombat, dt);
+    focusBlend = focusState.blend;
+    if (focusState.depleted && !lastFocusDepleted) {
+      audio.playFocusDepleted();
+    }
+    lastFocusDepleted = focusState.depleted;
 
     const timeScale = 1 - focusBlend * (1 - FOCUS_TIME_SCALE);
     const simDt = objectiveCtrl.extracted ? 0 : dt * timeScale;
@@ -1464,6 +1565,16 @@ export function createGameEngine(
     }
 
     const prevAlert = compoundAlert;
+    const noiseMasked = isMaskedByGenerator(
+      player.x,
+      player.z,
+      player.floor,
+      compound.props,
+    );
+    const sightRangeMult = breakerManager.computeDarknessSightMult(
+      player.x,
+      player.z,
+    );
     const guardResult = guardManager.update(
       simDt,
       {
@@ -1474,6 +1585,8 @@ export function createGameEngine(
         crouched: player.crouched,
         moving: playerMoving,
         sprinting: isSprinting && playerMoving,
+        noiseMasked,
+        sightRangeMult,
         alive: playable && !godMode,
       },
       smokeOccluders,
@@ -1499,6 +1612,24 @@ export function createGameEngine(
     for (const shot of guardResult.shots) {
       audio.playGuardShot();
       effectsVisual.spawnTracer(shot);
+      const shooterIdx = guardManager.guards.findIndex((g) => g.id === shot.guardId);
+      const shooter = shooterIdx >= 0 ? guardManager.guards[shooterIdx] : undefined;
+      if (shooterIdx >= 0) {
+        guardVisuals[shooterIdx]?.triggerRecoil();
+      }
+      const shotYaw =
+        shooter?.yaw ?? Math.atan2(shot.toX - shot.fromX, shot.toZ - shot.fromZ);
+      combatVfx.spawnMuzzleFlash(shot.fromX, shot.fromY, shot.fromZ, shotYaw, true);
+      combatVfx.spawnBrassCasing(
+        shot.fromX,
+        shot.fromY,
+        shot.fromZ,
+        shotYaw,
+        shooter?.y ?? 0,
+      );
+      if (!shot.hitPlayer) {
+        combatVfx.spawnImpactSparks(shot.toX, shot.toY, shot.toZ, shotYaw, 'wall');
+      }
       lureSystem.spawnSoundRing(
         shot.fromX,
         shot.fromY - 1.15,
@@ -1510,6 +1641,7 @@ export function createGameEngine(
       if (shot.hitPlayer && playable && !godMode) {
         player.hp = Math.max(0, player.hp - 1);
         hitFlash = 1.0;
+        cameraRig.addTrauma(0.48);
         audio.playPlayerHit();
         if (player.hp <= 0) {
           player.alive = false;
@@ -1540,6 +1672,10 @@ export function createGameEngine(
       playable && isDragging
         ? bodyManager.findAvailableHidingSpot(player.x, player.z, player.floor)
         : null;
+    const interactableBreaker =
+      playable && !isDragging
+        ? breakerManager.findInteractableBreaker(player.x, player.z, player.floor)
+        : null;
 
     currentPrompt = playable
       ? objectiveCtrl.resolveInteractPrompt({
@@ -1550,6 +1686,7 @@ export function createGameEngine(
           availableHidingSpot,
           takedownTarget,
           draggableBody,
+          interactableBreaker,
           isTerminalDisabled: cameraManager.isTerminalDisabled,
         })
       : null;
@@ -1584,6 +1721,8 @@ export function createGameEngine(
       player.yaw,
       player.crouched || !player.alive,
       simDt,
+      isDragging,
+      playerMoving,
     );
 
     const effectiveFocus = computeEffectiveFocusBlend(
@@ -1662,10 +1801,18 @@ export function createGameEngine(
       if (d < nearestTermDist) nearestTermDist = d;
     }
 
+    const nearestGenDist = getNearestGeneratorDistance(
+      player.x,
+      player.z,
+      player.floor,
+      compound.props,
+    );
+
     audio.update({
       insideBuilding: insideBuildingName !== null,
       terminalDistance: nearestTermDist,
       terminalDisabled: anyTermDisabled,
+      generatorDistance: nearestGenDist,
       focusBlend,
       escalation: compoundAlert,
       globalAlarmActive: globalAlarmOn,
@@ -1694,6 +1841,9 @@ export function createGameEngine(
       simDt,
     );
 
+    built.updateProps(elapsedTime, simDt);
+    combatVfx.update(simDt, getCutawayOpacityAt);
+
     smokeVisuals.update(
       smokeSystem.projectiles,
       smokeSystem.clouds,
@@ -1701,7 +1851,7 @@ export function createGameEngine(
       simDt,
     );
 
-    cameraRig.update(player.x, player.y, player.z, dt, leadX, leadZ);
+    cameraRig.update(player.x, player.y, player.z, dt, leadX, leadZ, focusBlend);
 
     let currentLocationName = 'EXTERIOR';
     if (insideBuildingName) {
@@ -1741,6 +1891,9 @@ export function createGameEngine(
       escalation: compoundAlert,
       globalAlarmActive: globalAlarmOn,
       focusBlend,
+      concentration: focusState.concentration,
+      concentrationDepleted: focusState.depleted,
+      focusActive: focusState.active,
       godMode,
       visualMode,
       activeTool,
@@ -1799,6 +1952,7 @@ export function createGameEngine(
       bodyVisuals.dispose();
       objectiveVisuals.dispose();
       effectsVisual.dispose();
+      combatVfx.dispose();
       smokeVisuals.dispose();
       hud.destroy();
       renderer.dispose();

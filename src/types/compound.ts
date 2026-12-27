@@ -144,7 +144,9 @@ export type PropKind =
   | 'hazardDecal'
   | 'rug'
   | 'paperScatter'
-  | 'oilStain';
+  | 'oilStain'
+  | 'generator'
+  | 'breaker';
 
 export interface PropDef {
   id: string;
@@ -164,6 +166,7 @@ export interface PropDef {
   buildingId?: string;
   cutawayLayer?: CutawayLayer;
   accentColor?: string;
+  noiseMaskRadius?: number;
 }
 
 export interface LightDef {
@@ -273,6 +276,16 @@ export interface TerminalLinkDef {
   doorIds?: string[];
 }
 
+export interface BreakerDef {
+  id: string;
+  propId: string;
+  x: number;
+  z: number;
+  floor: FloorLevel;
+  lightIds: string[];
+  label?: string;
+}
+
 export interface ObjectiveDef {
   id: string;
   label: string;
@@ -304,6 +317,7 @@ export interface CompoundData {
   cameras: CameraDef[];
   hidingSpots: HidingSpotDef[];
   terminalLinks: TerminalLinkDef[];
+  breakers?: BreakerDef[];
   lockedDoors?: LockedDoorDef[];
   keyPickups?: KeyPickupDef[];
   officeLabel?: string;

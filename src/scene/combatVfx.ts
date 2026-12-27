@@ -1,0 +1,507 @@
+import * as THREE from 'three';
+import type { FloorLevel } from '../types/compound';
+
+export interface CombatVfxVisual {
+  readonly root: THREE.Group;
+  spawnMuzzleFlash(x: number, y: number, z: number, yaw: number, isGuard?: boolean): void;
+  spawnBrassCasing(x: number, y: number, z: number, yaw: number, floorY: number): void;
+  spawnImpactSparks(
+    x: number,
+    y: number,
+    z: number,
+    incomingYaw: number,
+    kind: 'wall' | 'metal' | 'camera',
+  ): void;
+  spawnBloodSplatter(
+    x: number,
+    y: number,
+    z: number,
+    dirX: number,
+    dirZ: number,
+    floor: FloorLevel,
+    floorY: number,
+    lethal: boolean,
+  ): void;
+  update(
+    dt: number,
+    getCutawayOpacity?: (x: number, z: number, floor: FloorLevel) => number,
+  ): void;
+  reset(): void;
+  dispose(): void;
+}
+
+interface FlashEntry {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  life: number;
+  maxLife: number;
+}
+
+interface CasingEntry {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshStandardMaterial;
+  vx: number;
+  vy: number;
+  vz: number;
+  floorY: number;
+  bounces: number;
+  age: number;
+  life: number;
+  spinX: number;
+  spinZ: number;
+  active: boolean;
+}
+
+interface SparkEntry {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  vx: number;
+  vy: number;
+  vz: number;
+  age: number;
+  life: number;
+  active: boolean;
+}
+
+interface DropletEntry {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  vx: number;
+  vy: number;
+  vz: number;
+  floorY: number;
+  age: number;
+  life: number;
+  active: boolean;
+}
+
+interface BloodDecalEntry {
+  group: THREE.Group;
+  mats: THREE.MeshBasicMaterial[];
+  x: number;
+  z: number;
+  floor: FloorLevel;
+}
+
+const MAX_CASINGS = 16;
+const MAX_SPARKS = 40;
+const MAX_DROPLETS = 28;
+const MAX_BLOOD_DECALS = 24;
+
+export function createCombatVfxVisual(): CombatVfxVisual {
+  const root = new THREE.Group();
+  root.name = 'combat-vfx-root';
+
+  // Single pooled transient muzzle flash light (zero permanent light cost)
+  const flashLight = new THREE.PointLight(0xffcb72, 0, 7.5, 2.0);
+  flashLight.castShadow = false;
+  root.add(flashLight);
+  let flashLightLife = 0;
+
+  // Shared geometries
+  const flashGeo = new THREE.ConeGeometry(0.18, 0.42, 6);
+  flashGeo.rotateX(Math.PI / 2);
+  const casingGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.09, 6);
+  const sparkGeo = new THREE.BoxGeometry(0.045, 0.045, 0.14);
+  const dropletGeo = new THREE.BoxGeometry(0.065, 0.065, 0.065);
+  const decalMainGeo = new THREE.CircleGeometry(1, 10);
+  decalMainGeo.rotateX(-Math.PI / 2);
+
+  // Flash pool (small ring of 4)
+  const flashes: FlashEntry[] = [];
+  for (let i = 0; i < 4; i++) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xffd27a,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const mesh = new THREE.Mesh(flashGeo, mat);
+    mesh.visible = false;
+    mesh.renderOrder = 24;
+    root.add(mesh);
+    flashes.push({ mesh, mat, life: 0, maxLife: 0.065 });
+  }
+  let flashCursor = 0;
+
+  // Brass casing pool
+  const casings: CasingEntry[] = [];
+  for (let i = 0; i < MAX_CASINGS; i++) {
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xe6b84c,
+      emissive: 0x5c420e,
+      emissiveIntensity: 0.45,
+      roughness: 0.25,
+      metalness: 0.9,
+      transparent: true,
+      opacity: 1,
+    });
+    const mesh = new THREE.Mesh(casingGeo, mat);
+    mesh.visible = false;
+    root.add(mesh);
+    casings.push({
+      mesh,
+      mat,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      floorY: 0,
+      bounces: 0,
+      age: 0,
+      life: 2.8,
+      spinX: 0,
+      spinZ: 0,
+      active: false,
+    });
+  }
+  let casingCursor = 0;
+
+  // Spark pool
+  const sparks: SparkEntry[] = [];
+  for (let i = 0; i < MAX_SPARKS; i++) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xffb347,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const mesh = new THREE.Mesh(sparkGeo, mat);
+    mesh.visible = false;
+    mesh.renderOrder = 21;
+    root.add(mesh);
+    sparks.push({
+      mesh,
+      mat,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      age: 0,
+      life: 0.3,
+      active: false,
+    });
+  }
+  let sparkCursor = 0;
+
+  // Flying blood droplets pool (visual-only)
+  const droplets: DropletEntry[] = [];
+  for (let i = 0; i < MAX_DROPLETS; i++) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0x7a141f,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(dropletGeo, mat);
+    mesh.visible = false;
+    mesh.renderOrder = 12;
+    root.add(mesh);
+    droplets.push({
+      mesh,
+      mat,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      floorY: 0,
+      age: 0,
+      life: 0.28,
+      active: false,
+    });
+  }
+  let dropletCursor = 0;
+
+  // Persistent visual-only floor blood splatter decals (capped ring buffer)
+  const bloodDecals: BloodDecalEntry[] = [];
+
+  const clearBloodDecals = () => {
+    for (const d of bloodDecals) {
+      root.remove(d.group);
+      for (const m of d.mats) m.dispose();
+    }
+    bloodDecals.length = 0;
+  };
+
+  return {
+    root,
+
+    spawnMuzzleFlash(x, y, z, yaw, isGuard = false) {
+      const f = flashes[flashCursor];
+      flashCursor = (flashCursor + 1) % flashes.length;
+      f.mesh.position.set(x, y, z);
+      f.mesh.rotation.set(0, yaw, Math.random() * Math.PI * 2);
+      const scale = isGuard ? 1.25 : 0.9;
+      f.mesh.scale.set(scale, scale, scale * (0.9 + Math.random() * 0.35));
+      f.mat.color.setHex(isGuard ? 0xffaa44 : 0xffe49c);
+      f.mat.opacity = 0.95;
+      f.mesh.visible = true;
+      f.maxLife = isGuard ? 0.075 : 0.055;
+      f.life = f.maxLife;
+
+      flashLight.position.set(x, y + 0.1, z);
+      flashLight.color.setHex(isGuard ? 0xffa642 : 0xffdf99);
+      flashLight.intensity = isGuard ? 26 : 16;
+      flashLightLife = 0.065;
+    },
+
+    spawnBrassCasing(x, y, z, yaw, floorY) {
+      const c = casings[casingCursor];
+      casingCursor = (casingCursor + 1) % casings.length;
+      const rightX = Math.cos(yaw);
+      const rightZ = -Math.sin(yaw);
+      const spd = 1.65 + Math.random() * 0.9;
+      c.mesh.position.set(x + rightX * 0.25, y, z + rightZ * 0.25);
+      c.mesh.rotation.set(Math.random(), Math.random(), Math.random());
+      c.mesh.visible = true;
+      c.mat.opacity = 1;
+      c.vx = rightX * spd + (Math.random() - 0.5) * 0.45;
+      c.vy = 2.0 + Math.random() * 0.85;
+      c.vz = rightZ * spd + (Math.random() - 0.5) * 0.45;
+      c.floorY = floorY + 0.03;
+      c.bounces = 0;
+      c.age = 0;
+      c.life = 2.8;
+      c.spinX = 11 + Math.random() * 9;
+      c.spinZ = 8 + Math.random() * 7;
+      c.active = true;
+    },
+
+    spawnImpactSparks(x, y, z, incomingYaw, kind) {
+      const count = kind === 'camera' ? 12 : 8;
+      const backYaw = incomingYaw + Math.PI;
+      for (let i = 0; i < count; i++) {
+        const s = sparks[sparkCursor];
+        sparkCursor = (sparkCursor + 1) % sparks.length;
+        const spread = (Math.random() - 0.5) * 1.45;
+        const angle = backYaw + spread;
+        const speed = 2.4 + Math.random() * 3.8;
+        s.mesh.position.set(x, y, z);
+        s.mesh.rotation.set(0, angle, 0);
+        s.mesh.visible = true;
+        s.mat.color.setHex(
+          kind === 'camera' && i % 2 === 0 ? 0x8ceeff : 0xffb84d,
+        );
+        s.mat.opacity = 1;
+        s.vx = Math.sin(angle) * speed;
+        s.vy = 1.4 + Math.random() * 2.8;
+        s.vz = Math.cos(angle) * speed;
+        s.age = 0;
+        s.life = 0.24 + Math.random() * 0.14;
+        s.active = true;
+      }
+    },
+
+    spawnBloodSplatter(x, y, z, dirX, dirZ, floor, floorY, lethal) {
+      // Visual-only crimson droplets flying along shot vector (rain washes away)
+      const norm = Math.hypot(dirX, dirZ) || 1;
+      const nx = dirX / norm;
+      const nz = dirZ / norm;
+      const baseAngle = Math.atan2(nx, nz);
+
+      const dropCount = lethal ? 10 : 7;
+      for (let i = 0; i < dropCount; i++) {
+        const d = droplets[dropletCursor];
+        dropletCursor = (dropletCursor + 1) % droplets.length;
+        const a = baseAngle + (Math.random() - 0.5) * 0.9;
+        const spd = 2.2 + Math.random() * 3.1;
+        d.mesh.position.set(x, y, z);
+        d.mesh.visible = true;
+        d.mat.color.setHex(i % 2 === 0 ? 0x6e0f1a : 0x8f1826);
+        d.mat.opacity = 0.9;
+        d.vx = Math.sin(a) * spd;
+        d.vy = 0.8 + Math.random() * 1.9;
+        d.vz = Math.cos(a) * spd;
+        d.floorY = floorY + 0.025;
+        d.age = 0;
+        d.life = 0.26 + Math.random() * 0.1;
+        d.active = true;
+      }
+
+      // Persistent directional floor pool / splatter decal
+      if (bloodDecals.length >= MAX_BLOOD_DECALS) {
+        const oldest = bloodDecals.shift();
+        if (oldest) {
+          root.remove(oldest.group);
+          for (const m of oldest.mats) m.dispose();
+        }
+      }
+
+      const group = new THREE.Group();
+      const offsetDist = lethal ? 0.55 : 0.42;
+      const px = x + nx * offsetDist;
+      const pz = z + nz * offsetDist;
+      group.position.set(px, floorY + 0.022, pz);
+      group.rotation.y = baseAngle;
+
+      const mats: THREE.MeshBasicMaterial[] = [];
+      const mainMat = new THREE.MeshBasicMaterial({
+        color: 0x590d16,
+        transparent: true,
+        opacity: lethal ? 0.78 : 0.58,
+        depthWrite: false,
+      });
+      mats.push(mainMat);
+
+      const mainPool = new THREE.Mesh(decalMainGeo, mainMat);
+      mainPool.scale.set(lethal ? 0.44 : 0.26, 1, lethal ? 0.76 : 0.48);
+      mainPool.renderOrder = 3;
+      group.add(mainPool);
+
+      const streakMat = new THREE.MeshBasicMaterial({
+        color: 0x78131f,
+        transparent: true,
+        opacity: lethal ? 0.72 : 0.52,
+        depthWrite: false,
+      });
+      mats.push(streakMat);
+
+      const satellites = lethal ? 4 : 2;
+      for (let i = 0; i < satellites; i++) {
+        const sm = new THREE.Mesh(decalMainGeo, streakMat);
+        const sDist = 0.35 + Math.random() * 0.65;
+        sm.position.set((Math.random() - 0.5) * 0.45, 0.002 + i * 0.0005, sDist);
+        const r = 0.1 + Math.random() * 0.16;
+        sm.scale.set(r, 1, r * (1.2 + Math.random() * 0.6));
+        sm.renderOrder = 3;
+        group.add(sm);
+      }
+
+      root.add(group);
+      bloodDecals.push({ group, mats, x: px, z: pz, floor });
+    },
+
+    update(dt, getCutawayOpacity) {
+      const safeDt = Math.max(0, Math.min(0.1, dt));
+
+      // Flash light decay
+      if (flashLightLife > 0) {
+        flashLightLife = Math.max(0, flashLightLife - safeDt);
+        if (flashLightLife === 0) flashLight.intensity = 0;
+      }
+
+      // Muzzle flash meshes
+      for (const f of flashes) {
+        if (f.life <= 0) continue;
+        f.life = Math.max(0, f.life - safeDt);
+        if (f.life === 0) {
+          f.mesh.visible = false;
+        } else {
+          f.mat.opacity = (f.life / f.maxLife) * 0.95;
+        }
+      }
+
+      // Brass casings with gravity & floor bounces
+      for (const c of casings) {
+        if (!c.active) continue;
+        c.age += safeDt;
+        if (c.age >= c.life) {
+          c.active = false;
+          c.mesh.visible = false;
+          continue;
+        }
+        if (c.mesh.position.y > c.floorY || c.vy > 0) {
+          c.vy -= 9.8 * safeDt;
+          c.mesh.position.x += c.vx * safeDt;
+          c.mesh.position.y += c.vy * safeDt;
+          c.mesh.position.z += c.vz * safeDt;
+          c.mesh.rotation.x += c.spinX * safeDt;
+          c.mesh.rotation.z += c.spinZ * safeDt;
+
+          if (c.mesh.position.y <= c.floorY) {
+            c.mesh.position.y = c.floorY;
+            if (c.bounces < 2) {
+              c.vy = -c.vy * 0.42;
+              c.vx *= 0.62;
+              c.vz *= 0.62;
+              c.spinX *= 0.55;
+              c.spinZ *= 0.55;
+              c.bounces += 1;
+            } else {
+              c.vy = 0;
+              c.vx = 0;
+              c.vz = 0;
+            }
+          }
+        }
+        if (c.age > c.life - 0.6) {
+          c.mat.opacity = Math.max(0, (c.life - c.age) / 0.6);
+        }
+      }
+
+      // Impact sparks
+      for (const s of sparks) {
+        if (!s.active) continue;
+        s.age += safeDt;
+        if (s.age >= s.life) {
+          s.active = false;
+          s.mesh.visible = false;
+          continue;
+        }
+        s.vy -= 11.5 * safeDt;
+        s.mesh.position.x += s.vx * safeDt;
+        s.mesh.position.y += s.vy * safeDt;
+        s.mesh.position.z += s.vz * safeDt;
+        s.mat.opacity = 1 - s.age / s.life;
+      }
+
+      // Blood droplets
+      for (const d of droplets) {
+        if (!d.active) continue;
+        d.age += safeDt;
+        if (d.age >= d.life) {
+          d.active = false;
+          d.mesh.visible = false;
+          continue;
+        }
+        d.vy -= 10.5 * safeDt;
+        d.mesh.position.x += d.vx * safeDt;
+        d.mesh.position.y = Math.max(d.floorY, d.mesh.position.y + d.vy * safeDt);
+        d.mesh.position.z += d.vz * safeDt;
+        d.mat.opacity = (1 - d.age / d.life) * 0.9;
+      }
+
+      // Sync persistent blood decal cutaway visibility
+      if (getCutawayOpacity) {
+        for (const decal of bloodDecals) {
+          const cut = Math.max(0, Math.min(1, getCutawayOpacity(decal.x, decal.z, decal.floor)));
+          decal.group.visible = cut > 0.04;
+        }
+      }
+    },
+
+    reset() {
+      flashLight.intensity = 0;
+      flashLightLife = 0;
+      for (const f of flashes) {
+        f.life = 0;
+        f.mesh.visible = false;
+      }
+      for (const c of casings) {
+        c.active = false;
+        c.mesh.visible = false;
+      }
+      for (const s of sparks) {
+        s.active = false;
+        s.mesh.visible = false;
+      }
+      for (const d of droplets) {
+        d.active = false;
+        d.mesh.visible = false;
+      }
+      clearBloodDecals();
+    },
+
+    dispose() {
+      clearBloodDecals();
+      flashGeo.dispose();
+      casingGeo.dispose();
+      sparkGeo.dispose();
+      dropletGeo.dispose();
+      decalMainGeo.dispose();
+      for (const f of flashes) f.mat.dispose();
+      for (const c of casings) c.mat.dispose();
+      for (const s of sparks) s.mat.dispose();
+      for (const d of droplets) d.mat.dispose();
+    },
+  };
+}

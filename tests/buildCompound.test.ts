@@ -85,14 +85,19 @@ describe('buildCompoundScene geometry & cutaway invariants', () => {
     expect(upperNorth!.visible).toBe(true);
   });
 
-  it('builds exterior sodium floodlights as targeted SpotLights and grounds vehicles with contact shadows', () => {
+  it('builds exterior sodium floodlights as targeted SpotLights, non-shadow car headlights, and grounds vehicles with contact shadows', () => {
     const built = buildCompoundScene(dockyard);
-    const spots: THREE.SpotLight[] = [];
+    const sodiumSpots: THREE.SpotLight[] = [];
+    const carSpots: THREE.SpotLight[] = [];
     const contactShadows: THREE.Mesh[] = [];
 
     built.root.traverse((obj) => {
       if (obj instanceof THREE.SpotLight) {
-        spots.push(obj);
+        if (obj.name.startsWith('headlight-spot-')) {
+          carSpots.push(obj);
+        } else {
+          sodiumSpots.push(obj);
+        }
       }
       if (obj instanceof THREE.Mesh && obj.name.startsWith('contact-shadow-')) {
         contactShadows.push(obj);
@@ -100,9 +105,14 @@ describe('buildCompoundScene geometry & cutaway invariants', () => {
     });
 
     const expectedSodium = dockyard.lights.filter((l) => l.kind === 'sodium').length;
-    expect(spots.length).toBe(expectedSodium);
-    for (const spot of spots) {
+    expect(sodiumSpots.length).toBe(expectedSodium);
+    for (const spot of sodiumSpots) {
       expect(spot.target.parent).toBe(built.root);
+    }
+    const expectedCars = dockyard.props.filter((p) => p.kind === 'car').length;
+    expect(carSpots.length).toBe(expectedCars);
+    for (const spot of carSpots) {
+      expect(spot.castShadow).toBe(false);
     }
     expect(contactShadows.length).toBeGreaterThanOrEqual(6);
   });
@@ -362,19 +372,44 @@ describe('buildCompoundScene geometry & cutaway invariants', () => {
     built.dispose();
   });
 
-  it('caps shadow-casting sodium SpotLights at MAX_SHADOW_SODIUM_LIGHTS on large compounds', () => {
+  it('caps shadow-casting sodium SpotLights at MAX_SHADOW_SODIUM_LIGHTS on large compounds and keeps car headlights shadowless', () => {
     const built = buildCompoundScene(smugglers);
-    const spots: THREE.SpotLight[] = [];
+    const sodiumSpots: THREE.SpotLight[] = [];
+    const carSpots: THREE.SpotLight[] = [];
     built.root.traverse((obj) => {
       if (obj instanceof THREE.SpotLight) {
-        spots.push(obj);
+        if (obj.name.startsWith('headlight-spot-')) {
+          carSpots.push(obj);
+        } else {
+          sodiumSpots.push(obj);
+        }
       }
     });
     const expectedSodium = smugglers.lights.filter((l) => l.kind === 'sodium').length;
-    expect(spots.length).toBe(expectedSodium);
-    expect(spots.length).toBeGreaterThan(MAX_SHADOW_SODIUM_LIGHTS);
-    const shadowCasters = spots.filter((s) => s.castShadow).length;
+    expect(sodiumSpots.length).toBe(expectedSodium);
+    expect(sodiumSpots.length).toBeGreaterThan(MAX_SHADOW_SODIUM_LIGHTS);
+    const shadowCasters = sodiumSpots.filter((s) => s.castShadow).length;
     expect(shadowCasters).toBe(MAX_SHADOW_SODIUM_LIGHTS);
+    for (const spot of carSpots) {
+      expect(spot.castShadow).toBe(false);
+    }
+  });
+
+  it('supports setLightPowered, setBreakerSabotaged, triggerHidingSpotOpen, updateProps, and resetDynamicProps', () => {
+    const built = buildCompoundScene(dockyard);
+    const bayLight = built.root.getObjectByName('light-sodium-bay-apron') as THREE.SpotLight;
+    expect(bayLight).toBeDefined();
+    expect(bayLight.intensity).toBeGreaterThan(0);
+
+    built.setLightPowered('sodium-bay-apron', false);
+    expect(bayLight.intensity).toBe(0);
+
+    built.setBreakerSabotaged('prop-breaker-wh-south', true);
+    built.triggerHidingSpotOpen('locker-wh-north');
+    expect(() => built.updateProps(1.2, 0.1)).not.toThrow();
+
+    built.resetDynamicProps();
+    expect(bayLight.intensity).toBeGreaterThan(0);
     built.dispose();
   });
 });

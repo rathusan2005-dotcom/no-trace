@@ -269,6 +269,62 @@ describe('Guard AI 2-stage detection, low cover, footsteps, lure & Alert cooldow
     expect(mgr.guards[1].state).toBe('Alert');
   });
 
+  it('masks standing footsteps when noiseMasked, trims sight range with sightRangeMult, and dispatches nearest guard', () => {
+    const compound = makeTestCompound();
+    const mgr = createGuardManager(compound);
+    const g1 = mgr.guards[0];
+    // Test behind g1 using g1's actual position and inverted facing direction
+    const bx = g1.x - Math.sin(g1.yaw) * 2.2;
+    const bz = g1.z - Math.cos(g1.yaw) * 2.2;
+
+    const maskedStep = mgr.update(0.4, {
+      x: bx,
+      y: 0,
+      z: bz,
+      floor: 0,
+      crouched: false,
+      moving: true,
+      noiseMasked: true,
+      alive: true,
+    });
+    expect(maskedStep.highestState).toBe('Patrol');
+
+    // Without noiseMasked, standing footsteps alert g1 to Suspicious
+    const loudStep = mgr.update(0.4, {
+      x: bx,
+      y: 0,
+      z: bz,
+      floor: 0,
+      crouched: false,
+      moving: true,
+      noiseMasked: false,
+      alive: true,
+    });
+    expect(loudStep.highestState).toBe('Suspicious');
+
+    // sightRangeMult trims max sight range (11.5 * 0.78 = 8.97m) -> player at 10m unseen
+    mgr.reset();
+    const g1r = mgr.guards[0];
+    g1r.yaw = 0; // facing +Z
+    const unseen = mgr.update(0.1, {
+      x: g1r.x,
+      y: 0,
+      z: g1r.z + 10.0,
+      floor: 0,
+      crouched: false,
+      moving: false,
+      sightRangeMult: 0.78,
+      alive: true,
+    });
+    expect(unseen.anySpotted).toBe(false);
+
+    // dispatchNearestGuardTo selects closest eligible guard
+    mgr.reset();
+    const dispatched = mgr.dispatchNearestGuardTo(mgr.guards[0].x + 0.5, mgr.guards[0].z, 0, 12);
+    expect(dispatched?.id).toBe(mgr.guards[0].id);
+    expect(dispatched?.state).toBe('Investigating');
+  });
+
   it('prevents a guard inside a darkInterior building from spotting a player outside candle radii, but spots them inside a candle pool', () => {
     const darkCompound: CompoundData = {
       id: 'dark-test',

@@ -2,7 +2,17 @@ import * as THREE from 'three';
 
 export interface PlayerVisual {
   root: THREE.Group;
-  setState(x: number, y: number, z: number, yaw: number, crouched: boolean, dt: number): void;
+  setState(
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    crouched: boolean,
+    dt: number,
+    dragging?: boolean,
+    moving?: boolean,
+  ): void;
+  triggerRecoil(): void;
   setFlashlight(enabled: boolean): void;
 }
 
@@ -129,18 +139,31 @@ export function createPlayerMesh(): PlayerVisual {
   addInkOutline(head);
   body.add(head);
 
+  // Weapon pivot for crisp recoil kick & drag tuck
+  const weaponPivot = new THREE.Group();
+  weaponPivot.position.set(0.24, 1.06, 0.2);
+  body.add(weaponPivot);
+
   // Forward-aiming arm + suppressed pistol silhouette along +Z
   const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.46), coatMat);
-  arm.position.set(0.24, 1.06, 0.28);
+  arm.position.set(0, 0, 0.08);
   arm.castShadow = true;
   addInkOutline(arm);
-  body.add(arm);
+  weaponPivot.add(arm);
 
   const pistol = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.09, 0.38), weaponMat);
-  pistol.position.set(0.24, 1.07, 0.62);
+  pistol.position.set(0, 0.01, 0.42);
   pistol.castShadow = true;
   addInkOutline(pistol);
-  body.add(pistol);
+  weaponPivot.add(pistol);
+
+  // Off-hand bracing arm reaching back when hauling a body
+  const dragArm = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.13, 0.48), coatMat);
+  dragArm.position.set(-0.24, 0.9, -0.26);
+  dragArm.rotation.x = 0.24;
+  dragArm.visible = false;
+  addInkOutline(dragArm);
+  body.add(dragArm);
 
   // --- TOGGLABLE TACTICAL FLASHLIGHT (rotates with player yaw, lowers on crouch) ---
   const flashlight = new THREE.SpotLight(
@@ -205,31 +228,78 @@ export function createPlayerMesh(): PlayerVisual {
   body.add(flashBeam);
 
   let crouchBlend = 0;
+  let dragBlend = 0;
+  let recoil = 0;
+  let stridePhase = 0;
 
   return {
     root,
 
-    setState(x: number, y: number, z: number, yaw: number, crouched: boolean, dt: number) {
+    triggerRecoil() {
+      recoil = 1;
+    },
+
+    setState(
+      x: number,
+      y: number,
+      z: number,
+      yaw: number,
+      crouched: boolean,
+      dt: number,
+      dragging = false,
+      moving = false,
+    ) {
       root.position.set(x, y, z);
       root.rotation.y = yaw;
 
+      const safeDt = Math.max(0.001, dt);
+      const alpha = 1 - Math.exp(-14 * safeDt);
       const targetBlend = crouched ? 1 : 0;
-      const alpha = 1 - Math.exp(-14 * Math.max(0.001, dt));
       crouchBlend += (targetBlend - crouchBlend) * alpha;
+      const targetDrag = dragging ? 1 : 0;
+      dragBlend += (targetDrag - dragBlend) * alpha;
 
-      // Compress posture & lean slightly forward when crouched
-      body.scale.set(1 + crouchBlend * 0.06, 1 - crouchBlend * 0.34, 1 + crouchBlend * 0.08);
-      body.rotation.x = crouchBlend * 0.18;
+      // Recoil spring decay
+      if (recoil > 0) {
+        recoil = Math.max(0, recoil - safeDt * 7.2);
+      }
+
+      // Stride bob & sway for alive movement
+      if (moving) {
+        const rate = dragging ? 6.5 : crouched ? 7.8 : 11.2;
+        stridePhase += safeDt * rate;
+      }
+      const bobAmp = moving ? (dragging ? 0.045 : crouched ? 0.022 : 0.036) : 0;
+      const swayAmp = moving ? (dragging ? 0.075 : crouched ? 0.024 : 0.04) : 0;
+      const bobY = Math.abs(Math.sin(stridePhase)) * bobAmp;
+      const swayZ = Math.sin(stridePhase) * swayAmp;
+
+      // Compress posture & lean forward when crouched, OR brace back when hauling a body
+      const crouchFactor = Math.max(crouchBlend, dragBlend * 0.72);
+      body.position.y = bobY;
+      body.scale.set(
+        1 + crouchFactor * 0.06,
+        1 - crouchFactor * 0.34,
+        1 + crouchFactor * 0.08,
+      );
+      body.rotation.x = crouchBlend * 0.18 - dragBlend * 0.24;
+      body.rotation.z = swayZ;
+
+      // Recoil kickback + drag weapon tuck
+      weaponPivot.position.set(0.24, 1.06 - dragBlend * 0.16, 0.2 - recoil * 0.14 - dragBlend * 0.12);
+      weaponPivot.rotation.x = -recoil * 0.28 + dragBlend * 0.48;
+      dragArm.visible = dragBlend > 0.18;
+      dragArm.position.set(-0.24, 0.9 - dragBlend * 0.06, -0.26);
 
       // Shift tactical ring tint between standing slate and stealth teal
-      const ringHex = crouched ? 0x58c4d4 : 0x89a9ba;
+      const ringHex = crouched || dragging ? 0x58c4d4 : 0x89a9ba;
       ringMat.color.setHex(ringHex);
-      ringMat.opacity = 0.5 + crouchBlend * 0.28;
-      ring.scale.setScalar(1 - crouchBlend * 0.12);
+      ringMat.opacity = 0.5 + crouchFactor * 0.28;
+      ring.scale.setScalar(1 - crouchFactor * 0.12);
 
       xrayRingMat.color.setHex(ringHex);
-      xrayRingMat.opacity = 0.36 + crouchBlend * 0.16;
-      xrayRing.scale.setScalar(1 - crouchBlend * 0.12);
+      xrayRingMat.opacity = 0.36 + crouchFactor * 0.16;
+      xrayRing.scale.setScalar(1 - crouchFactor * 0.12);
     },
 
     setFlashlight(enabled: boolean) {

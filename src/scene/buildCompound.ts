@@ -46,17 +46,56 @@ export interface BuiltCompoundScene {
   setOverheadSpanOpacity(slabId: string, opacity: number): void;
   setBlackoutOpacity(buildingId: string, opacity: number): void;
   setDoorUnlocked(doorId: string, unlocked: boolean): void;
+  setBreakerSabotaged(propId: string, sabotaged: boolean): void;
+  setLightPowered(lightId: string, powered: boolean): void;
+  triggerHidingSpotOpen(propId: string): void;
+  updateProps(elapsedSeconds: number, dt: number): void;
+  resetDynamicProps(): void;
   updateLights(elapsedSeconds: number): void;
   dispose(): void;
 }
 
-interface FlickerLightRuntime {
-  light: THREE.PointLight;
+interface ManagedLightRuntime {
+  light: THREE.Light;
   baseIntensity: number;
+  powered: boolean;
+  flicker: boolean;
   phase: number;
-  kind: 'candle' | 'lamp';
+  kind: 'candle' | 'lamp' | 'sodium';
+  haloMesh?: THREE.Mesh;
+  orbMesh?: THREE.Mesh;
   buildingId?: string;
   candleIndex: number;
+}
+
+interface HidingDoorAnim {
+  kind: 'lid' | 'door';
+  pivots: THREE.Object3D[];
+  timer: number; // > 0 while playing open->hold->close
+}
+
+interface GeneratorAnim {
+  bodyPivot: THREE.Object3D;
+  phase: number;
+  puffs: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; origin: THREE.Vector3; age: number; life: number }[];
+}
+
+interface BreakerAnim {
+  leverPivot: THREE.Object3D;
+  ledMat: THREE.MeshBasicMaterial;
+  sabotaged: boolean;
+  poweredColor: THREE.Color;
+}
+
+interface SpinnerAnim {
+  obj: THREE.Object3D;
+  speed: number;
+}
+
+interface CandleFlameAnim {
+  obj: THREE.Object3D;
+  baseY: number;
+  phase: number;
 }
 
 interface BlackoutMaskRuntime {
@@ -203,7 +242,14 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   const overheadSpans: OverheadSpanRuntime[] = [];
   const overheadSpanMap = new Map<string, OverheadSpanRuntime>();
   const blackoutMasks = new Map<string, BlackoutMaskRuntime>();
-  const flickerLights: FlickerLightRuntime[] = [];
+  const managedLights = new Map<string, ManagedLightRuntime>();
+  const flickerLights: ManagedLightRuntime[] = [];
+  const hidingDoors = new Map<string, HidingDoorAnim>();
+  const generators: GeneratorAnim[] = [];
+  const breakers = new Map<string, BreakerAnim>();
+  const spinners: SpinnerAnim[] = [];
+  const candleFlames: CandleFlameAnim[] = [];
+  const exhaustPuffGeo = new THREE.BoxGeometry(0.18, 0.16, 0.18);
 
   for (const b of compound.buildings) {
     cutaways.set(b.id, {
@@ -664,7 +710,54 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
     root.add(decal);
   };
 
-  const propCtx = { materials, registerCutaway, addInkEdges };
+  const propCtx = {
+    materials,
+    registerCutaway,
+    addInkEdges,
+    registerHidingDoor(propId: string, kind: 'lid' | 'door', pivots: THREE.Object3D[]) {
+      hidingDoors.set(propId, { kind, pivots, timer: 0 });
+    },
+    registerGenerator(propId: string, bodyPivot: THREE.Object3D, exhaustLocalPos: THREE.Vector3) {
+      const puffs: GeneratorAnim['puffs'] = [];
+      const parentGroup = bodyPivot.parent;
+      if (parentGroup) {
+        for (let i = 0; i < 3; i++) {
+          const mat = new THREE.MeshBasicMaterial({
+            color: 0x62727e,
+            transparent: true,
+            opacity: 0,
+            depthWrite: false,
+          });
+          const mesh = new THREE.Mesh(exhaustPuffGeo, mat);
+          mesh.position.copy(exhaustLocalPos);
+          parentGroup.add(mesh);
+          puffs.push({
+            mesh,
+            mat,
+            origin: exhaustLocalPos.clone(),
+            age: (i / 3) * 1.4,
+            life: 1.4,
+          });
+        }
+      }
+      void propId;
+      generators.push({ bodyPivot, phase: generators.length * 1.9, puffs });
+    },
+    registerBreaker(propId: string, leverPivot: THREE.Object3D, ledMat: THREE.MeshBasicMaterial) {
+      breakers.set(propId, {
+        leverPivot,
+        ledMat,
+        sabotaged: false,
+        poweredColor: ledMat.color.clone(),
+      });
+    },
+    registerSpinner(obj: THREE.Object3D, speed: number) {
+      spinners.push({ obj, speed });
+    },
+    registerCandleFlame(obj: THREE.Object3D, baseY: number) {
+      candleFlames.push({ obj, baseY, phase: candleFlames.length * 2.13 });
+    },
+  };
   for (const p of compound.props) {
     addContactShadow(p);
     root.add(buildPropVisual(p, propCtx));
@@ -825,6 +918,23 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       orbA.rotation.x = -Math.PI / 4;
       orbA.rotation.y = Math.PI / 4;
       root.add(orbA);
+
+      const managed: ManagedLightRuntime = {
+        light: spot,
+        baseIntensity: l.intensity * 1.35,
+        powered: true,
+        flicker: Boolean(l.flicker),
+        phase: idx * 1.73,
+        kind: 'sodium',
+        haloMesh: halo,
+        orbMesh: orbA,
+        buildingId: l.buildingId,
+        candleIndex: -1,
+      };
+      managedLights.set(l.id, managed);
+      if (l.flicker) {
+        flickerLights.push(managed);
+      }
       return;
     }
 
@@ -878,15 +988,20 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       }
     }
 
+    const managed: ManagedLightRuntime = {
+      light: point,
+      baseIntensity: l.intensity,
+      powered: true,
+      flicker: Boolean(l.kind === 'candle' || l.flicker),
+      phase: idx * 1.73,
+      kind: l.kind === 'candle' ? 'candle' : 'lamp',
+      buildingId: l.buildingId,
+      candleIndex,
+    };
+    managedLights.set(l.id, managed);
+
     if (l.kind === 'candle' || l.flicker) {
-      flickerLights.push({
-        light: point,
-        baseIntensity: l.intensity,
-        phase: idx * 1.73,
-        kind: l.kind === 'candle' ? 'candle' : 'lamp',
-        buildingId: l.buildingId,
-        candleIndex,
-      });
+      flickerLights.push(managed);
     }
   };
 
@@ -1002,17 +1117,159 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       }
     },
 
+    setBreakerSabotaged(propId: string, sabotaged: boolean) {
+      const b = breakers.get(propId);
+      if (!b) return;
+      b.sabotaged = sabotaged;
+      if (sabotaged) {
+        b.ledMat.color.setHex(0x8a1c1c);
+      } else {
+        b.ledMat.color.copy(b.poweredColor);
+      }
+    },
+
+    setLightPowered(lightId: string, powered: boolean) {
+      const m = managedLights.get(lightId);
+      if (!m) return;
+      m.powered = powered;
+      if (!powered) {
+        m.light.intensity = 0;
+        if (m.haloMesh) m.haloMesh.visible = false;
+        if (m.orbMesh) m.orbMesh.visible = false;
+      } else {
+        m.light.intensity = m.baseIntensity;
+        if (m.haloMesh) m.haloMesh.visible = true;
+        if (m.orbMesh) m.orbMesh.visible = true;
+      }
+    },
+
+    triggerHidingSpotOpen(propId: string) {
+      const anim = hidingDoors.get(propId);
+      if (anim) {
+        anim.timer = 1.09; // 0.22 open + 0.45 hold + 0.42 close
+      }
+    },
+
+    updateProps(elapsedSeconds: number, dt: number) {
+      const safeDt = Math.max(0, Math.min(0.1, dt));
+
+      // 1. Swinging locker/wardrobe doors & flipping dumpster lids
+      for (const anim of hidingDoors.values()) {
+        if (anim.timer <= 0) continue;
+        anim.timer = Math.max(0, anim.timer - safeDt);
+        const elapsed = 1.09 - anim.timer;
+        let openFrac = 0;
+        if (elapsed < 0.22) {
+          const u = elapsed / 0.22;
+          // Crisp overshoot ease-out
+          openFrac = 1 - Math.pow(1 - u, 3) + Math.sin(u * Math.PI) * 0.1;
+        } else if (elapsed < 0.67) {
+          openFrac = 1;
+        } else {
+          const u = Math.min(1, (elapsed - 0.67) / 0.42);
+          openFrac = 1 - u * u;
+        }
+        if (anim.timer === 0) openFrac = 0;
+
+        if (anim.kind === 'lid') {
+          if (anim.pivots[0]) anim.pivots[0].rotation.z = openFrac * 1.35;
+          if (anim.pivots[1]) anim.pivots[1].rotation.z = -openFrac * 1.35;
+        } else if (anim.pivots[0]) {
+          anim.pivots[0].rotation.y = -openFrac * 1.4;
+        }
+      }
+
+      // 2. Humming diesel generators: subtle engine vibration + rising exhaust puffs
+      for (const g of generators) {
+        g.bodyPivot.position.x = Math.sin(elapsedSeconds * 41 + g.phase) * 0.011;
+        g.bodyPivot.position.z = Math.cos(elapsedSeconds * 37 + g.phase) * 0.008;
+        g.bodyPivot.position.y = Math.sin(elapsedSeconds * 53 + g.phase) * 0.007;
+
+        for (const puff of g.puffs) {
+          puff.age += safeDt;
+          if (puff.age >= puff.life) puff.age -= puff.life;
+          const t = puff.age / puff.life;
+          puff.mesh.position.set(
+            puff.origin.x - t * 0.48,
+            puff.origin.y + t * 1.25,
+            puff.origin.z + Math.sin(elapsedSeconds * 2.2 + g.phase + t * 4) * 0.12 + t * 0.25,
+          );
+          const s = 0.6 + t * 1.9;
+          puff.mesh.scale.setScalar(s);
+          puff.mat.opacity = Math.sin(t * Math.PI) * 0.26;
+        }
+      }
+
+      // 3. Breaker lever interpolation
+      const leverAlpha = 1 - Math.exp(-14 * Math.max(0.001, safeDt));
+      for (const b of breakers.values()) {
+        const targetRot = b.sabotaged ? -0.65 : 0.48;
+        b.leverPivot.rotation.x += (targetRot - b.leverPivot.rotation.x) * leverAlpha;
+      }
+
+      // 4. Rooftop HVAC fan blades
+      for (const sp of spinners) {
+        sp.obj.rotation.y += sp.speed * safeDt;
+      }
+
+      // 5. Dancing candle flames
+      for (const cf of candleFlames) {
+        const flick =
+          0.9 +
+          0.16 * Math.sin(elapsedSeconds * 8.4 + cf.phase) +
+          0.1 * Math.sin(elapsedSeconds * 15.1 + cf.phase * 1.3);
+        cf.obj.scale.set(0.92 + (flick - 0.9) * 0.4, flick, 0.92 + (flick - 0.9) * 0.4);
+        cf.obj.position.y = cf.baseY + (flick - 1.0) * 0.025;
+        cf.obj.rotation.z = Math.sin(elapsedSeconds * 6.2 + cf.phase) * 0.12;
+      }
+    },
+
+    resetDynamicProps() {
+      for (const m of managedLights.values()) {
+        m.powered = true;
+        m.light.intensity = m.baseIntensity;
+        if (m.haloMesh) m.haloMesh.visible = true;
+        if (m.orbMesh) m.orbMesh.visible = true;
+      }
+      for (const b of breakers.values()) {
+        b.sabotaged = false;
+        b.leverPivot.rotation.x = 0.48;
+        b.ledMat.color.copy(b.poweredColor);
+      }
+      for (const anim of hidingDoors.values()) {
+        anim.timer = 0;
+        for (const p of anim.pivots) {
+          p.rotation.set(0, 0, 0);
+        }
+      }
+    },
+
     updateLights(elapsedSeconds: number) {
       for (const f of flickerLights) {
-        const factor =
-          f.kind === 'candle'
-            ? 0.9 +
-              0.08 * Math.sin(elapsedSeconds * 5.7 + f.phase) +
-              0.05 * Math.sin(elapsedSeconds * 11.3 + f.phase * 1.7)
-            : 0.94 +
-              0.04 * Math.sin(elapsedSeconds * 7.2 + f.phase) +
-              0.03 * Math.sin(elapsedSeconds * 23.0 + f.phase);
+        if (!f.powered) {
+          f.light.intensity = 0;
+          if (f.haloMesh) f.haloMesh.visible = false;
+          if (f.orbMesh) f.orbMesh.visible = false;
+          continue;
+        }
+
+        let factor = 1;
+        if (f.kind === 'candle') {
+          factor =
+            0.9 +
+            0.08 * Math.sin(elapsedSeconds * 5.7 + f.phase) +
+            0.05 * Math.sin(elapsedSeconds * 11.3 + f.phase * 1.7);
+        } else {
+          // Eye-safe low-frequency fluorescent/sodium ballast dip (~every 4–6s, well under 3 Hz)
+          const cycle = (elapsedSeconds * 0.24 + f.phase) % 1;
+          const baseWave = 0.96 + 0.04 * Math.sin(elapsedSeconds * 2.1 + f.phase);
+          const dipWindow = cycle > 0.78 && cycle < 0.86;
+          const dip = dipWindow ? 0.52 + 0.18 * Math.sin(((cycle - 0.78) / 0.08) * Math.PI) : 1.0;
+          factor = baseWave * dip;
+        }
         f.light.intensity = f.baseIntensity * factor;
+        if (f.haloMesh) f.haloMesh.visible = factor > 0.6;
+        if (f.orbMesh) f.orbMesh.visible = factor > 0.55;
 
         if (f.buildingId && f.candleIndex >= 0) {
           const mask = blackoutMasks.get(f.buildingId);
@@ -1025,6 +1282,10 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
     },
 
     dispose() {
+      exhaustPuffGeo.dispose();
+      for (const g of generators) {
+        for (const p of g.puffs) p.mat.dispose();
+      }
       materials.dispose();
       shaftTexture?.dispose();
       zoneAlphaMap?.dispose();

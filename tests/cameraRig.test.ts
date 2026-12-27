@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createOrthoCameraRig,
+  FOCUS_FRUSTUM_HALF_HEIGHT,
   KEYHOLDER_FRUSTUM_HALF_HEIGHT,
   NORMAL_FRUSTUM_HALF_HEIGHT,
   OVERVIEW_FRUSTUM_HALF_HEIGHT,
@@ -71,5 +72,32 @@ describe('createOrthoCameraRig', () => {
     );
     rig.updateIntro(2.8);
     expect(rig.getZoom()).toBeGreaterThan(OVERVIEW_FRUSTUM_HALF_HEIGHT);
+  });
+
+  it('zooms out smoothly in Focus mode, returns on release, and decays trauma shake', () => {
+    const rig = createOrthoCameraRig(1280, 720);
+    rig.snapTo(0, 0, 0);
+    expect(rig.getZoom()).toBeCloseTo(NORMAL_FRUSTUM_HALF_HEIGHT, 2);
+
+    // Hold Focus for ~1s -> zooms smoothly toward FOCUS_FRUSTUM_HALF_HEIGHT
+    for (let i = 0; i < 60; i++) {
+      rig.update(0, 0, 0, 1 / 60, 0, 0, 1);
+    }
+    expect(rig.getZoom()).toBeGreaterThan(NORMAL_FRUSTUM_HALF_HEIGHT + 1.8);
+    expect(rig.getZoom()).toBeCloseTo(FOCUS_FRUSTUM_HALF_HEIGHT, 1);
+
+    // Release Focus -> returns smoothly to NORMAL_FRUSTUM_HALF_HEIGHT
+    for (let i = 0; i < 60; i++) {
+      rig.update(0, 0, 0, 1 / 60, 0, 0, 0);
+    }
+    expect(rig.getZoom()).toBeCloseTo(NORMAL_FRUSTUM_HALF_HEIGHT, 1);
+
+    // Trauma decays cleanly
+    rig.addTrauma(0.6);
+    for (let i = 0; i < 30; i++) {
+      rig.update(0, 0, 0, 1 / 60, 0, 0, 1);
+    }
+    expect(Number.isFinite(rig.camera.position.x)).toBe(true);
+    rig.clearTrauma();
   });
 });

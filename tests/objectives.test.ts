@@ -98,6 +98,27 @@ describe('Keyholder, locked 2F office, briefcase & extraction objectives', () =>
       isTerminalDisabled: () => false,
     });
     expect(takedownPrompt?.kind).toBe('takedown');
+
+    const breakerPrompt = obj.resolveInteractPrompt({
+      playerX: 0,
+      playerZ: 0,
+      playerFloor: 0,
+      draggedBodyId: null,
+      availableHidingSpot: null,
+      takedownTarget: null,
+      draggableBody: null,
+      interactableBreaker: {
+        id: 'b1',
+        propId: 'pb1',
+        x: 0,
+        z: 0,
+        floor: 0,
+        lightIds: ['l1'],
+      },
+      isTerminalDisabled: () => false,
+    });
+    expect(breakerPrompt?.kind).toBe('sabotageBreaker');
+    expect(breakerPrompt?.label).toBe('CUT POWER');
   });
 
   it('supports multi-door unlocks (terminal/pickup vs keyholder), keyholderCandidate pool, and custom labels', () => {

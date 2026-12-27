@@ -150,7 +150,7 @@ export function createCameraVisual(camDef: CameraRuntime): CameraVisual {
   led.position.set(0, -0.04, 0.46);
   headPivot.add(led);
 
-  // Sparking broken-camera visual (small glowing jittering shards)
+  // Sparking broken-camera visual (6 glowing jittering shards + rising smoke puffs)
   const sparkGroup = new THREE.Group();
   sparkGroup.visible = false;
   mountGroup.add(sparkGroup);
@@ -161,10 +161,24 @@ export function createCameraVisual(camDef: CameraRuntime): CameraVisual {
   });
   const sparks: THREE.Mesh[] = [];
   const sparkGeo = new THREE.BoxGeometry(0.06, 0.06, 0.06);
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 6; i++) {
     const s = new THREE.Mesh(sparkGeo, sparkMat);
     sparkGroup.add(s);
     sparks.push(s);
+  }
+
+  const smokePuffGeo = new THREE.BoxGeometry(0.16, 0.14, 0.16);
+  const smokePuffs: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; phase: number }[] = [];
+  for (let i = 0; i < 5; i++) {
+    const smat = new THREE.MeshBasicMaterial({
+      color: 0x3b444d,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    const smesh = new THREE.Mesh(smokePuffGeo, smat);
+    sparkGroup.add(smesh);
+    smokePuffs.push({ mesh: smesh, mat: smat, phase: i / 5 });
   }
 
   // Flashing alarm / loop icon sprite above camera
@@ -266,27 +280,44 @@ export function createCameraVisual(camDef: CameraRuntime): CameraVisual {
       animTime += Math.max(0, dt);
 
       headPivot.rotation.y = cam.currentYaw;
-      headPivot.rotation.x = cam.state === 'Broken' ? 0.55 : 0.22;
+      if (cam.state === 'Broken') {
+        headPivot.rotation.x = 0.62;
+        headPivot.rotation.z = 0.18 + Math.sin(animTime * 2.1) * 0.04;
+      } else {
+        headPivot.rotation.x = 0.22;
+        headPivot.rotation.z = 0;
+      }
 
       const isOffline = cam.state === 'Broken' || cam.state === 'Disabled';
       const isLooped = cam.state === 'Looped';
       coneMesh.visible = !isOffline;
       edgeLine.visible = !isOffline;
 
-      // Sparking effect on Broken cameras
+      // Sparking & continuous smoke fizzle on Broken cameras
       sparkGroup.visible = cam.state === 'Broken';
       if (cam.state === 'Broken') {
-        ledMat.color.setHex(0x201515);
-        const burst = (animTime * 2.2) % 1;
-        sparkMat.opacity = burst < 0.35 ? (1 - burst / 0.35) * 0.95 * clampedCut : 0;
+        const burst = (animTime * 1.9) % 1;
+        const sparkFlash = burst < 0.28 ? 1 - burst / 0.28 : 0;
+        ledMat.color.setHex(sparkFlash > 0.35 ? 0xffc864 : 0x201515);
+        sparkMat.opacity = sparkFlash * 0.95 * clampedCut;
         for (let i = 0; i < sparks.length; i++) {
-          const a = i * 1.7 + Math.floor(animTime * 2.2) * 2.3;
-          const r = 0.08 + burst * 0.55;
+          const a = i * 1.15 + Math.floor(animTime * 1.9) * 2.3;
+          const r = 0.08 + burst * 0.65;
           sparks[i].position.set(
             Math.cos(a) * r,
-            -0.1 - burst * 0.65,
+            -0.06 - burst * burst * 0.85,
             Math.sin(a) * r,
           );
+        }
+        for (const p of smokePuffs) {
+          const t = (animTime * 0.68 + p.phase) % 1;
+          p.mesh.position.set(
+            -t * 0.42 + Math.sin(t * 5 + p.phase * 6) * 0.08,
+            0.08 + t * 1.15,
+            t * 0.24,
+          );
+          p.mesh.scale.setScalar(0.55 + t * 1.65);
+          p.mat.opacity = Math.sin(t * Math.PI) * 0.34 * clampedCut;
         }
       } else if (cam.state === 'Disabled') {
         ledMat.color.setHex(0x1e2a32);
@@ -415,6 +446,8 @@ export function createCameraVisual(camDef: CameraRuntime): CameraVisual {
       pulseRingMat.dispose();
       sparkGeo.dispose();
       sparkMat.dispose();
+      smokePuffGeo.dispose();
+      for (const p of smokePuffs) p.mat.dispose();
       iconMat.dispose();
       bracketMat.dispose();
       housingMat.dispose();

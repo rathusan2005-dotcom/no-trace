@@ -19,6 +19,8 @@ export interface OrthoCameraRig {
   snapTo(x: number, y: number, z: number): void;
   setZoom(halfHeight: number): void;
   getZoom(): number;
+  addTrauma(amount: number): void;
+  clearTrauma(): void;
   update(
     targetX: number,
     targetY: number,
@@ -26,6 +28,7 @@ export interface OrthoCameraRig {
     dt: number,
     leadX?: number,
     leadZ?: number,
+    focusBlend?: number,
   ): void;
   startIntro(
     keyholderPos: IntroCutawayFocus,
@@ -41,6 +44,7 @@ export interface OrthoCameraRig {
 }
 
 export const NORMAL_FRUSTUM_HALF_HEIGHT = 11.2;
+export const FOCUS_FRUSTUM_HALF_HEIGHT = 13.4;
 export const KEYHOLDER_FRUSTUM_HALF_HEIGHT = 6.2;
 export const OVERVIEW_FRUSTUM_HALF_HEIGHT = 23.0;
 
@@ -70,6 +74,12 @@ export function createOrthoCameraRig(width: number, height: number): OrthoCamera
 
   const currentFocus = new THREE.Vector3(0, 0, 0);
   const desiredFocus = new THREE.Vector3(0, 0, 0);
+  const renderFocus = new THREE.Vector3(0, 0, 0);
+  let swayOffsetX = 0;
+  let swayOffsetZ = 0;
+  let swayTime = 0;
+  let trauma = 0;
+  let shakeTime = 0;
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   const aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -92,8 +102,13 @@ export function createOrthoCameraRig(width: number, height: number): OrthoCamera
   };
 
   const syncCamera = () => {
-    camera.position.copy(currentFocus).add(CAMERA_OFFSET);
-    camera.lookAt(currentFocus);
+    renderFocus.set(
+      currentFocus.x + swayOffsetX,
+      currentFocus.y,
+      currentFocus.z + swayOffsetZ,
+    );
+    camera.position.copy(renderFocus).add(CAMERA_OFFSET);
+    camera.lookAt(renderFocus);
     camera.updateMatrixWorld();
   };
 
@@ -110,6 +125,8 @@ export function createOrthoCameraRig(width: number, height: number): OrthoCamera
     snapTo(x: number, y: number, z: number) {
       currentFocus.set(x, y, z);
       desiredFocus.set(x, y, z);
+      swayOffsetX = 0;
+      swayOffsetZ = 0;
       syncCamera();
     },
 
@@ -122,6 +139,16 @@ export function createOrthoCameraRig(width: number, height: number): OrthoCamera
       return currentZoom;
     },
 
+    addTrauma(amount: number) {
+      trauma = Math.min(1, trauma + Math.max(0, amount));
+    },
+
+    clearTrauma() {
+      trauma = 0;
+      swayOffsetX = 0;
+      swayOffsetZ = 0;
+    },
+
     update(
       targetX: number,
       targetY: number,
@@ -129,20 +156,55 @@ export function createOrthoCameraRig(width: number, height: number): OrthoCamera
       dt: number,
       leadX = 0,
       leadZ = 0,
+      focusBlend = 0,
     ) {
+      const safeDt = Math.max(0, dt);
+      const clampedFocus = Math.max(0, Math.min(1, focusBlend));
       desiredFocus.set(targetX + leadX, targetY, targetZ + leadZ);
-      const alpha = 1 - Math.exp(-8.5 * Math.max(0, dt));
+      const alpha = 1 - Math.exp(-8.5 * safeDt);
       currentFocus.lerp(desiredFocus, alpha);
-      if (Math.abs(currentZoom - NORMAL_FRUSTUM_HALF_HEIGHT) > 0.01) {
-        currentZoom += (NORMAL_FRUSTUM_HALF_HEIGHT - currentZoom) * alpha;
+
+      const targetZoom =
+        NORMAL_FRUSTUM_HALF_HEIGHT +
+        (FOCUS_FRUSTUM_HALF_HEIGHT - NORMAL_FRUSTUM_HALF_HEIGHT) * clampedFocus;
+      const zoomAlpha = 1 - Math.exp(-7.5 * safeDt);
+      if (Math.abs(currentZoom - targetZoom) > 0.005) {
+        currentZoom += (targetZoom - currentZoom) * zoomAlpha;
+        applyProjection();
+      } else if (currentZoom !== targetZoom) {
+        currentZoom = targetZoom;
         applyProjection();
       }
+
+      // Subtle breathing ambient sway that steadies almost completely in Focus
+      swayTime += safeDt;
+      const swayScale = 1 - clampedFocus * 0.92;
+      const swayR = Math.sin(swayTime * 0.58) * 0.11 * swayScale;
+      const swayF = Math.cos(swayTime * 0.83) * 0.08 * swayScale;
+
+      // Decaying trauma shake (runs on real unscaled dt so hit-stop/slow-mo never freezes shake)
+      let shakeX = 0;
+      let shakeZ = 0;
+      if (trauma > 0) {
+        trauma = Math.max(0, trauma - 2.6 * safeDt);
+        shakeTime += safeDt;
+        const mag = trauma * trauma * 0.42;
+        const sr = Math.sin(shakeTime * 34) * mag;
+        const sf = Math.sin(shakeTime * 47) * mag;
+        shakeX = rightVec.x * sr + forwardVec.x * sf;
+        shakeZ = rightVec.z * sr + forwardVec.z * sf;
+      }
+
+      swayOffsetX = rightVec.x * swayR + forwardVec.x * swayF + shakeX;
+      swayOffsetZ = rightVec.z * swayR + forwardVec.z * swayF + shakeZ;
       syncCamera();
     },
 
     startIntro(keyholderPos, compoundBounds, playerPos) {
       introActive = true;
       introElapsed = 0;
+      swayOffsetX = 0;
+      swayOffsetZ = 0;
       introKeyholder = { ...keyholderPos };
       const spanX = compoundBounds.maxX - compoundBounds.minX;
       const spanZ = compoundBounds.maxZ - compoundBounds.minZ;

@@ -1,4 +1,5 @@
 import type {
+  BreakerDef,
   CompoundData,
   FloorLevel,
   HidingSpotDef,
@@ -21,6 +22,7 @@ export type InteractActionKind =
   | 'pickupBriefcase'
   | 'disableTerminal'
   | 'pickupKey'
+  | 'sabotageBreaker'
   | 'dragBody'
   | 'lockedDoorInfo';
 
@@ -77,6 +79,7 @@ export interface ObjectiveController {
     availableHidingSpot: HidingSpotDef | null;
     takedownTarget: GuardRuntime | null;
     draggableBody: BodyRuntime | null;
+    interactableBreaker?: BreakerDef | null;
     isTerminalDisabled: (terminalId: string) => boolean;
   }): InteractPrompt | null;
 }
@@ -346,6 +349,16 @@ export function createObjectiveController(compound: CompoundData): ObjectiveCont
           kind: 'pickupKey',
           label: `TAKE ${keyPickup.label.toUpperCase()}`,
           targetId: keyPickup.id,
+          actionable: true,
+        };
+      }
+
+      // 5b. Electrical Breaker Box sabotage
+      if (ctx.interactableBreaker) {
+        return {
+          kind: 'sabotageBreaker',
+          label: 'CUT POWER',
+          targetId: ctx.interactableBreaker.id,
           actionable: true,
         };
       }

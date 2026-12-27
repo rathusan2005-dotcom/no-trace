@@ -32,6 +32,8 @@ export const ALL_PROP_KINDS: readonly PropKind[] = [
   'rug',
   'paperScatter',
   'oilStain',
+  'generator',
+  'breaker',
 ] as const;
 
 export interface PropBuildContext {
@@ -49,6 +51,16 @@ export interface PropBuildContext {
     layer?: CutawayLayer,
     opacity?: number,
   ) => void;
+  registerHidingDoor?: (propId: string, kind: 'lid' | 'door', pivots: THREE.Object3D[]) => void;
+  registerGenerator?: (propId: string, bodyPivot: THREE.Object3D, exhaustLocalPos: THREE.Vector3) => void;
+  registerBreaker?: (
+    propId: string,
+    leverPivot: THREE.Object3D,
+    ledMat: THREE.MeshBasicMaterial,
+    sparkLocalPos: THREE.Vector3,
+  ) => void;
+  registerSpinner?: (obj: THREE.Object3D, speed: number) => void;
+  registerCandleFlame?: (obj: THREE.Object3D, baseY: number) => void;
 }
 
 export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group {
@@ -315,6 +327,80 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
         beam.position.set(0, 0.04, -p.depth / 2 - beamLen * 0.5 + 0.2);
       }
       group.add(beam);
+
+      // Real non-shadow-casting SpotLight headlight (preserves 60 FPS budget)
+      const headSpot = new THREE.SpotLight(
+        0xffe0ad,
+        38,
+        14,
+        Math.PI * 0.25,
+        0.72,
+        1.6,
+      );
+      headSpot.name = `headlight-spot-${p.id}`;
+      headSpot.castShadow = false;
+      const spotTarget = new THREE.Object3D();
+      if (longAlongX) {
+        headSpot.position.set(-p.width / 2 - 0.05, 0.58, 0);
+        spotTarget.position.set(-p.width / 2 - 9.5, 0.05, 0);
+      } else {
+        headSpot.position.set(0, 0.58, -p.depth / 2 - 0.05);
+        spotTarget.position.set(0, 0.05, -p.depth / 2 - 9.5);
+      }
+      group.add(headSpot, spotTarget);
+      headSpot.target = spotTarget;
+
+      // Two soft volumetric 3D headlight beam cones (left & right headlamps)
+      const coneLen = 5.8;
+      const coneGeo = new THREE.ConeGeometry(1.18, coneLen, 16, 1, true);
+      coneGeo.translate(0, -coneLen * 0.5, 0);
+      const coneMat = new THREE.ShaderMaterial({
+        uniforms: { uColor: { value: new THREE.Color(0xffd99c) } },
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          varying vec3 vNormalView;
+          varying vec3 vViewDir;
+          void main() {
+            vUv = uv;
+            vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+            vNormalView = normalize(normalMatrix * normal);
+            vViewDir = normalize(-mvPos.xyz);
+            gl_Position = projectionMatrix * mvPos;
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform vec3 uColor;
+          varying vec2 vUv;
+          varying vec3 vNormalView;
+          varying vec3 vViewDir;
+          void main() {
+            float vert = smoothstep(0.0, 0.45, vUv.y) * smoothstep(1.0, 0.88, vUv.y);
+            float edge = pow(abs(dot(vNormalView, vViewDir)), 1.7);
+            float alpha = vert * edge * 0.12;
+            gl_FragColor = vec4(uColor, alpha);
+          }
+        `,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      });
+      const coneDown = new THREE.Vector3(0, -1, 0);
+      const coneDir = longAlongX
+        ? new THREE.Vector3(-1, -0.1, 0).normalize()
+        : new THREE.Vector3(0, -0.1, -1).normalize();
+      const coneQuat = new THREE.Quaternion().setFromUnitVectors(coneDown, coneDir);
+      const lampOffsets = [-0.26, 0.26];
+      for (const frac of lampOffsets) {
+        const cone = new THREE.Mesh(coneGeo, coneMat);
+        cone.quaternion.copy(coneQuat);
+        if (longAlongX) {
+          cone.position.set(-p.width / 2 - 0.04, 0.56, frac * p.depth);
+        } else {
+          cone.position.set(frac * p.width, 0.56, -p.depth / 2 - 0.04);
+        }
+        group.add(cone);
+      }
       break;
     }
 
@@ -397,20 +483,31 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
       rim.position.y = binH + 0.02;
       reg(rim, rimMat, 0.7, 1, false, false);
 
-      // Split angled lids
+      // Split angled lids inside hinge pivots so they flip upward when hiding a body
       const lidMat = new THREE.MeshStandardMaterial({
         color: 0x11181e,
         roughness: 0.82,
       });
+      const lidW = p.width * 0.48;
+      const lidPivots: THREE.Object3D[] = [];
       for (const s of [-1, 1]) {
+        const pivot = new THREE.Group();
+        pivot.position.set(s * p.width * 0.48, p.height * 0.92, 0);
         const lid = new THREE.Mesh(
-          new THREE.BoxGeometry(p.width * 0.48, p.height * 0.14, p.depth + 0.06),
+          new THREE.BoxGeometry(lidW, p.height * 0.14, p.depth + 0.06),
           lidMat,
         );
-        lid.position.set(s * p.width * 0.24, p.height * 0.92, 0);
+        lid.position.set(-s * lidW * 0.5, 0, 0);
         lid.rotation.z = s * -0.05;
-        reg(lid, lidMat, 0.85, 1, false, false);
+        lid.castShadow = false;
+        lid.receiveShadow = true;
+        ctx.registerCutaway(lid, lidMat, p.buildingId, p.cutawayLayer, 1);
+        ctx.addInkEdges(lid, p.buildingId, p.cutawayLayer, 0.85);
+        pivot.add(lid);
+        group.add(pivot);
+        lidPivots.push(pivot);
       }
+      ctx.registerHidingDoor?.(p.id, 'lid', lidPivots);
       break;
     }
 
@@ -427,18 +524,47 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
       body.position.y = p.height / 2;
       reg(body, mat, 0.9);
 
-      // Louvered vent strip & handle recess
+      // Hinged front door pivoted along left vertical front edge
+      const doorPivot = new THREE.Group();
+      doorPivot.position.set(-p.width * 0.48, p.height / 2, p.depth / 2 + 0.015);
+      const doorMat = new THREE.MeshStandardMaterial({
+        color: p.color,
+        roughness: 0.48,
+        metalness: 0.5,
+      });
+      const door = new THREE.Mesh(
+        new THREE.BoxGeometry(p.width * 0.92, p.height * 0.92, 0.05),
+        doorMat,
+      );
+      door.position.set(p.width * 0.46, 0, 0.01);
+      door.castShadow = false;
+      ctx.registerCutaway(door, doorMat, p.buildingId, p.cutawayLayer, 1);
+      ctx.addInkEdges(door, p.buildingId, p.cutawayLayer, 0.72);
+      doorPivot.add(door);
+
+      // Louvered vent strip & handle recess attached to door
       const louverMat = new THREE.MeshStandardMaterial({
         color: 0x121920,
         roughness: 0.7,
         metalness: 0.4,
       });
       const louver = new THREE.Mesh(
-        new THREE.BoxGeometry(p.width * 0.62, p.height * 0.18, p.depth + 0.03),
+        new THREE.BoxGeometry(p.width * 0.62, p.height * 0.18, 0.03),
         louverMat,
       );
-      louver.position.y = p.height * 0.72;
-      reg(louver, louverMat, 0, 1, false, false);
+      louver.position.set(p.width * 0.46, p.height * 0.22, 0.035);
+      ctx.registerCutaway(louver, louverMat, p.buildingId, p.cutawayLayer, 1);
+      doorPivot.add(louver);
+
+      const handle = new THREE.Mesh(
+        new THREE.BoxGeometry(0.05, 0.18, 0.05),
+        louverMat,
+      );
+      handle.position.set(p.width * 0.82, -0.02, 0.045);
+      doorPivot.add(handle);
+
+      group.add(doorPivot);
+      ctx.registerHidingDoor?.(p.id, 'door', [doorPivot]);
 
       // Hiding Spot teal status beacon bar
       const trimMat = new THREE.MeshBasicMaterial({
@@ -606,6 +732,21 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
       );
       shroud.position.y = p.height + 0.07;
       reg(shroud, shroudMat, 0.6, 1, false, false);
+
+      // Spinning cross-blade fan inside the rooftop HVAC shroud
+      const fanGroup = new THREE.Group();
+      fanGroup.position.y = p.height + 0.12;
+      const fanRadius = Math.min(p.width, p.depth) * 0.24;
+      const bladeMat = new THREE.MeshStandardMaterial({
+        color: 0x0b1015,
+        roughness: 0.6,
+        metalness: 0.6,
+      });
+      const bladeA = new THREE.Mesh(new THREE.BoxGeometry(fanRadius * 2, 0.03, 0.08), bladeMat);
+      const bladeB = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, fanRadius * 2), bladeMat);
+      fanGroup.add(bladeA, bladeB);
+      group.add(fanGroup);
+      ctx.registerSpinner?.(fanGroup, 2.2);
       break;
     }
 
@@ -719,6 +860,7 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
         const flame = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.1, 6), flameMat);
         flame.position.set(ox, ch + 0.055, oz);
         reg(flame, flameMat, 0, 1, false, false);
+        ctx.registerCandleFlame?.(flame, ch + 0.055);
       }
       break;
     }
@@ -735,6 +877,31 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
       );
       cabinet.position.y = p.height / 2;
       reg(cabinet, woodMat, 0.9);
+
+      // Hinged front door pivoted on left vertical edge
+      const doorPivot = new THREE.Group();
+      doorPivot.position.set(-p.width * 0.46, p.height / 2, p.depth / 2 + 0.015);
+      const door = new THREE.Mesh(
+        new THREE.BoxGeometry(p.width * 0.88, p.height * 0.88, 0.05),
+        woodMat,
+      );
+      door.position.set(p.width * 0.44, 0, 0.01);
+      door.castShadow = false;
+      ctx.registerCutaway(door, woodMat, p.buildingId, p.cutawayLayer, 1);
+      ctx.addInkEdges(door, p.buildingId, p.cutawayLayer, 0.72);
+      doorPivot.add(door);
+
+      const handleMat = new THREE.MeshStandardMaterial({
+        color: 0x1e1812,
+        roughness: 0.45,
+        metalness: 0.7,
+      });
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 0.05), handleMat);
+      handle.position.set(p.width * 0.78, -0.04, 0.045);
+      doorPivot.add(handle);
+
+      group.add(doorPivot);
+      ctx.registerHidingDoor?.(p.id, 'door', [doorPivot]);
 
       const trimMat = new THREE.MeshBasicMaterial({
         color: p.accentColor ?? '#6ce0f5',
@@ -1066,6 +1233,155 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
         patch.position.set(ox * p.width, 0.024, oz * p.depth);
         reg(patch, stainMat, 0, 0.68, false, true);
       }
+      break;
+    }
+
+    case 'generator': {
+      const skidMat = new THREE.MeshStandardMaterial({
+        color: 0x161d22,
+        roughness: 0.78,
+        metalness: 0.45,
+      });
+      const skid = new THREE.Mesh(
+        new THREE.BoxGeometry(p.width, 0.14, p.depth),
+        skidMat,
+      );
+      skid.position.y = 0.07;
+      reg(skid, skidMat, 0.85);
+
+      const bodyPivot = new THREE.Group();
+      const bodyMat = ctx.materials.createSurfaceMaterial(
+        p.material ?? 'corrugatedSteel',
+        { color: p.color, roughness: 0.68, metalness: 0.4, bumpScale: 0.03 },
+      );
+      const bodyH = Math.max(0.5, p.height - 0.18);
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(p.width * 0.9, bodyH, p.depth * 0.9),
+        bodyMat,
+      );
+      body.position.y = 0.14 + bodyH / 2;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      ctx.registerCutaway(body, bodyMat, p.buildingId, p.cutawayLayer, 1);
+      ctx.addInkEdges(body, p.buildingId, p.cutawayLayer, 0.9);
+      bodyPivot.add(body);
+
+      const louverMat = new THREE.MeshStandardMaterial({
+        color: 0x10161b,
+        roughness: 0.8,
+        metalness: 0.5,
+      });
+      const grille = new THREE.Mesh(
+        new THREE.BoxGeometry(p.width * 0.72, bodyH * 0.46, p.depth * 0.94),
+        louverMat,
+      );
+      grille.position.y = 0.14 + bodyH * 0.52;
+      bodyPivot.add(grille);
+
+      const pipeMat = new THREE.MeshStandardMaterial({
+        color: 0x262f36,
+        roughness: 0.5,
+        metalness: 0.72,
+      });
+      const muffler = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.14, Math.min(p.width, p.depth) * 0.62, 10),
+        pipeMat,
+      );
+      muffler.rotation.z = Math.PI / 2;
+      muffler.position.set(0, 0.14 + bodyH + 0.12, -p.depth * 0.2);
+      bodyPivot.add(muffler);
+
+      const exhaustX = p.width * 0.22;
+      const exhaustZ = -p.depth * 0.2;
+      const exhaustTopY = 0.14 + bodyH + 0.58;
+      const exhaustPipe = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.055, 0.065, 0.46, 8),
+        pipeMat,
+      );
+      exhaustPipe.position.set(exhaustX, 0.14 + bodyH + 0.35, exhaustZ);
+      bodyPivot.add(exhaustPipe);
+
+      const ledMat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(p.accentColor ?? '#ffaa33').multiplyScalar(1.6),
+      });
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.06), ledMat);
+      led.position.set(0, 0.14 + bodyH * 0.82, p.depth * 0.47);
+      bodyPivot.add(led);
+
+      group.add(bodyPivot);
+      ctx.registerGenerator?.(p.id, bodyPivot, new THREE.Vector3(exhaustX, exhaustTopY, exhaustZ));
+      break;
+    }
+
+    case 'breaker': {
+      const boxMat = new THREE.MeshStandardMaterial({
+        color: p.color,
+        roughness: 0.52,
+        metalness: 0.58,
+      });
+      const box = new THREE.Mesh(
+        new THREE.BoxGeometry(p.width, p.height, p.depth),
+        boxMat,
+      );
+      box.position.y = p.height / 2;
+      reg(box, boxMat, 0.9, 1, false, true);
+
+      // Hazard yellow trim stripe across top edge
+      const stripeMat = new THREE.MeshStandardMaterial({
+        color: 0xd99b2e,
+        roughness: 0.65,
+      });
+      const stripe = new THREE.Mesh(
+        new THREE.BoxGeometry(p.width + 0.02, 0.09, p.depth + 0.02),
+        stripeMat,
+      );
+      stripe.position.y = p.height - 0.1;
+      reg(stripe, stripeMat, 0, 1, false, false);
+
+      // Conduit pipes top & bottom
+      const pipeMat = new THREE.MeshStandardMaterial({
+        color: 0x1a2229,
+        roughness: 0.55,
+        metalness: 0.65,
+      });
+      const conduit = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.04, 0.04, 0.55, 6),
+        pipeMat,
+      );
+      conduit.position.set(0, p.height + 0.25, 0);
+      group.add(conduit);
+
+      // Status LED (green powered -> dim red sabotaged)
+      const ledMat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(p.accentColor ?? '#48e59a').multiplyScalar(1.6),
+      });
+      const alongX = p.width >= p.depth;
+      const led = new THREE.Mesh(
+        new THREE.BoxGeometry(alongX ? 0.14 : p.width + 0.05, 0.09, alongX ? p.depth + 0.05 : 0.14),
+        ledMat,
+      );
+      led.position.set(0, p.height * 0.72, 0);
+      group.add(led);
+
+      // Pivoted heavy lever handle (starts angled UP +0.48 rad -> DOWN -0.65 rad when sabotaged)
+      const leverPivot = new THREE.Group();
+      leverPivot.position.set(
+        alongX ? p.width * 0.34 : 0,
+        p.height * 0.45,
+        alongX ? 0 : p.depth * 0.34,
+      );
+      leverPivot.rotation.x = 0.48;
+      const leverMat = new THREE.MeshStandardMaterial({
+        color: 0xc83e3b,
+        roughness: 0.45,
+        metalness: 0.35,
+      });
+      const lever = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.32, 0.06), leverMat);
+      lever.position.set(0, 0.14, 0);
+      leverPivot.add(lever);
+      group.add(leverPivot);
+
+      ctx.registerBreaker?.(p.id, leverPivot, ledMat, new THREE.Vector3(0, p.height * 0.5, 0));
       break;
     }
   }

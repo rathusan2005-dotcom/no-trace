@@ -25,8 +25,8 @@ function makeContext(): PropBuildContext {
 }
 
 describe('buildPropVisual', () => {
-  it('supports all 29 prop kinds (10 Dockyard + 16 Tier 1 + 3 floor decals)', () => {
-    expect(ALL_PROP_KINDS.length).toBe(29);
+  it('supports all 31 prop kinds (10 Dockyard + 16 Tier 1 + 3 floor decals + generator + breaker)', () => {
+    expect(ALL_PROP_KINDS.length).toBe(31);
     const ctx = makeContext();
 
     for (const kind of ALL_PROP_KINDS) {
@@ -158,5 +158,50 @@ describe('buildPropVisual', () => {
       expect(count).toBeGreaterThanOrEqual(1);
     }
     ctx.materials.dispose();
+  });
+
+  it('adds non-shadow headlight SpotLight + volumetric cones to cars and registers hinged doors, generators, and breakers', () => {
+    let hidingReg = 0;
+    let genReg = 0;
+    let breakerReg = 0;
+    const baseCtx = makeContext();
+    const ctx: PropBuildContext = {
+      ...baseCtx,
+      registerHidingDoor: () => { hidingReg += 1; },
+      registerGenerator: () => { genReg += 1; },
+      registerBreaker: () => { breakerReg += 1; },
+    };
+
+    const car = buildPropVisual(
+      {
+        id: 'test-car',
+        kind: 'car',
+        x: 0,
+        z: 0,
+        width: 4.3,
+        height: 1.42,
+        depth: 1.95,
+        color: '#1b2229',
+        floor: 0,
+      },
+      ctx,
+    );
+    let headSpot: THREE.SpotLight | null = null;
+    car.traverse((o) => {
+      if (o instanceof THREE.SpotLight) headSpot = o;
+    });
+    expect(headSpot).not.toBeNull();
+    expect(headSpot!.castShadow).toBe(false);
+    expect(headSpot!.name).toBe('headlight-spot-test-car');
+
+    buildPropVisual({ id: 'd', kind: 'dumpster', x: 0, z: 0, width: 2, height: 1.4, depth: 1.4, color: '#2b3b34', floor: 0 }, ctx);
+    buildPropVisual({ id: 'l', kind: 'locker', x: 0, z: 0, width: 1.2, height: 2.0, depth: 0.8, color: '#334455', floor: 0 }, ctx);
+    buildPropVisual({ id: 'g', kind: 'generator', x: 0, z: 0, width: 1.6, height: 1.25, depth: 2.0, color: '#3d4a3f', floor: 0 }, ctx);
+    buildPropVisual({ id: 'b', kind: 'breaker', x: 0, z: 0, width: 0.7, height: 0.85, depth: 0.3, color: '#2b3640', floor: 0 }, ctx);
+
+    expect(hidingReg).toBe(2);
+    expect(genReg).toBe(1);
+    expect(breakerReg).toBe(1);
+    baseCtx.materials.dispose();
   });
 });

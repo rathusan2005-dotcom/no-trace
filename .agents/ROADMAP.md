@@ -31,20 +31,25 @@
   - **EMP / Loop Dart gadget:** permanently loops a single camera (1 unreplenishable charge per Compound) with zero broken-camera `Evidence`
   - **Smoke Canister gadget:** emergency line-of-sight break for crossing open yards/bridges or hiding a body drag
   - **Cross-floor AI ramp traversal:** guards chasing/dispatching cleanly between floors and bridges
-- [ ] **v2.0.0 BETA 3 — "Alive World" Feel & Reactivity Pass**
+- [x] **v2.0.0 BETA 3 — "Alive World" Feel & Reactivity Pass**
   - Real car headlight `SpotLight`s (non-shadow-casting for 60 FPS) + volumetric beam cones spilling onto asphalt, walls & props
-  - Ambient generators humming/vibrating (optional nearby footstep noise masking) & flickering fluorescent/sodium lights
-  - Combat juice: muzzle flash, recoil, brass casing glint, wall impact sparks, directional blood splatters/pools (optional `Evidence` on unhidden kills)
-  - Subtle ambient camera sway that steadies in Focus — paired with a limited **Concentration / Focus** meter (replaces infinite Focus; drains faster in active combat)
-  - Locker/dumpster doors swinging open when hiding bodies, camera spark/smoke fizzle when shot, crouched body-drag posture, breaker box / power switch sabotage
-- [ ] **v2.0.0 BETA 4 — Dialogue, Lore, *Escapists*-Style Cutscenes & M1–M2 Story** (`docs/story/no-trace-story-bible.md`)
+  - Ambient generators humming/vibrating (masking nearby standing footsteps & halving sprint hearing radius) & eye-safe flickering fluorescent/sodium lights + spinning rooftop HVAC fans & dancing candle flames
+  - Combat juice: muzzle flash + transient light, recoil on player & guards, brass casing glint + bounce, wall/camera impact sparks, visual-only directional blood splatters/pools (rain washes away — not `Evidence`)
+  - Subtle ambient camera sway that steadies in Focus + **Focus zoom-out** (`11.2 → 13.4`) — paired with a limited **Concentration / Focus** meter (replaces infinite Focus; drains faster in active combat) and trauma-based camera shake
+  - Swinging locker/wardrobe/confessional doors & flipping dumpster lids when hiding bodies, crooked camera spark/smoke fizzle when shot, crouched body-drag posture & walk stride bob, breaker box / power switch sabotage (`[E] CUT POWER` cutting linked lights, trimming guard sight range in darkened pools, dispatching nearest guard)
+- [x] **v2.0.0 BETA 4 — Real Foley Audio & Noir BGM Overhaul**
+  - Reusable `ffmpeg` SFX processor (`scripts/process_sfx.py`) generating **47 trimmed, loudness-normalized MP3s (`679.4 KB` total)** in `public/audio/`
+  - Hybrid sample-first `GameAudioController` (`src/game/audio.ts`) with non-repeating variations, pitch/gain jitter, indoor/Focus low-pass filtering, and headless Vitest fallback
+  - Replaced synthetic gunshots, footsteps (incl. steel-plate boot steps replacing old clangy metal steps), body fall/drag (softened & low-passed), locker clunk, brass clinks, EMP zap, impacts, alarm siren, rain loop, generator hum, foghorn, heartbeat, radio click/static
+  - Lazy-streamed noir BGM: stealth mission bed (`0.22`/`0.17`/`0.11`), subtle layered horror ambience (`0.065`/`0.11`), and noir jazz mission-complete track (`0.34`), plus preloaded `bag_crinkle`, `crt_static`, `paper_rustle`, `footstep_snow` for upcoming story beats
+- [ ] **v2.0.0 BETA 5 — Dialogue, Lore, *Escapists*-Style Cutscenes & M1–M2 Story** (`docs/story/no-trace-story-bible.md`)
   - Dialogue engine with plain floating world-space text beside speakers + pitch-shifted Web Audio garble synth *(shared with Thangam Protocol)*
   - Proximity-activated overheard guard dialogues (M1 `Dockyard` guards, M2 `Chapel` whispers)
   - Interactable lore props (`[E]` to read): newspapers, pinned posters/manifests, security briefs, `-80°C` crates, Chapel note
   - *Escapists*-style intro & outro mini-cutscene sequences (camera focus + timed text + audio beats)
   - **Mission 2 betrayal beat:** extraction van silhouette/rain, slow garble, plastic-bag crinkle + CRT static transition, `STATUS: GHOST` → red stamped **`ERASED.`**
   - Minimalist campaign dossier / mission select shell (progression + `localStorage` best rating/time per mission)
-- [ ] **v2.0.0 BETA 5 — Loot, Ammo & Loadout System**
+- [ ] **v2.0.0 BETA 6 — Loot, Ammo & Loadout System**
   - Weapon slots (pick between silenced / unsilenced weapons), limited ammo & lootable ammo boxes/guard drops
   - `startsUnarmed` flag + loud unsilenced gunshot alert radius + suppressor pickup/improvise hook (ready for Mission 3)
 
@@ -63,6 +68,7 @@
   - Unarmed Voss office finale (`[E] Takedown` or single silenced shot → silence → `EVIDENCE: 0.` / `CONTRACT: CLOSED.`)
 
 ## Side-Drops & Backlog
+- [ ] **Hard / Professional Mode & 4-Tier Rating Rework** — Optional zero-blood fists/takedown-only challenge paired with reworked infiltration ratings: **No Trace** (never seen, zero blood — ideal once more non-lethal tools exist), **Ghost** (never seen, blood trails allowed), **No Witnesses / Erased** (caught on camera or seen by a guard, then cameras disabled/destroyed or witnesses eliminated), and **Compromised** (seen/recorded and escaped without clearing cameras/witnesses)
 - [ ] **Girlfriend Mode ("Thangam Protocol")** — *(easiest right after `v2.0.0 BETA 4`!)* secret easy-mode surprise (hidden trigger/URL param): significantly easier, auto-aim, recruits some guards to her team with funny text bubbles (e.g. *"omg are you queen naadia? initiating the thangam protocol"* — reuses campaign dialogue/garble system), keeps body dragging fully intact, plus cute/funny extras
 - [ ] More enemy types (Armored Heavy, Flashlight Patrol, K9)
 - [ ] More gadgets (Door Chime, Lockpick/Cloner)

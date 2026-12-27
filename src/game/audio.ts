@@ -8,6 +8,7 @@ export interface AudioAmbienceState {
   insideBuilding: boolean;
   terminalDistance: number;
   terminalDisabled: boolean;
+  generatorDistance?: number;
   focusBlend: number;
   escalation: EscalationState;
   globalAlarmActive: boolean;
@@ -46,6 +47,9 @@ export interface GameAudioController {
   playSmokeDeploy(): void;
   playPlayerHit(): void;
   playPlayerDown(): void;
+  playBreakerCut(): void;
+  playFocusDepleted(): void;
+  playBrassClink(surface: SurfaceType): void;
   playExtraction(rating: AudioRatingTone): void;
   dispose(): void;
 }
@@ -104,11 +108,62 @@ function jitter(base: number, pct = 0.08): number {
   return base * (1 + (Math.random() * 2 - 1) * pct);
 }
 
+const SAMPLE_MANIFEST = {
+  guard_shot: ['/audio/guard_shot_1.mp3', '/audio/guard_shot_2.mp3', '/audio/guard_shot_3.mp3'],
+  silenced_pistol: ['/audio/silenced_pistol_1.mp3', '/audio/silenced_pistol_2.mp3'],
+  dry_fire: ['/audio/dry_fire.mp3'],
+  bullet_impact: ['/audio/bullet_impact.mp3', '/audio/bullet_impact_2.mp3'],
+  bullet_impact_metal: ['/audio/bullet_impact_metal.mp3'],
+  bullet_flyby: ['/audio/bullet_flyby.mp3'],
+  brass_clink: ['/audio/brass_clink_1.mp3', '/audio/brass_clink_2.mp3', '/audio/brass_clink_3.mp3'],
+  footstep_asphalt: [
+    '/audio/footstep_asphalt_1.mp3',
+    '/audio/footstep_asphalt_2.mp3',
+    '/audio/footstep_asphalt_3.mp3',
+    '/audio/footstep_asphalt_4.mp3',
+  ],
+  footstep_concrete: [
+    '/audio/footstep_concrete_1.mp3',
+    '/audio/footstep_concrete_2.mp3',
+    '/audio/footstep_concrete_3.mp3',
+    '/audio/footstep_concrete_4.mp3',
+  ],
+  footstep_metal: [
+    '/audio/footstep_metal_1.mp3',
+    '/audio/footstep_metal_2.mp3',
+    '/audio/footstep_metal_3.mp3',
+    '/audio/footstep_metal_4.mp3',
+  ],
+  footstep_snow: [
+    '/audio/footstep_snow_1.mp3',
+    '/audio/footstep_snow_2.mp3',
+    '/audio/footstep_snow_3.mp3',
+  ],
+  body_fall: ['/audio/body_fall.mp3', '/audio/body_fall_2.mp3'],
+  takedown: ['/audio/takedown.mp3'],
+  body_drag: ['/audio/body_drag_1.mp3', '/audio/body_drag_2.mp3'],
+  hide_locker: ['/audio/hide_locker.mp3'],
+  cloth_rustle: ['/audio/cloth_rustle.mp3'],
+  emp_zap: ['/audio/emp_zap.mp3'],
+  bag_crinkle: ['/audio/bag_crinkle.mp3'],
+  crt_static: ['/audio/crt_static.mp3'],
+  paper_rustle: ['/audio/paper_rustle_1.mp3', '/audio/paper_rustle_2.mp3'],
+  radio_click: ['/audio/radio_click.mp3'],
+  radio_static: ['/audio/radio_static.mp3'],
+  foghorn: ['/audio/foghorn.mp3'],
+  generator_hum: ['/audio/generator_hum.mp3'],
+  heartbeat: ['/audio/heartbeat.mp3'],
+  alarm_siren: ['/audio/alarm_siren.mp3'],
+  rain_loop: ['/audio/rain_loop.mp3'],
+} as const;
+
+type SampleGroup = keyof typeof SAMPLE_MANIFEST;
+
 /**
- * Procedural Web Audio engine for No Trace.
- * Synthesizes noir ambience (rain/wind, harbor foghorn, terminal hum),
- * surface-matched footsteps, stealth foley, and reactive tension cues.
- * Safely no-ops in headless/SSR/test environments.
+ * Hybrid Web Audio engine for No Trace.
+ * Plays real trimmed/normalized CC0 samples from public/audio/ with pitch/gain
+ * variation, indoor muffling, and Focus slow-mo filtering. Keeps procedural
+ * synth fallbacks for UI/ambience gaps and headless/SSR/test safety.
  */
 export function createGameAudio(): GameAudioController {
   let ctx: AudioContext | null = null;
@@ -128,8 +183,63 @@ export function createGameAudio(): GameAudioController {
   let humOsc2: OscillatorNode | null = null;
   let humGain: GainNode | null = null;
 
+  let genOsc1: OscillatorNode | null = null;
+  let genOsc2: OscillatorNode | null = null;
+  let genGain: GainNode | null = null;
+
   let muted = readStoredMute();
   let disposed = false;
+
+  // Real sample bank (loaded async from /audio/*.mp3 once AudioContext exists)
+  const sampleBuffers = new Map<SampleGroup, AudioBuffer[]>();
+  const lastSampleIdx = new Map<SampleGroup, number>();
+  let samplesLoading = false;
+  let realRainSource: AudioBufferSourceNode | null = null;
+  let realGenSource: AudioBufferSourceNode | null = null;
+  let alarmLoopSource: AudioBufferSourceNode | null = null;
+  let alarmLoopGain: GainNode | null = null;
+
+  // Lazy-streamed BGM elements (never block initial load; safe in SSR/Vitest)
+  let stealthBgm: HTMLAudioElement | null = null;
+  let horrorBgm: HTMLAudioElement | null = null;
+  let completeBgm: HTMLAudioElement | null = null;
+  let bgmUnlocked = false;
+  let completeBgmPlaying = false;
+
+  const ensureBgmElements = () => {
+    if (disposed || typeof Audio === 'undefined') return;
+    if (!stealthBgm) {
+      stealthBgm = new Audio('/audio/bgm/mission_stealth.mp3');
+      stealthBgm.loop = true;
+      stealthBgm.preload = 'none';
+      stealthBgm.volume = 0;
+    }
+    if (!horrorBgm) {
+      horrorBgm = new Audio('/audio/bgm/horror_ambience.mp3');
+      horrorBgm.loop = true;
+      horrorBgm.preload = 'none';
+      horrorBgm.volume = 0;
+    }
+    if (!completeBgm) {
+      completeBgm = new Audio('/audio/bgm/mission_complete.mp3');
+      completeBgm.loop = true;
+      completeBgm.preload = 'none';
+      completeBgm.volume = 0;
+    }
+  };
+
+  const lerpBgmVolume = (el: HTMLAudioElement | null, target: number, dt: number) => {
+    if (!el) return;
+    const clamped = Math.max(0, Math.min(1, target));
+    const speed = clamped > el.volume ? 1.1 : 2.2;
+    const next = el.volume + (clamped - el.volume) * Math.min(1, dt * speed);
+    el.volume = Math.abs(next - clamped) < 0.002 ? clamped : next;
+    if (clamped > 0 && el.paused && bgmUnlocked && !muted) {
+      void el.play().catch(() => {});
+    } else if (clamped === 0 && el.volume === 0 && !el.paused) {
+      el.pause();
+    }
+  };
 
   // Timers & state trackers (driven by update(dt))
   let foghornTimer = 7 + Math.random() * 10;
@@ -238,6 +348,208 @@ export function createGameAudio(): GameAudioController {
     humGain.connect(ambienceGain);
     humOsc1.start();
     humOsc2.start();
+
+    // 3. Ambient diesel generator low rumble hum (proximity-modulated)
+    genOsc1 = audio.createOscillator();
+    genOsc1.type = 'sawtooth';
+    genOsc1.frequency.value = 48;
+
+    genOsc2 = audio.createOscillator();
+    genOsc2.type = 'triangle';
+    genOsc2.frequency.value = 96.3;
+
+    const genFilter = audio.createBiquadFilter();
+    genFilter.type = 'lowpass';
+    genFilter.frequency.value = 175;
+
+    genGain = audio.createGain();
+    genGain.gain.value = 0.0001;
+
+    genOsc1.connect(genFilter);
+    genOsc2.connect(genFilter);
+    genFilter.connect(genGain);
+    genGain.connect(ambienceGain);
+    genOsc1.start();
+    genOsc2.start();
+  };
+
+  const swapInRealRainLoop = (audio: AudioContext) => {
+    const buffers = sampleBuffers.get('rain_loop');
+    if (!buffers || buffers.length === 0 || !rainFilter || realRainSource || disposed) return;
+    const src = audio.createBufferSource();
+    src.buffer = buffers[0];
+    src.loop = true;
+    src.connect(rainFilter);
+    src.start();
+    realRainSource = src;
+    try {
+      rainSource?.stop();
+    } catch {
+      // Ignore already-stopped fallback rain
+    }
+    rainSource = null;
+  };
+
+  const swapInRealGeneratorLoop = (audio: AudioContext) => {
+    const buffers = sampleBuffers.get('generator_hum');
+    if (!buffers || buffers.length === 0 || !genGain || realGenSource || disposed) return;
+    const src = audio.createBufferSource();
+    src.buffer = buffers[0];
+    src.loop = true;
+    src.connect(genGain);
+    src.start();
+    realGenSource = src;
+    try {
+      genOsc1?.stop();
+      genOsc2?.stop();
+    } catch {
+      // Ignore already-stopped fallback generator oscillators
+    }
+    genOsc1 = null;
+    genOsc2 = null;
+  };
+
+  const preloadSamples = (audio: AudioContext) => {
+    if (samplesLoading || disposed || typeof fetch !== 'function') return;
+    samplesLoading = true;
+    const groups = Object.keys(SAMPLE_MANIFEST) as SampleGroup[];
+    for (const group of groups) {
+      const urls = SAMPLE_MANIFEST[group];
+      void Promise.all(
+        urls.map(async (url) => {
+          try {
+            const res = await fetch(url);
+            if (!res.ok) return null;
+            const ab = await res.arrayBuffer();
+            if (disposed) return null;
+            return await audio.decodeAudioData(ab);
+          } catch {
+            return null;
+          }
+        }),
+      ).then((decoded) => {
+        if (disposed) return;
+        const valid = decoded.filter((b): b is AudioBuffer => b !== null);
+        if (valid.length > 0) {
+          sampleBuffers.set(group, valid);
+          if (group === 'rain_loop') {
+            swapInRealRainLoop(audio);
+          } else if (group === 'generator_hum') {
+            swapInRealGeneratorLoop(audio);
+          }
+        }
+      });
+    }
+  };
+
+  const pickSample = (group: SampleGroup): AudioBuffer | null => {
+    const list = sampleBuffers.get(group);
+    if (!list || list.length === 0) return null;
+    if (list.length === 1) return list[0];
+    const prev = lastSampleIdx.get(group) ?? -1;
+    let idx = Math.floor(Math.random() * list.length);
+    if (idx === prev) {
+      idx = (idx + 1) % list.length;
+    }
+    lastSampleIdx.set(group, idx);
+    return list[idx];
+  };
+
+  const playSample = (
+    audio: AudioContext,
+    dest: AudioNode,
+    group: SampleGroup,
+    opts: {
+      gain?: number;
+      rate?: number;
+      rateJitter?: number;
+      gainJitter?: number;
+      lowpass?: number;
+      highpass?: number;
+      offset?: number;
+      duration?: number;
+    } = {},
+  ): boolean => {
+    const buf = pickSample(group);
+    if (!buf) return false;
+    const src = audio.createBufferSource();
+    src.buffer = buf;
+    const rate = opts.rate ?? 1.0;
+    const rj = opts.rateJitter ?? 0.05;
+    src.playbackRate.value = jitter(rate, rj);
+
+    const g = audio.createGain();
+    const baseGain = opts.gain ?? 0.65;
+    g.gain.value = jitter(baseGain, opts.gainJitter ?? 0.08);
+
+    let tail: AudioNode = src;
+    if (opts.highpass) {
+      const hp = audio.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = opts.highpass;
+      tail.connect(hp);
+      tail = hp;
+    }
+    if (opts.lowpass) {
+      const lp = audio.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = opts.lowpass;
+      tail.connect(lp);
+      tail = lp;
+    }
+    tail.connect(g);
+    g.connect(dest);
+
+    trackNode(src);
+    if (opts.duration !== undefined) {
+      src.start(audio.currentTime, opts.offset ?? 0, opts.duration);
+    } else {
+      src.start(audio.currentTime, opts.offset ?? 0);
+    }
+    return true;
+  };
+
+  const stopAlarmLoop = () => {
+    if (alarmLoopSource) {
+      try {
+        alarmLoopSource.stop();
+      } catch {
+        // Ignore already-stopped source
+      }
+      alarmLoopSource.disconnect();
+      alarmLoopSource = null;
+    }
+    if (alarmLoopGain) {
+      alarmLoopGain.disconnect();
+      alarmLoopGain = null;
+    }
+  };
+
+  const updateAlarmLoop = (audio: AudioContext, active: boolean) => {
+    if (!active) {
+      stopAlarmLoop();
+      return;
+    }
+    if (alarmLoopSource || !tensionGain) return;
+    const buf = pickSample('alarm_siren');
+    if (!buf) return;
+    const src = audio.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+
+    const lp = audio.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 2100;
+
+    const g = audio.createGain();
+    g.gain.value = 0.095;
+
+    src.connect(lp);
+    lp.connect(g);
+    g.connect(tensionGain);
+    src.start();
+    alarmLoopSource = src;
+    alarmLoopGain = g;
   };
 
   const ensureContext = (): AudioContext | null => {
@@ -250,6 +562,7 @@ export function createGameAudio(): GameAudioController {
     if (!ctx) {
       ctx = new AudioCtx();
       setupGraph(ctx);
+      preloadSamples(ctx);
     }
     if (ctx.state === 'suspended') {
       void ctx.resume().catch(() => {});
@@ -371,6 +684,15 @@ export function createGameAudio(): GameAudioController {
     const audio = canSpawnVoice();
     if (!audio || !ambienceGain) return;
     const gainScale = insideBuilding ? 0.45 : 1.0;
+    if (
+      playSample(audio, ambienceGain, 'foghorn', {
+        gain: 0.24 * gainScale,
+        rateJitter: 0.04,
+        lowpass: insideBuilding ? 300 : 620,
+      })
+    ) {
+      return;
+    }
     const baseFreq = jitter(66, 0.04);
     playTone(audio, ambienceGain, {
       duration: 3.6,
@@ -465,6 +787,9 @@ export function createGameAudio(): GameAudioController {
   const playHeartbeat = () => {
     const audio = canSpawnVoice();
     if (!audio || !tensionGain) return;
+    if (playSample(audio, tensionGain, 'heartbeat', { gain: 0.55, rateJitter: 0.04 })) {
+      return;
+    }
     // Lub
     playTone(audio, tensionGain, {
       duration: 0.16,
@@ -498,6 +823,16 @@ export function createGameAudio(): GameAudioController {
 
     unlock() {
       ensureContext();
+      bgmUnlocked = true;
+      ensureBgmElements();
+      if (!muted && !completeBgmPlaying) {
+        if (stealthBgm && stealthBgm.paused) {
+          void stealthBgm.play().catch(() => {});
+        }
+        if (horrorBgm && horrorBgm.paused) {
+          void horrorBgm.play().catch(() => {});
+        }
+      }
     },
 
     setMuted(nextMuted: boolean) {
@@ -505,12 +840,36 @@ export function createGameAudio(): GameAudioController {
       muted = nextMuted;
       writeStoredMute(muted);
       applyMuteGain();
+      if (muted) {
+        stealthBgm?.pause();
+        horrorBgm?.pause();
+        completeBgm?.pause();
+      } else if (bgmUnlocked) {
+        if (completeBgmPlaying) {
+          void completeBgm?.play().catch(() => {});
+        } else {
+          void stealthBgm?.play().catch(() => {});
+          void horrorBgm?.play().catch(() => {});
+        }
+      }
     },
 
     toggleMute() {
       muted = !muted;
       writeStoredMute(muted);
       applyMuteGain();
+      if (muted) {
+        stealthBgm?.pause();
+        horrorBgm?.pause();
+        completeBgm?.pause();
+      } else if (bgmUnlocked) {
+        if (completeBgmPlaying) {
+          void completeBgm?.play().catch(() => {});
+        } else {
+          void stealthBgm?.play().catch(() => {});
+          void horrorBgm?.play().catch(() => {});
+        }
+      }
       return muted;
     },
 
@@ -518,6 +877,17 @@ export function createGameAudio(): GameAudioController {
       lastEscalation = 'Patrol';
       alarmTimer = 0;
       heartbeatTimer = 0;
+      completeBgmPlaying = false;
+      stopAlarmLoop();
+      if (completeBgm) {
+        completeBgm.pause();
+        completeBgm.currentTime = 0;
+        completeBgm.volume = 0;
+      }
+      if (bgmUnlocked && !muted) {
+        if (stealthBgm && stealthBgm.paused) void stealthBgm.play().catch(() => {});
+        if (horrorBgm && horrorBgm.paused) void horrorBgm.play().catch(() => {});
+      }
     },
 
     update(state: AudioAmbienceState) {
@@ -527,7 +897,9 @@ export function createGameAudio(): GameAudioController {
       if (ctx && ctx.state === 'running' && rainFilter && rainGain && humGain && focusFilter) {
         const now = ctx.currentTime;
         const targetRainCutoff = state.insideBuilding ? 520 : 1620;
-        const targetRainGain = state.insideBuilding ? 0.036 : 0.068;
+        const targetRainGain = state.insideBuilding
+          ? realRainSource ? 0.14 : 0.036
+          : realRainSource ? 0.28 : 0.068;
         rainFilter.frequency.setTargetAtTime(targetRainCutoff, now, 0.22);
         rainGain.gain.setTargetAtTime(targetRainGain, now, 0.22);
 
@@ -541,6 +913,36 @@ export function createGameAudio(): GameAudioController {
             ? 0
             : Math.pow(1 - state.terminalDistance / 8.5, 1.8);
         humGain.gain.setTargetAtTime(0.0001 + proximity * 0.055, now, 0.14);
+
+        // Ambient diesel generator rumble proximity (12m falloff)
+        if (genGain) {
+          const gd = state.generatorDistance ?? Infinity;
+          const genProx = gd > 12 ? 0 : Math.pow(1 - gd / 12, 1.6);
+          const genPeak = realGenSource ? 0.34 : 0.068;
+          genGain.gain.setTargetAtTime(0.0001 + genProx * genPeak, now, 0.16);
+        }
+      }
+
+      // Lazy-streamed BGM: stealth bed + subtle horror drone underneath, noir jazz on completion
+      if (bgmUnlocked && !disposed) {
+        const stealthTarget =
+          muted || !state.alive || state.extracted
+            ? 0
+            : state.globalAlarmActive
+              ? 0.11
+              : state.insideBuilding
+                ? 0.17
+                : 0.22;
+        const horrorTarget =
+          muted || !state.alive || state.extracted
+            ? 0
+            : state.insideBuilding
+              ? 0.11
+              : 0.065;
+        const completeTarget = muted || !state.extracted ? 0 : 0.34;
+        lerpBgmVolume(stealthBgm, stealthTarget, dt);
+        lerpBgmVolume(horrorBgm, horrorTarget, dt);
+        lerpBgmVolume(completeBgm, completeTarget, dt);
       }
 
       // Distant harbor foghorn timer
@@ -565,15 +967,22 @@ export function createGameAudio(): GameAudioController {
         lastEscalation = state.escalation;
       }
 
-      // Global alarm pulse loop
-      if (state.globalAlarmActive && state.alive && !state.extracted) {
-        alarmTimer -= dt;
-        if (alarmTimer <= 0) {
-          playGlobalAlarmPulse();
-          alarmTimer = 1.45;
-        }
-      } else {
+      // Global alarm loop (real siren sample when loaded, subtle pulse fallback)
+      const alarmOn = state.globalAlarmActive && state.alive && !state.extracted;
+      if (ctx && ctx.state === 'running' && sampleBuffers.has('alarm_siren')) {
+        updateAlarmLoop(ctx, alarmOn && !muted);
         alarmTimer = 0;
+      } else {
+        stopAlarmLoop();
+        if (alarmOn) {
+          alarmTimer -= dt;
+          if (alarmTimer <= 0) {
+            playGlobalAlarmPulse();
+            alarmTimer = 1.45;
+          }
+        } else {
+          alarmTimer = 0;
+        }
       }
 
       // 1-HP Heartbeat
@@ -598,6 +1007,30 @@ export function createGameAudio(): GameAudioController {
         walk: 0.065,
         sprint: 0.115,
       };
+      const sampleVolMap: Record<FootstepIntensity, number> = {
+        crouch: 0.16,
+        drag: 0.24,
+        walk: 0.34,
+        sprint: 0.56,
+      };
+      const sampleGroup: SampleGroup =
+        surface === 'metal'
+          ? 'footstep_metal'
+          : surface === 'concrete'
+            ? 'footstep_concrete'
+            : 'footstep_asphalt';
+      if (
+        playSample(audio, sfxGain, sampleGroup, {
+          gain: sampleVolMap[intensity],
+          rate: intensity === 'crouch' ? 0.86 : intensity === 'sprint' ? 1.08 : 1.0,
+          rateJitter: 0.09,
+          gainJitter: 0.14,
+          lowpass: intensity === 'crouch' ? 1400 : undefined,
+        })
+      ) {
+        return;
+      }
+
       const baseVol = jitter(volMap[intensity], 0.12);
 
       if (surface === 'asphalt') {
@@ -658,6 +1091,16 @@ export function createGameAudio(): GameAudioController {
     playBodyDragScrape(surface) {
       const audio = canSpawnVoice();
       if (!audio || !sfxGain) return;
+      if (
+        playSample(audio, sfxGain, 'body_drag', {
+          gain: 0.13,
+          rate: surface === 'metal' ? 1.08 : 0.94,
+          rateJitter: 0.08,
+          lowpass: 1450,
+        })
+      ) {
+        return;
+      }
       const freq = surface === 'metal' ? 1150 : surface === 'concrete' ? 680 : 540;
       playNoiseBurst(audio, sfxGain, {
         duration: 0.24,
@@ -673,6 +1116,14 @@ export function createGameAudio(): GameAudioController {
     playSilencedShot() {
       const audio = canSpawnVoice();
       if (!audio || !sfxGain) return;
+      if (
+        playSample(audio, sfxGain, 'silenced_pistol', {
+          gain: 0.62,
+          rateJitter: 0.05,
+        })
+      ) {
+        return;
+      }
       // Tight pneumatic thwip
       playTone(audio, sfxGain, {
         duration: 0.075,
@@ -715,6 +1166,14 @@ export function createGameAudio(): GameAudioController {
     playGuardShot() {
       const audio = canSpawnVoice();
       if (!audio || !sfxGain) return;
+      if (
+        playSample(audio, sfxGain, 'guard_shot', {
+          gain: 0.72,
+          rateJitter: 0.05,
+        })
+      ) {
+        return;
+      }
       playNoiseBurst(audio, sfxGain, {
         duration: 0.16,
         gain: 0.24,
@@ -738,6 +1197,9 @@ export function createGameAudio(): GameAudioController {
       const audio = canSpawnVoice();
       if (!audio || !sfxGain) return;
       if (kind === 'camera') {
+        playSample(audio, sfxGain, 'emp_zap', { gain: 0.42, rate: 1.25, duration: 0.3 });
+        const hitMetal = playSample(audio, sfxGain, 'bullet_impact_metal', { gain: 0.48, rateJitter: 0.08 });
+        if (hitMetal || sampleBuffers.has('bullet_impact')) return;
         // Glass pop + electrical fizz
         playNoiseBurst(audio, sfxGain, {
           duration: 0.18,
@@ -756,6 +1218,9 @@ export function createGameAudio(): GameAudioController {
           lowpass: 1400,
         });
       } else if (kind === 'guard') {
+        if (playSample(audio, sfxGain, 'body_fall', { gain: 0.28, rate: 1.25, duration: 0.22 })) {
+          return;
+        }
         playTone(audio, sfxGain, {
           duration: 0.09,
           type: 'sine',
@@ -765,6 +1230,9 @@ export function createGameAudio(): GameAudioController {
           attack: 0.002,
         });
       } else {
+        if (playSample(audio, sfxGain, 'bullet_impact', { gain: 0.42, rateJitter: 0.1 })) {
+          return;
+        }
         playNoiseBurst(audio, sfxGain, {
           duration: 0.055,
           gain: 0.075,
@@ -778,6 +1246,9 @@ export function createGameAudio(): GameAudioController {
     playTakedown() {
       const audio = canSpawnVoice();
       if (!audio || !sfxGain) return;
+      if (playSample(audio, sfxGain, 'takedown', { gain: 0.56, rateJitter: 0.06 })) {
+        return;
+      }
       // Cloth grapple whoosh + muted impact
       playNoiseBurst(audio, sfxGain, {
         duration: 0.14,
@@ -802,6 +1273,15 @@ export function createGameAudio(): GameAudioController {
     playBodyFall(surface) {
       const audio = canSpawnVoice();
       if (!audio || !sfxGain) return;
+      if (
+        playSample(audio, sfxGain, 'body_fall', {
+          gain: 0.52,
+          rate: surface === 'metal' ? 1.12 : 0.96,
+          rateJitter: 0.06,
+        })
+      ) {
+        return;
+      }
       playTone(audio, sfxGain, {
         duration: 0.18,
         type: 'sine',
@@ -822,6 +1302,15 @@ export function createGameAudio(): GameAudioController {
     playHideBody(kind) {
       const audio = canSpawnVoice();
       if (!audio || !sfxGain) return;
+      if (
+        playSample(audio, sfxGain, 'hide_locker', {
+          gain: kind === 'locker' ? 0.55 : 0.48,
+          rate: kind === 'locker' ? 1.0 : 0.78,
+          lowpass: kind === 'dumpster' ? 1200 : undefined,
+        })
+      ) {
+        return;
+      }
       if (kind === 'locker') {
         // Metallic locker door clunk + latch
         playTone(audio, sfxGain, {
@@ -873,6 +1362,9 @@ export function createGameAudio(): GameAudioController {
     playLureThrow() {
       const audio = canSpawnVoice();
       if (!audio || !sfxGain) return;
+      if (playSample(audio, sfxGain, 'cloth_rustle', { gain: 0.28, duration: 0.25, rate: 1.25 })) {
+        return;
+      }
       playNoiseBurst(audio, sfxGain, {
         duration: 0.1,
         gain: 0.065,
@@ -1009,6 +1501,9 @@ export function createGameAudio(): GameAudioController {
       const audio = canSpawnVoice();
       if (!audio || !sfxGain) return;
       const atten = Math.max(0.12, 1 - distance / 18);
+      if (playSample(audio, sfxGain, 'radio_click', { gain: 0.28 * atten, rateJitter: 0.06 })) {
+        return;
+      }
       // Quiet walkie static squelch + crisp two-pip chirp
       playNoiseBurst(audio, sfxGain, {
         duration: 0.16,
@@ -1041,6 +1536,9 @@ export function createGameAudio(): GameAudioController {
     playRadioMissedDispatch() {
       const audio = canSpawnVoice();
       if (!audio || !tensionGain) return;
+      if (playSample(audio, tensionGain, 'radio_static', { gain: 0.38, rateJitter: 0.05 })) {
+        return;
+      }
       // Urgent static burst + double-tone dispatch chime
       playNoiseBurst(audio, tensionGain, {
         duration: 0.24,
@@ -1076,6 +1574,9 @@ export function createGameAudio(): GameAudioController {
     playEmpDartFire() {
       const audio = canSpawnVoice();
       if (!audio || !sfxGain) return;
+      if (playSample(audio, sfxGain, 'emp_zap', { gain: 0.42, rate: 1.35, duration: 0.28 })) {
+        return;
+      }
       // Suppressed electric zzip + micro click
       playTone(audio, sfxGain, {
         duration: 0.12,
@@ -1097,6 +1598,9 @@ export function createGameAudio(): GameAudioController {
     playEmpCameraLoop() {
       const audio = canSpawnVoice();
       if (!audio || !sfxGain) return;
+      if (playSample(audio, sfxGain, 'emp_zap', { gain: 0.52, rate: 0.92 })) {
+        return;
+      }
       // Digital scramble downward warble + clean cyan lock tone
       playTone(audio, sfxGain, {
         duration: 0.18,
@@ -1219,7 +1723,93 @@ export function createGameAudio(): GameAudioController {
       });
     },
 
+    playBreakerCut() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      // Heavy lever clunk
+      playTone(audio, sfxGain, {
+        duration: 0.09,
+        type: 'square',
+        freqStart: 190,
+        freqEnd: 58,
+        gain: 0.12,
+        attack: 0.002,
+        lowpass: 620,
+      });
+      // Spark snap
+      playNoiseBurst(audio, sfxGain, {
+        startOffset: 0.04,
+        duration: 0.12,
+        gain: 0.11,
+        filterType: 'highpass',
+        freq: 2600,
+        q: 1.2,
+      });
+      // Electrical grid spin-down whine
+      playTone(audio, sfxGain, {
+        startOffset: 0.06,
+        duration: 0.55,
+        type: 'sawtooth',
+        freqStart: 420,
+        freqEnd: 52,
+        gain: 0.075,
+        attack: 0.015,
+        lowpass: 900,
+      });
+    },
+
+    playFocusDepleted() {
+      const audio = canSpawnVoice();
+      if (!audio || !tensionGain) return;
+      playTone(audio, tensionGain, {
+        duration: 0.24,
+        type: 'sine',
+        freqStart: 165,
+        freqEnd: 68,
+        gain: 0.095,
+        attack: 0.01,
+        lowpass: 420,
+      });
+    },
+
+    playBrassClink(surface) {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      if (
+        playSample(audio, sfxGain, 'brass_clink', {
+          gain: 0.24,
+          rate: surface === 'metal' ? 1.15 : surface === 'concrete' ? 1.0 : 0.88,
+          rateJitter: 0.08,
+        })
+      ) {
+        return;
+      }
+      const baseFreq = surface === 'metal' ? 4200 : surface === 'concrete' ? 3550 : 2850;
+      playTone(audio, sfxGain, {
+        startOffset: 0.22,
+        duration: 0.045,
+        type: 'sine',
+        freqStart: jitter(baseFreq, 0.08),
+        gain: 0.022,
+        attack: 0.001,
+      });
+      playTone(audio, sfxGain, {
+        startOffset: 0.31,
+        duration: 0.032,
+        type: 'triangle',
+        freqStart: jitter(baseFreq * 1.12, 0.08),
+        gain: 0.014,
+        attack: 0.001,
+      });
+    },
+
     playExtraction(rating) {
+      completeBgmPlaying = true;
+      ensureBgmElements();
+      if (completeBgm && bgmUnlocked && !muted) {
+        completeBgm.currentTime = 0;
+        void completeBgm.play().catch(() => {});
+      }
       const audio = canSpawnVoice();
       if (!audio || !tensionGain) return;
       if (rating === 'no_trace') {
@@ -1276,16 +1866,41 @@ export function createGameAudio(): GameAudioController {
 
     dispose() {
       disposed = true;
+      stopAlarmLoop();
       try {
         rainSource?.stop();
+        realRainSource?.stop();
         humOsc1?.stop();
         humOsc2?.stop();
+        genOsc1?.stop();
+        genOsc2?.stop();
+        realGenSource?.stop();
       } catch {
         // Ignore already-stopped nodes
       }
       rainSource = null;
+      realRainSource = null;
       humOsc1 = null;
       humOsc2 = null;
+      genOsc1 = null;
+      genOsc2 = null;
+      realGenSource = null;
+      sampleBuffers.clear();
+      if (stealthBgm) {
+        stealthBgm.pause();
+        stealthBgm.src = '';
+        stealthBgm = null;
+      }
+      if (horrorBgm) {
+        horrorBgm.pause();
+        horrorBgm.src = '';
+        horrorBgm = null;
+      }
+      if (completeBgm) {
+        completeBgm.pause();
+        completeBgm.src = '';
+        completeBgm = null;
+      }
       if (ctx) {
         void ctx.close().catch(() => {});
         ctx = null;

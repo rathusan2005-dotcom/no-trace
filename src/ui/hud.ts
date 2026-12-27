@@ -28,6 +28,9 @@ export interface HudState {
   escalation: EscalationState;
   globalAlarmActive: boolean;
   focusBlend: number;
+  concentration?: number;
+  concentrationDepleted?: boolean;
+  focusActive?: boolean;
   godMode?: boolean;
   visualMode?: VisualStyleMode;
   activeTool?: 'pistol' | 'emp' | 'smoke';
@@ -153,6 +156,12 @@ export function createHud(
         <span class="hud-pip" data-pip="1"></span>
         <span class="hud-pip" data-pip="2"></span>
       </div>
+      <div class="hud-focus-meter" data-role="focus-box" aria-hidden="true">
+        <div class="hud-focus-label">FOCUS</div>
+        <div class="hud-focus-track">
+          <div class="hud-focus-fill" data-role="focus-fill"></div>
+        </div>
+      </div>
       <div class="hud-stamina" data-role="stamina-box" aria-hidden="true">
         <div class="hud-stamina-track">
           <div class="hud-stamina-fill" data-role="stamina-fill"></div>
@@ -219,6 +228,8 @@ export function createHud(
   const aimHintEl = hud.querySelector<HTMLElement>('[data-role="aim-hint"]')!;
   const staminaBoxEl = hud.querySelector<HTMLElement>('[data-role="stamina-box"]')!;
   const staminaFillEl = hud.querySelector<HTMLElement>('[data-role="stamina-fill"]')!;
+  const focusBoxEl = hud.querySelector<HTMLElement>('[data-role="focus-box"]')!;
+  const focusFillEl = hud.querySelector<HTMLElement>('[data-role="focus-fill"]')!;
   const resetBoxEl = hud.querySelector<HTMLElement>('[data-role="reset-box"]')!;
   const resetPctEl = hud.querySelector<HTMLElement>('[data-role="reset-pct"]')!;
   const resetFillEl = hud.querySelector<HTMLElement>('[data-role="reset-fill"]')!;
@@ -285,6 +296,9 @@ export function createHud(
   let lastStaminaVisible: boolean | null = null;
   let lastStaminaPct = -1;
   let lastExhausted: boolean | null = null;
+  let lastFocusVisible: boolean | null = null;
+  let lastFocusPct = -1;
+  let lastFocusDepleted: boolean | null = null;
   let lastInteractKey = '';
   let lastToastKey = '';
   let lastIntroActive: boolean | null = null;
@@ -494,6 +508,25 @@ export function createHud(
       if (state.staminaExhausted !== lastExhausted) {
         staminaFillEl.classList.toggle('hud-stamina-fill--exhausted', state.staminaExhausted);
         lastExhausted = state.staminaExhausted;
+      }
+
+      const conc = state.concentration ?? 1;
+      const concDepleted = Boolean(state.concentrationDepleted);
+      const focusVisible =
+        state.alive && !state.extracted && (conc < 0.995 || Boolean(state.focusActive) || concDepleted);
+      if (focusVisible !== lastFocusVisible) {
+        focusBoxEl.classList.toggle('hud-focus-meter--visible', focusVisible);
+        focusBoxEl.setAttribute('aria-hidden', focusVisible ? 'false' : 'true');
+        lastFocusVisible = focusVisible;
+      }
+      const focusPct = Math.round(Math.max(0, Math.min(1, conc)) * 100);
+      if (focusPct !== lastFocusPct) {
+        focusFillEl.style.width = `${focusPct}%`;
+        lastFocusPct = focusPct;
+      }
+      if (concDepleted !== lastFocusDepleted) {
+        focusFillEl.classList.toggle('hud-focus-fill--depleted', concDepleted);
+        lastFocusDepleted = concDepleted;
       }
 
       if (state.resetActive !== lastResetActive) {
