@@ -158,7 +158,7 @@ export function buildFloorNavGrid(
   const regions = new Int32Array(total);
 
   const floorColliders = colliders.filter(
-    (c) => c.floor === 'all' || c.floor === floor,
+    (c) => c.active !== false && (c.floor === 'all' || c.floor === floor),
   );
   const upperSlabs =
     floor === 1
