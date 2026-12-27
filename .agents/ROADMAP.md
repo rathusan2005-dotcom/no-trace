@@ -22,12 +22,17 @@
   - Per-building auto-cutaway (only the entered building peels open; neighboring buildings stay noir rooftops) + local walk-under fade on `always` elevated bridges
   - Multiple interconnected routes to the same objective (Chapel-gated Security Hub + North Catwalk, Tenement 2F → Makeshift Plank Bridge → Container Checkpoint, Workshop Rear Dock Key flank)
   - Randomized guard patrol routes (`patrolVariants`) & Keyholder candidate pool between runs (keeping camera placement & Security Hub operator consistent)
+- [ ] **BETA 7 — Deeper Stealth Sandbox (New Enemy, Gadgets & Cross-Floor AI)**
+  - **Radio Officer enemy archetype:** periodic radio check-ins; if neutralized and misses a check-in, another guard dispatches to their last known spot
+  - **EMP / Loop Dart gadget:** temporarily freezes/loops a single camera (~12s) with zero broken-camera `Evidence`
+  - **Smoke Canister gadget:** emergency line-of-sight break for crossing open yards/bridges or hiding a body drag
+  - **Cross-floor AI ramp traversal:** guards chasing/dispatching cleanly between floors and bridges
 
 ## Post-Jan 12 Backlog
-- [ ] Girlfriend Mode *(placeholder — details TBD)*
+- [ ] **Girlfriend Mode ("Thangam Protocol")** — secret easy-mode surprise (hidden trigger/URL param): significantly easier, auto-aim, recruits some guards to her team with funny text bubbles (e.g. *"omg are you queen naadia? initiating the thangam protocol"*), keeps body dragging fully intact, plus cute/funny extras
 - [ ] Story & multi-map lore (minimalist noir dossier briefings, persistent alert ripples across maps)
-- [ ] New enemy types (Radio Officer check-ins, Armored Heavy, Flashlight Patrol, K9)
-- [ ] More gadgets (EMP/Loop Dart, Smoke Canister, Door Chime, Lockpick/Cloner)
+- [ ] More enemy types (Armored Heavy, Flashlight Patrol, K9)
+- [ ] More gadgets (Door Chime, Lockpick/Cloner)
 - [ ] Expanded animations (pistol recoil, locker/dumpster door swing, camera spark/fizzle, crouch-drag posture, corner lean/peek)
 - [ ] Environmental sabotage / power grid (breaker boxes, emergency lighting, accidental takedowns)
 - [ ] Post-run "Ghost Audit" top-down replay map
@@ -35,7 +40,6 @@
 - [ ] Lethal (pistol) vs. Non-Lethal (`E` knockout) distinction feeding dual infiltration ratings
 - [ ] Recon Drone gadget to fly around Compounds undetected and scope out routes
 - [ ] Survival / looting mechanics: limited pistol ammo, ammo boxes, looting keycards/gear off downed guards
-- [ ] Cross-floor AI ramp traversal (guards chasing/dispatching between Floor 0 and Floor 1)
 - [ ] Built-in `?edit=1` drag-and-place browser Map Editor (add/move/rotate props, guards, waypoints, export JSON)
 - [ ] Additional handcrafted compounds
 - [ ] Modular procedural "Endless Contracts" mode
