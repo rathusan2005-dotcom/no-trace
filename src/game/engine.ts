@@ -10,10 +10,18 @@ import {
   getNearestGeneratorDistance,
   isMaskedByGenerator,
 } from './breakers';
+import { createBreachManager } from './breaches';
+import { createCheckpointManager } from './checkpoint';
+import { createDroneController } from './drone';
+import { createFootprintManager } from './footprints';
+import { createSearchlightManager } from './searchlights';
 import {
   createBetrayalCutscene,
+  getArmoryRecoveryLines,
+  getFiringRangeNoLighterLines,
   getMissionIntroLines,
   getMissionOutroLines,
+  getObjectivePickupLines,
   getVaultPickupLines,
 } from './cutscenes';
 import { createDialogueController, type DialogueAnchor, type DialogueSfx } from './dialogue';
@@ -30,6 +38,9 @@ import {
   findTakedownCandidate,
   GUARD_HIT_RADIUS_45,
   GUARD_HIT_RADIUS_9MM,
+  SNIPER_COOLDOWN_SEC,
+  SNIPER_GUARD_HIT_RADIUS,
+  SNIPER_MAX_RANGE,
 } from './combat';
 import {
   getCutawayTargets,
@@ -81,7 +92,9 @@ import { createGuardVisual, type GuardVisual } from '../scene/guardMesh';
 import { createLootVisuals } from '../scene/lootMesh';
 import { createStealthEffectsVisual } from '../scene/lureMesh';
 import { createObjectiveVisuals } from '../scene/objectiveMesh';
-import { createPlayerMesh } from '../scene/playerMesh';
+import { createPlayerMesh, type PlayerWeaponVisual } from '../scene/playerMesh';
+import { createDroneVisual } from '../scene/droneMesh';
+import { createSearchlightVisual } from '../scene/searchlightMesh';
 import { createSmokeVisualManager } from '../scene/smokeMesh';
 import type { CompoundData, EscalationState, FloorLevel } from '../types/compound';
 import { createCutsceneOverlay } from '../ui/cutsceneOverlay';
@@ -153,7 +166,7 @@ export function createGameEngine(
   const forceUnarmed =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('unarmed') === '1';
-  const navGrids = buildCompoundNavGrids(compound, built.colliders);
+  let navGrids = buildCompoundNavGrids(compound, built.colliders);
   const guardManager = createGuardManager(compound, built.colliders, navGrids);
   const combatCtrl = createCombatController();
   const loadoutCtrl = createLoadoutController(compound, { forceUnarmed });
@@ -163,7 +176,17 @@ export function createGameEngine(
   const cameraManager = createCameraManager(compound, built.colliders);
   const objectiveCtrl = createObjectiveController(compound);
   const breakerManager = createBreakerManager(compound);
+  const breachManager = createBreachManager(compound, built.colliders);
+  const searchlightManager = createSearchlightManager(compound, built.colliders);
+  const footprintManager = createFootprintManager();
+  const droneCtrl = createDroneController(compound.bounds);
+  const checkpointMgr = createCheckpointManager();
   const focusCtrl = createFocusController();
+
+  const rebuildNav = () => {
+    navGrids = buildCompoundNavGrids(compound, built.colliders);
+    guardManager.rebuildNavGrids(navGrids);
+  };
   const impactFeel = createImpactFeelController();
   const lureSystem = createLureSystem();
   const staminaCtrl = createStaminaController();
@@ -227,6 +250,12 @@ export function createGameEngine(
 
   const smokeVisuals = createSmokeVisualManager();
   scene.add(smokeVisuals.root);
+
+  const searchlightVisual = createSearchlightVisual(searchlightManager.lights);
+  scene.add(searchlightVisual.root);
+
+  const droneVisual = createDroneVisual();
+  scene.add(droneVisual.root);
 
   const VISUAL_MODES: readonly VisualStyleMode[] = ['retro', 'cleanInk'];
   let currentSettings: GameSettings = loadSettings();
@@ -316,6 +345,27 @@ export function createGameEngine(
           aimingLure = false;
           weaponHudTimer = 3.5;
         }
+      } else if (tool === 'sniper') {
+        if (loadoutCtrl.getSnapshot().hasSniper) {
+          activeTool = 'sniper';
+          aimingLure = false;
+          droneCtrl.exit();
+          weaponHudTimer = 3.5;
+        }
+      } else if (tool === 'drone') {
+        if (loadoutCtrl.getSnapshot().hasReconDrone) {
+          if (droneCtrl.state.active) {
+            droneCtrl.exit();
+            activeTool = loadoutCtrl.getDefaultTool();
+            audio.playDroneToggle(false);
+          } else {
+            player.crouched = true;
+            droneCtrl.enter(player.x, player.z, player.yaw);
+            activeTool = 'drone';
+            audio.playDroneToggle(true);
+          }
+          weaponHudTimer = 3.5;
+        }
       } else {
         activeTool = loadoutCtrl.getSnapshot().hasSilenced9mm
           ? 'silenced9mm'
@@ -337,9 +387,12 @@ export function createGameEngine(
     floor: compound.spawn.floor as FloorLevel,
     yaw: compound.spawn.yaw,
     crouched: false,
-    hp: MAX_PLAYER_HP,
+    hp: compound.startingHp ?? MAX_PLAYER_HP,
     alive: true,
   };
+  let playerHunched = Boolean(compound.startsHunched);
+  let mercyDone = false;
+  let mercyDialoguePlayed = false;
 
   const keys = new Set<string>();
   let mouseNdcX = 0;
@@ -531,7 +584,8 @@ export function createGameEngine(
     const snap = loadoutCtrl.getSnapshot();
     const activeLowAmmo =
       (activeTool === 'silenced9mm' && snap.hasSilenced9mm && snap.silenced9mmAmmo <= 2) ||
-      (activeTool === 'loud45' && snap.hasLoud45 && snap.loud45Ammo <= 2);
+      (activeTool === 'loud45' && snap.hasLoud45 && snap.loud45Ammo <= 2) ||
+      (activeTool === 'sniper' && snap.hasSniper && snap.sniperAmmo <= 1);
     return {
       activeTool,
       hasSilenced9mm: snap.hasSilenced9mm,
@@ -539,9 +593,23 @@ export function createGameEngine(
       hasLoud45: snap.hasLoud45,
       loud45Ammo: snap.loud45Ammo,
       loud45Suppressed: snap.loud45Suppressed,
+      hasSniper: snap.hasSniper,
+      sniperAmmo: snap.sniperAmmo,
+      hasReconDrone: snap.hasReconDrone,
+      droneActive: droneCtrl.state.active,
+      droneSignal: droneCtrl.state.signalStrength,
+      hasWireCutters: snap.hasWireCutters,
+      hasLighter: snap.hasLighter,
+      checkpointActive: checkpointMgr.hasCheckpoint(),
+      statusOverride: compound.extractionSummaryOverride?.statusLabel,
       hudSettings: currentSettings.hud,
       weaponHudActive:
-        weaponHudTimer > 0 || aimingLure || activeTool === 'smoke' || activeLowAmmo,
+        weaponHudTimer > 0 ||
+        aimingLure ||
+        activeTool === 'smoke' ||
+        activeTool === 'sniper' ||
+        droneCtrl.state.active ||
+        activeLowAmmo,
       objectiveHudActive: objectiveHudTimer > 0 || focusBlend > 0.08,
     };
   };
@@ -551,18 +619,117 @@ export function createGameEngine(
     x: number;
     z: number;
     floor: FloorLevel;
+    dropsWeapon?: boolean;
   }) => {
     runStats.recordGuardNeutralized();
-    loadoutCtrl.spawnGuardDrop(guard);
+    if (guard.dropsWeapon !== false) {
+      loadoutCtrl.spawnGuardDrop(guard);
+    }
     const unlock = objectiveCtrl.onGuardNeutralized(guard.id);
     if (unlock.unlockedOffice) {
       for (const doorId of unlock.doorIds) {
         built.setDoorUnlocked(doorId, true);
       }
+      rebuildNav();
       audio.playKeyUnlock();
       hud.pushPickupFeed({ text: 'OFFICE KEY ACQUIRED', tone: 'key' });
       showToast('OFFICE KEY ACQUIRED · 2F OFFICE UNLOCKED', 'info', 4.0);
     }
+  };
+
+  const captureArmoryCheckpoint = () => {
+    if (!compound.checkpoint) return;
+    const camSnap = cameraManager.getSnapshot();
+    checkpointMgr.capture({
+      spawn: {
+        x: compound.checkpoint.x,
+        z: compound.checkpoint.z,
+        floor: compound.checkpoint.floor,
+        yaw: compound.checkpoint.yaw,
+      },
+      playerHp: player.hp,
+      hunched: playerHunched,
+      loadout: loadoutCtrl.getSnapshot(),
+      empCharges: empCtrl.charges,
+      empMaxCharges: empCtrl.maxCharges,
+      smokeCharges: smokeSystem.charges,
+      smokeMaxCharges: smokeSystem.maxCharges,
+      objectives: objectiveCtrl.getSnapshot(),
+      breaches: breachManager.getSnapshot(),
+      guards: guardManager.getSnapshot(),
+      bodies: bodyManager.getSnapshot(),
+      cameras: camSnap.cameras,
+      searchlights: searchlightManager.getSnapshot(),
+      disabledTerminalIds: camSnap.disabledTerminalIds,
+      sabotagedBreakerIds: breakerManager.getSabotagedIds(),
+      mercyDone,
+      runStats: runStats.getSnapshot(),
+    });
+    showToast('CHECKPOINT 1 SAVED · ARMORY', 'info', 2.8);
+  };
+
+  const restoreCheckpoint = (): boolean => {
+    const snap = checkpointMgr.get();
+    if (!snap) return false;
+    player.x = snap.spawn.x;
+    player.y = snap.spawn.floor === 1 ? 3.5 : 0;
+    player.z = snap.spawn.z;
+    player.floor = snap.spawn.floor;
+    player.yaw = snap.spawn.yaw;
+    player.crouched = false;
+    player.hp = snap.playerHp;
+    player.alive = true;
+    playerHunched = snap.hunched;
+    mercyDone = snap.mercyDone;
+    built.setMercyQuiet(mercyDone);
+
+    droneCtrl.reset();
+    loadoutCtrl.restoreSnapshot(snap.loadout);
+    activeTool = loadoutCtrl.getDefaultTool();
+    empCtrl.restoreState(snap.empCharges, snap.empMaxCharges);
+    smokeSystem.restoreCharges(snap.smokeCharges, snap.smokeMaxCharges);
+    objectiveCtrl.restoreSnapshot(snap.objectives);
+    breachManager.restoreSnapshot(snap.breaches);
+    for (const b of breachManager.breaches) {
+      built.setBreachWallOpen(b.def.wallId, b.state === 'open');
+    }
+    for (const d of compound.lockedDoors ?? []) {
+      built.setDoorUnlocked(d.id, godMode || objectiveCtrl.isDoorUnlocked(d.id));
+    }
+    rebuildNav();
+    guardManager.restoreSnapshot(snap.guards);
+    bodyManager.restoreSnapshot(snap.bodies);
+    cameraManager.restoreSnapshot({
+      cameras: snap.cameras,
+      disabledTerminalIds: snap.disabledTerminalIds,
+    });
+    searchlightManager.restoreSnapshot(snap.searchlights);
+    breakerManager.restoreSabotagedIds(snap.sabotagedBreakerIds);
+    built.resetDynamicProps();
+    for (const bid of snap.sabotagedBreakerIds) {
+      const def = compound.breakers?.find((b) => b.id === bid);
+      if (def) {
+        built.setBreakerSabotaged(def.propId, true);
+        for (const lid of def.lightIds) built.setLightPowered(lid, false);
+      }
+    }
+    footprintManager.reset();
+    combatVfx.reset();
+    lureSystem.reset();
+    smokeVisuals.reset();
+    focusCtrl.reset();
+    impactFeel.reset();
+    postProcessing.setImpactEffects(0, 0);
+    runStats.restoreSnapshot(snap.runStats);
+    hitFlash = 0;
+    focusBlend = 0;
+    aimingLure = false;
+    compoundAlert = 'Patrol';
+    cameraRig.clearTrauma();
+    cameraRig.snapTo(player.x, player.y, player.z);
+    applyCutawaysForFocus(player.x, player.y, player.z, player.floor, true, 0);
+    showToast('RESPAWNED AT CHECKPOINT 1', 'info', 2.4);
+    return true;
   };
 
   const resetInfiltration = () => {
@@ -572,8 +739,20 @@ export function createGameEngine(
     player.floor = compound.spawn.floor;
     player.yaw = compound.spawn.yaw;
     player.crouched = false;
-    player.hp = MAX_PLAYER_HP;
+    player.hp = compound.startingHp ?? MAX_PLAYER_HP;
     player.alive = true;
+    playerHunched = Boolean(compound.startsHunched);
+    mercyDone = false;
+    mercyDialoguePlayed = false;
+    built.setMercyQuiet(false);
+    checkpointMgr.clear();
+    droneCtrl.reset();
+    footprintManager.reset();
+    breachManager.reset();
+    for (const b of breachManager.breaches) {
+      built.setBreachWallOpen(b.def.wallId, false);
+    }
+    searchlightManager.reset();
     focusBlend = 0;
     lastFocusDepleted = false;
     hitFlash = 0;
@@ -636,6 +815,7 @@ export function createGameEngine(
     for (const door of compound.lockedDoors ?? []) {
       built.setDoorUnlocked(door.id, godMode);
     }
+    rebuildNav();
 
     // Roll a fresh random Keyholder (excluding Security Room guard)
     const keyholderId = objectiveCtrl.reset(guardManager.guards);
@@ -880,8 +1060,72 @@ export function createGameEngine(
           impactFeel.triggerTakedown();
           cameraRig.addTrauma(0.24);
           cameraRig.punchZoom(0.26);
-          bodyManager.spawnBody(neutralized);
+          bodyManager.spawnBody(neutralized, 'takedown');
           handleGuardNeutralized(neutralized);
+        }
+        break;
+      }
+      case 'mercy': {
+        if (!mercyDone) {
+          mercyDone = true;
+          built.setMercyQuiet(true);
+          audio.playMercyHush();
+          showToast('REST EASY', 'info', 2.8);
+        }
+        break;
+      }
+      case 'pickupTool': {
+        const tool = compound.tools?.find((t) => t.id === currentPrompt!.targetId);
+        const ev = loadoutCtrl.collectTool(currentPrompt.targetId);
+        if (ev && tool) {
+          hud.pushPickupFeed(ev);
+          weaponHudTimer = 4.0;
+          if (tool.kind === 'firstAid') {
+            player.hp = MAX_PLAYER_HP;
+            playerHunched = false;
+            audio.playFirstAidHeal();
+            showToast('FIRST-AID KIT · FULL HEALTH RESTORED', 'info', 2.8);
+          } else if (tool.kind === 'signature9mm') {
+            audio.playAmmoPickup();
+            activeTool = 'silenced9mm';
+            dialogueCtrl.enqueueStory(getArmoryRecoveryLines(player.hp >= MAX_PLAYER_HP));
+            if (compound.checkpoint?.triggerToolId === tool.id) {
+              captureArmoryCheckpoint();
+            }
+          } else if (tool.kind === 'gadgetCrate') {
+            audio.playAmmoPickup();
+            empCtrl.addCharges(1);
+            smokeSystem.addCharges(2);
+            showToast('OIS CRATE · +1 EMP DART & +2 SMOKE', 'info', 3.0);
+          } else if (tool.kind === 'reconDrone') {
+            audio.playAmmoPickup();
+            showToast('RECON DRONE · PRESS [5] TO DEPLOY', 'info', 3.2);
+          } else if (tool.kind === 'sniper') {
+            audio.playAmmoPickup();
+            activeTool = 'sniper';
+            showToast('SUPPRESSED SNIPER (3 RDS) · [6]', 'info', 3.2);
+          } else {
+            audio.playAmmoPickup();
+          }
+        }
+        break;
+      }
+      case 'breachFence': {
+        const b = breachManager.breaches.find((r) => r.def.id === currentPrompt!.targetId);
+        if (!b) break;
+        if (b.def.kind === 'wireCut') {
+          if (breachManager.triggerWireCut(b.def.id)) {
+            built.setBreachWallOpen(b.def.wallId, true);
+            rebuildNav();
+            audio.playWireSnip();
+            showToast('FENCE CUT · SILENT BREACH OPEN', 'info', 2.6);
+          }
+        } else if (b.def.kind === 'propane') {
+          if (breachManager.startPropaneFuse(b.def.id)) {
+            audio.playLighterFlick();
+            audio.playFuseSizzle();
+            showToast('PROPANE FUSE LIT · STAND BACK (2.5s)', 'warn', 2.4);
+          }
         }
         break;
       }
@@ -892,6 +1136,7 @@ export function createGameEngine(
           for (const lightId of res.lightIds) {
             built.setLightPowered(lightId, false);
           }
+          searchlightManager.disableByBreaker(res.breaker.id);
           const camsKilled =
             res.cameraIds.length > 0
               ? cameraManager.disableCameras(res.cameraIds)
@@ -932,14 +1177,22 @@ export function createGameEngine(
         break;
       }
       case 'pickupBriefcase': {
-        if (objectiveCtrl.pickupBriefcase()) {
+        const isMulti = Boolean(compound.objectives && compound.objectives.length > 0);
+        const picked = isMulti
+          ? objectiveCtrl.pickupObjective(currentPrompt.targetId)
+          : objectiveCtrl.pickupBriefcase();
+        if (picked) {
           audio.playBriefcasePickup();
-          const vaultLines = getVaultPickupLines(compound.id);
-          if (vaultLines.length > 0) {
-            dialogueCtrl.enqueueStory(vaultLines);
+          const objLines = isMulti
+            ? getObjectivePickupLines(compound.id, currentPrompt.targetId)
+            : getVaultPickupLines(compound.id);
+          if (objLines.length > 0) {
+            dialogueCtrl.enqueueStory(objLines);
           }
           showToast(
-            `BRIEFCASE SECURED · EXTRACT AT ${compound.extractionLabel ?? 'VAN'}`,
+            objectiveCtrl.allObjectivesSecured
+              ? `INTEL SECURED · EXTRACT AT ${compound.extractionLabel ?? 'VAN'}`
+              : `INTEL SECURED · ${objectiveCtrl.getObjectiveBanner()}`,
             'info',
             3.8,
           );
@@ -949,29 +1202,31 @@ export function createGameEngine(
       case 'disableTerminal': {
         const term = compound.terminalLinks.find((t) => t.id === currentPrompt!.targetId);
         const count = cameraManager.disableTerminal(currentPrompt.targetId);
+        const slOff = searchlightManager.disableByTerminal(currentPrompt.targetId);
         const newlyUnlocked = term?.doorIds?.length
           ? objectiveCtrl.unlockDoors(term.doorIds)
           : [];
         for (const doorId of newlyUnlocked) {
           built.setDoorUnlocked(doorId, true);
         }
+        if (newlyUnlocked.length > 0) rebuildNav();
         audio.playTerminalDisable();
         runStats.recordTerminalDisabled(count);
         if (newlyUnlocked.length > 0) {
           audio.playKeyUnlock();
           showToast(
-            `SECURITY HUB · ${count} CAMERAS OFF & DOCK UNLOCKED`,
+            `SECURITY HUB · ${count} CAMERAS, ${slOff.length} LIGHTS OFF & GATE UNLOCKED`,
             'info',
             3.8,
           );
-        } else if (count > 0) {
+        } else if (count > 0 || slOff.length > 0) {
           showToast(
-            `SECURITY TERMINAL · ${count} CAMERAS DISABLED`,
+            `TERMINAL · ${count} CAMERAS & ${slOff.length} SEARCHLIGHT OFF`,
             'info',
             3.4,
           );
         } else {
-          showToast('SECURITY TERMINAL · CAMERAS OFFLINE', 'info', 2.4);
+          showToast('SECURITY TERMINAL · OFFLINE', 'info', 2.4);
         }
         break;
       }
@@ -1052,9 +1307,11 @@ export function createGameEngine(
       return;
     }
 
-    if (activeTool === 'unarmed') {
-      weaponHudTimer = 3.5;
-      showToast('UNARMED · USE [E] TAKEDOWN', 'warn', 1.6);
+    if (activeTool === 'unarmed' || activeTool === 'drone') {
+      if (activeTool === 'unarmed') {
+        weaponHudTimer = 3.5;
+        showToast('UNARMED · USE [E] TAKEDOWN', 'warn', 1.6);
+      }
       return;
     }
 
@@ -1066,7 +1323,11 @@ export function createGameEngine(
       if (ammoAttempt.reason === 'empty') {
         audio.playDryFire();
         showToast(
-          ammoAttempt.weapon === 'silenced9mm' ? 'OUT OF 9MM AMMO' : 'OUT OF .45 AMMO',
+          ammoAttempt.weapon === 'sniper'
+            ? 'OUT OF SNIPER AMMO'
+            : ammoAttempt.weapon === 'silenced9mm'
+              ? 'OUT OF 9MM AMMO'
+              : 'OUT OF .45 AMMO',
           'warn',
           1.6,
         );
@@ -1082,6 +1343,7 @@ export function createGameEngine(
     }
 
     const is45 = ammoAttempt.weapon === 'loud45';
+    const isSniper = ammoAttempt.weapon === 'sniper';
     const shot = combatCtrl.fire(
       player.x,
       player.y,
@@ -1092,15 +1354,21 @@ export function createGameEngine(
       built.colliders,
       guardManager.guards,
       cameraManager.cameras,
-      undefined,
+      isSniper ? SNIPER_MAX_RANGE : undefined,
       ammoAttempt.noiseRadius,
-      is45 ? GUARD_HIT_RADIUS_45 : GUARD_HIT_RADIUS_9MM,
+      isSniper ? SNIPER_GUARD_HIT_RADIUS : is45 ? GUARD_HIT_RADIUS_45 : GUARD_HIT_RADIUS_9MM,
+      isSniper ? SNIPER_COOLDOWN_SEC : undefined,
     );
     if (!shot.fired) return;
 
     weaponHudTimer = 3.5;
     runStats.recordShotFired();
-    if (ammoAttempt.suppressed) {
+    if (isSniper) {
+      audio.playSniperShot();
+      cameraRig.addTrauma(0.32);
+      cameraRig.punchZoom(0.24);
+      combatVfx.spawnMuzzleFlash(shot.fromX, shot.fromY, shot.fromZ, player.yaw, false);
+    } else if (ammoAttempt.suppressed) {
       audio.playSilencedShot();
       cameraRig.addTrauma(is45 ? 0.26 : 0.14);
       if (is45) cameraRig.punchZoom(0.18);
@@ -1130,6 +1398,11 @@ export function createGameEngine(
     if (shot.hitKind === 'cover') {
       audio.playBulletImpact('wall');
       combatVfx.spawnImpactSparks(shot.toX, shot.toY, shot.toZ, player.yaw, 'wall');
+      const hitPropane = breachManager.hitByBullet(shot.toX, shot.toZ, player.floor);
+      if (hitPropane) {
+        audio.playFuseSizzle();
+        showToast('PROPANE TANK IGNITED · STAND BACK (2.5s)', 'warn', 2.4);
+      }
     } else if (shot.hitKind === 'guard' || shot.hitKind === 'camera') {
       audio.playBulletImpact(shot.hitKind);
       if (shot.hitKind === 'camera') {
@@ -1175,7 +1448,7 @@ export function createGameEngine(
 
     if (shot.hitKind === 'guard' && shot.targetId) {
       const dmg = guardManager.damageGuard(shot.targetId, player.x, player.z, {
-        lethalOneShot: is45,
+        lethalOneShot: is45 || isSniper,
       });
       // Visual-only directional blood splatter (rain washes away; not Evidence)
       combatVfx.spawnBloodSplatter(
@@ -1189,11 +1462,12 @@ export function createGameEngine(
         dmg.neutralized,
       );
       if (dmg.neutralized && dmg.guard) {
-        impactFeel.triggerGunKill(is45);
-        cameraRig.addTrauma(is45 ? 0.34 : 0.16);
-        cameraRig.punchZoom(is45 ? 0.38 : 0.22);
-        audio.playKillConfirm(is45);
-        bodyManager.spawnBody(dmg.guard);
+        const heavyImpact = is45 || isSniper;
+        impactFeel.triggerGunKill(heavyImpact);
+        cameraRig.addTrauma(heavyImpact ? 0.34 : 0.16);
+        cameraRig.punchZoom(heavyImpact ? 0.38 : 0.22);
+        audio.playKillConfirm(heavyImpact);
+        bodyManager.spawnBody(dmg.guard, isSniper ? 'sniper' : is45 ? '45' : '9mm');
         handleGuardNeutralized(dmg.guard);
       }
     } else if (shot.hitKind === 'camera' && shot.targetId) {
@@ -1345,13 +1619,23 @@ export function createGameEngine(
       return;
     }
 
-    // Single-tap R resets immediately when Downed or Extracted
+    // Single-tap R restores Checkpoint 1 when Downed (if active), or full reset
     if (code === 'KeyR' && !e.repeat && (!player.alive || objectiveCtrl.extracted)) {
-      resetInfiltration();
+      if (!player.alive && checkpointMgr.hasCheckpoint()) {
+        restoreCheckpoint();
+      } else {
+        resetInfiltration();
+      }
       return;
     }
 
     if (code === 'Escape') {
+      if (droneCtrl.state.active) {
+        droneCtrl.exit();
+        activeTool = loadoutCtrl.getDefaultTool();
+        audio.playDroneToggle(false);
+        return;
+      }
       if (aimingLure || activeTool === 'smoke') {
         aimingLure = false;
         if (activeTool === 'smoke') activeTool = loadoutCtrl.getDefaultTool();
@@ -1365,6 +1649,35 @@ export function createGameEngine(
     }
 
     if (player.alive && !objectiveCtrl.extracted && !cameraRig.isIntroActive()) {
+      if (code === 'Digit5' && !e.repeat) {
+        if (loadoutCtrl.getSnapshot().hasReconDrone) {
+          if (droneCtrl.state.active) {
+            droneCtrl.exit();
+            activeTool = loadoutCtrl.getDefaultTool();
+            audio.playDroneToggle(false);
+          } else {
+            player.crouched = true;
+            aimingLure = false;
+            droneCtrl.enter(player.x, player.z, player.yaw);
+            activeTool = 'drone';
+            audio.playDroneToggle(true);
+            weaponHudTimer = 3.5;
+          }
+        }
+        return;
+      }
+      if (code === 'Digit6' && !e.repeat) {
+        if (loadoutCtrl.getSnapshot().hasSniper) {
+          if (droneCtrl.state.active) {
+            droneCtrl.exit();
+            audio.playDroneToggle(false);
+          }
+          activeTool = 'sniper';
+          aimingLure = false;
+          weaponHudTimer = 3.5;
+        }
+        return;
+      }
       if (code === 'Digit1' && !e.repeat) {
         activeTool = loadoutCtrl.toggleOrSelectPrimaryFirearm(activeTool);
         weaponHudTimer = 3.5;
@@ -1554,7 +1867,25 @@ export function createGameEngine(
   const step = (dt: number) => {
     elapsedTime += dt;
     built.updateLights(elapsedTime);
-    atmosphere.update(player.x, player.z, dt);
+    if (
+      compound.theme !== 'alpineSnow' ||
+      storyIntroActive ||
+      m1OutroActive ||
+      betrayalCutscene.state.active ||
+      loreModal.isOpen() ||
+      pauseModal.isOpen() ||
+      settingsModal.isOpen() ||
+      cameraRig.isIntroActive()
+    ) {
+      atmosphere.update(
+        player.x,
+        player.z,
+        dt,
+        compound.theme === 'alpineSnow'
+          ? [{ x: player.x, y: player.y + 1.4, z: player.z, yaw: player.yaw, cold: true }]
+          : undefined,
+      );
+    }
 
     // 0. Toast fade timer (unscaled dt)
     if (toastTimer > 0) {
@@ -1997,7 +2328,16 @@ export function createGameEngine(
     const staminaState = staminaCtrl.update(wantSprint, hasMoveInput, simDt);
     const isSprinting = staminaState.sprinting && hasMoveInput && playable && !isDragging;
 
-    if (playable && hasMoveInput) {
+    if (hasMoveInput && droneCtrl.state.active && playable) {
+      const { forward, right } = cameraRig.getBasisXZ();
+      let dx = forward.x * inputForward + right.x * inputRight;
+      let dz = forward.z * inputForward + right.z * inputRight;
+      droneCtrl.update(dt, dx, dz, player.x, player.z);
+    } else if (droneCtrl.state.active) {
+      droneCtrl.update(dt, 0, 0, player.x, player.z);
+    }
+
+    if (playable && hasMoveInput && !droneCtrl.state.active) {
       const { forward, right } = cameraRig.getBasisXZ();
       let mx = forward.x * inputForward + right.x * inputRight;
       let mz = forward.z * inputForward + right.z * inputRight;
@@ -2043,9 +2383,9 @@ export function createGameEngine(
       player.floor = elev.floor;
     }
 
-    // Update dragged body physics behind player
+    // Update dragged body physics behind player + global .45 blood drag trails
     if (isDragging) {
-      bodyManager.updateDrag(
+      const trailSegs = bodyManager.updateDrag(
         player.x,
         player.y,
         player.z,
@@ -2055,6 +2395,42 @@ export function createGameEngine(
         compound.bounds,
         simDt,
       );
+      const persistInSnow = compound.theme === 'alpineSnow';
+      for (const seg of trailSegs) {
+        combatVfx.spawnBloodDragStreak(
+          seg.x,
+          seg.y,
+          seg.z,
+          seg.dirX,
+          seg.dirZ,
+          seg.floor,
+          persistInSnow,
+        );
+      }
+    }
+
+    // Update propane breach fuses & detonations
+    const detonations = breachManager.update(simDt);
+    for (const det of detonations) {
+      built.setBreachWallOpen(det.wallId, true);
+      rebuildNav();
+      audio.playSmallExplosion();
+      cameraRig.addTrauma(0.55);
+      combatVfx.spawnImpactSparks(det.x, 1.0, det.z, 0, 'wall');
+      lureSystem.spawnSoundRing(
+        det.x,
+        0.08,
+        det.z,
+        det.floor,
+        det.maskedByRange ? 6.5 : det.noiseRadius,
+        'gunshot',
+      );
+      if (!det.maskedByRange) {
+        guardManager.notifyNoise(det.x, det.z, det.floor, det.noiseRadius);
+        showToast('BREACH EXPLOSION · GUARDS ALERTED', 'alert', 3.0);
+      } else {
+        showToast('BREACH OPEN · RANGE MASKED BLAST', 'info', 3.0);
+      }
     }
 
     // Check extraction once briefcase is secured
@@ -2127,6 +2503,62 @@ export function createGameEngine(
       dragScrapeTimer = 0.14;
     }
 
+    // 3-tier snow footprint recording (crouch=none, walk=14s fade, sprint=permanent)
+    if (playable && playerMoving && !droneCtrl.state.active) {
+      const surf = detectPlayerSurface(player.x, player.z, player.y, player.floor, compound);
+      const stance = isSprinting ? 'sprint' : player.crouched ? 'crouch' : 'walk';
+      footprintManager.recordPlayerStep(
+        player.x,
+        player.z,
+        player.yaw,
+        player.floor,
+        stance,
+        surf === 'snow',
+      );
+    }
+    if (compound.theme === 'alpineSnow') {
+      for (const g of guardManager.guards) {
+        if (!g.alive) continue;
+        const surf = detectPlayerSurface(g.x, g.z, g.y, g.floor, compound);
+        footprintManager.recordGuardStep(g.id, g.x, g.z, g.yaw, g.floor, surf === 'snow');
+      }
+      footprintManager.update(simDt);
+      atmosphere.syncFootprints(footprintManager.getAllPrints(), getCutawayOpacityAt);
+      if (simDt > 0) {
+        guardManager.checkFootprints(
+          footprintManager.getDetectablePlayerPrints(),
+          smokeSystem.getOccluders(),
+        );
+      }
+    }
+
+    // Active sweeping white searchlights
+    const slStep = searchlightManager.update(
+      simDt,
+      {
+        x: player.x,
+        z: player.z,
+        floor: player.floor,
+        alive: playable && !godMode,
+        crouched: player.crouched,
+      },
+      smokeSystem.getOccluders(),
+    );
+    for (const ev of slStep.dispatchEvents) {
+      if (ev.alert) {
+        const nearest = guardManager.dispatchNearestGuardTo(ev.x, ev.z, ev.floor, 26);
+        if (nearest) {
+          guardManager.dispatchGuard(nearest.id, ev.x, ev.z, true, ev.floor);
+        }
+        showToast('SEARCHLIGHT LOCK · HOSTILES ALERTED', 'alert', 3.0);
+      } else {
+        guardManager.dispatchNearestGuardTo(ev.x, ev.z, ev.floor, 22);
+        showToast('SEARCHLIGHT SWEEP · MOVE TO COVER', 'warn', 2.2);
+      }
+    }
+    searchlightVisual.update(searchlightManager.lights);
+    droneVisual.update(droneCtrl.state, dt);
+
     // Subtle acoustic ripple rings radiating off feet while sprinting
     if (isSprinting && playerMoving) {
       sprintRippleTimer -= simDt;
@@ -2148,7 +2580,7 @@ export function createGameEngine(
     // 5. Mouse aim, live suppressed-pistol aim laser & subtle camera look-lead
     let leadX = 0;
     let leadZ = 0;
-    if (hasMouseInput && playable) {
+    if (hasMouseInput && playable && !droneCtrl.state.active) {
       const aim = cameraRig.getAimPoint(mouseNdcX, mouseNdcY, player.y);
       if (aim) {
         const dx = aim.x - player.x;
@@ -2156,7 +2588,10 @@ export function createGameEngine(
         const dist = Math.hypot(dx, dz);
         if (dist > 0.08) {
           player.yaw = Math.atan2(dx, dz);
-          const leadScale = Math.min(MAX_AIM_LEAD, dist * 0.14);
+          const isSniperTool = activeTool === 'sniper';
+          const leadScale = isSniperTool
+            ? Math.min(5.5, dist * 0.34)
+            : Math.min(MAX_AIM_LEAD, dist * 0.14);
           leadX = (dx / dist) * leadScale;
           leadZ = (dz / dist) * leadScale;
         }
@@ -2168,12 +2603,17 @@ export function createGameEngine(
       playable &&
       !aimingLure &&
       !isDragging &&
+      !droneCtrl.state.active &&
       smokeSystem.canThrow();
 
     if (
       playable &&
       !aimingLure &&
-      (activeTool === 'silenced9mm' || activeTool === 'loud45' || activeTool === 'emp')
+      !droneCtrl.state.active &&
+      (activeTool === 'silenced9mm' ||
+        activeTool === 'loud45' ||
+        activeTool === 'emp' ||
+        activeTool === 'sniper')
     ) {
       const laser = computeAimLaser(
         player.x,
@@ -2185,8 +2625,16 @@ export function createGameEngine(
         built.colliders,
         guardManager.guards,
         cameraManager.cameras,
-        activeTool === 'emp' ? EMP_DART_MAX_RANGE : undefined,
-        activeTool === 'loud45' ? GUARD_HIT_RADIUS_45 : GUARD_HIT_RADIUS_9MM,
+        activeTool === 'sniper'
+          ? SNIPER_MAX_RANGE
+          : activeTool === 'emp'
+            ? EMP_DART_MAX_RANGE
+            : undefined,
+        activeTool === 'sniper'
+          ? SNIPER_GUARD_HIT_RADIUS
+          : activeTool === 'loud45'
+            ? GUARD_HIT_RADIUS_45
+            : GUARD_HIT_RADIUS_9MM,
       );
       const laserMode =
         activeTool === 'emp'
@@ -2407,34 +2855,38 @@ export function createGameEngine(
     }
 
     for (const shot of guardResult.shots) {
-      audio.playGuardShot();
-      effectsVisual.spawnTracer(shot);
-      const shooterIdx = guardManager.guards.findIndex((g) => g.id === shot.guardId);
-      const shooter = shooterIdx >= 0 ? guardManager.guards[shooterIdx] : undefined;
-      if (shooterIdx >= 0) {
-        guardVisuals[shooterIdx]?.triggerRecoil();
+      if (!shot.melee) {
+        audio.playGuardShot();
+        effectsVisual.spawnTracer(shot);
+        const shooterIdx = guardManager.guards.findIndex((g) => g.id === shot.guardId);
+        const shooter = shooterIdx >= 0 ? guardManager.guards[shooterIdx] : undefined;
+        if (shooterIdx >= 0) {
+          guardVisuals[shooterIdx]?.triggerRecoil();
+        }
+        const shotYaw =
+          shooter?.yaw ?? Math.atan2(shot.toX - shot.fromX, shot.toZ - shot.fromZ);
+        combatVfx.spawnMuzzleFlash(shot.fromX, shot.fromY, shot.fromZ, shotYaw, true);
+        combatVfx.spawnBrassCasing(
+          shot.fromX,
+          shot.fromY,
+          shot.fromZ,
+          shotYaw,
+          shooter?.y ?? 0,
+        );
+        if (!shot.hitPlayer) {
+          combatVfx.spawnImpactSparks(shot.toX, shot.toY, shot.toZ, shotYaw, 'wall');
+        }
+        lureSystem.spawnSoundRing(
+          shot.fromX,
+          shot.fromY - 1.15,
+          shot.fromZ,
+          shot.floor,
+          shot.noiseRadius,
+          'gunshot',
+        );
+      } else {
+        audio.playTakedown();
       }
-      const shotYaw =
-        shooter?.yaw ?? Math.atan2(shot.toX - shot.fromX, shot.toZ - shot.fromZ);
-      combatVfx.spawnMuzzleFlash(shot.fromX, shot.fromY, shot.fromZ, shotYaw, true);
-      combatVfx.spawnBrassCasing(
-        shot.fromX,
-        shot.fromY,
-        shot.fromZ,
-        shotYaw,
-        shooter?.y ?? 0,
-      );
-      if (!shot.hitPlayer) {
-        combatVfx.spawnImpactSparks(shot.toX, shot.toY, shot.toZ, shotYaw, 'wall');
-      }
-      lureSystem.spawnSoundRing(
-        shot.fromX,
-        shot.fromY - 1.15,
-        shot.fromZ,
-        shot.floor,
-        shot.noiseRadius,
-        'gunshot',
-      );
       if (shot.hitPlayer && playable && !godMode) {
         player.hp = Math.max(0, player.hp - 1);
         hitFlash = 1.0;
@@ -2506,6 +2958,60 @@ export function createGameEngine(
         ? loreMgr.findNearbyLore(player.x, player.z, player.floor)
         : null;
 
+    const loadoutSnap = loadoutCtrl.getSnapshot();
+    const nearbyMercy =
+      playable &&
+      !isDragging &&
+      !mercyDone &&
+      compound.mercyNpc &&
+      compound.mercyNpc.floor === player.floor &&
+      Math.hypot(player.x - compound.mercyNpc.x, player.z - compound.mercyNpc.z) <= 2.4
+        ? { id: compound.mercyNpc.id, label: compound.mercyNpc.label }
+        : null;
+    const nearbyTool =
+      playable && !isDragging
+        ? loadoutCtrl.findInteractableTool(player.x, player.z, player.floor)
+        : null;
+    const nearbyBreach =
+      playable && !isDragging
+        ? breachManager.findInteractableBreach(player.x, player.z, player.floor, {
+            hasWireCutters: loadoutSnap.hasWireCutters,
+            hasLighter: loadoutSnap.hasLighter,
+          })
+        : null;
+
+    // Trigger Cell 4 dying Ghost whisper & Firing Range no-lighter hint once on proximity
+    if (playable && nearbyMercy && !mercyDialoguePlayed && !dialogueCtrl.isStoryActive() && compound.mercyNpc) {
+      mercyDialoguePlayed = true;
+      dialogueCtrl.playAmbient(
+        compound.mercyNpc.lines.map((l, i) => ({
+          id: `mercy-line-${i}`,
+          speaker: l.speaker,
+          voice: l.voice,
+          text: l.text,
+          anchor: {
+            kind: 'world' as const,
+            x: compound.mercyNpc!.x,
+            y: (compound.mercyNpc!.floor === 1 ? 3.5 : 0) + 1.4,
+            z: compound.mercyNpc!.z,
+          },
+          tone: l.tone ?? 'whisper',
+          holdSec: l.holdSec ?? 3.0,
+        })),
+        'mercy-cell-4',
+      );
+    }
+    if (
+      playable &&
+      nearbyBreach &&
+      nearbyBreach.kind === 'propane' &&
+      !nearbyBreach.actionable &&
+      !dialogueCtrl.isStoryActive() &&
+      !dialogueCtrl.isAmbientActive()
+    ) {
+      dialogueCtrl.playAmbient(getFiringRangeNoLighterLines(), 'range-no-lighter');
+    }
+
     currentPrompt = playable
       ? objectiveCtrl.resolveInteractPrompt({
           playerX: player.x,
@@ -2515,6 +3021,9 @@ export function createGameEngine(
           availableHidingSpot,
           takedownTarget,
           draggableBody,
+          nearbyMercy,
+          nearbyTool,
+          nearbyBreach,
           nearbyAmmoBox,
           nearbySuppressor,
           interactableBreaker,
@@ -2573,16 +3082,25 @@ export function createGameEngine(
         insideBuildingName = building.name;
       }
     }
+    const camFocusX = droneCtrl.state.active ? droneCtrl.state.x : player.x;
+    const camFocusZ = droneCtrl.state.active ? droneCtrl.state.z : player.z;
+    const camFocusY = droneCtrl.state.active ? 0 : player.y;
     const warehouseUpperOpacity = applyCutawaysForFocus(
-      player.x,
-      player.y,
-      player.z,
-      player.floor,
+      camFocusX,
+      camFocusY,
+      camFocusZ,
+      droneCtrl.state.active ? 0 : player.floor,
       false,
       dt,
     );
 
     // 11. Sync visuals, camera, and HUD
+    const weaponVis: PlayerWeaponVisual =
+      activeTool === 'sniper'
+        ? 'sniper'
+        : activeTool === 'unarmed' || activeTool === 'drone' || (!loadoutSnap.hasSilenced9mm && !loadoutSnap.hasLoud45)
+          ? 'none'
+          : 'pistol';
     playerMesh.setState(
       player.x,
       player.y,
@@ -2591,8 +3109,34 @@ export function createGameEngine(
       player.crouched || !player.alive,
       simDt,
       isDragging,
-      playerMoving,
+      playerMoving && !droneCtrl.state.active,
+      playerHunched,
+      weaponVis,
     );
+
+    if (compound.theme === 'alpineSnow') {
+      const breathSources = [
+        {
+          x: player.x,
+          y: player.y + (player.crouched ? 1.15 : 1.48),
+          z: player.z,
+          yaw: player.yaw,
+          cold: insideBuildingName === null || insideBuildingName === 'Cold Block',
+        },
+      ];
+      for (const g of guardManager.guards) {
+        if (!g.alive) continue;
+        if (Math.hypot(g.x - player.x, g.z - player.z) > 22) continue;
+        breathSources.push({
+          x: g.x,
+          y: g.y + 1.48,
+          z: g.z,
+          yaw: g.yaw,
+          cold: true,
+        });
+      }
+      atmosphere.update(camFocusX, camFocusZ, dt, breathSources);
+    }
 
     const effectiveFocus = computeEffectiveFocusBlend(
       focusBlend,
@@ -2677,11 +3221,20 @@ export function createGameEngine(
       compound.props,
     );
 
+    let nearestRangeDist = Infinity;
+    for (const z of compound.acousticMaskZones ?? []) {
+      if (z.kind !== 'firingRange') continue;
+      const d = Math.hypot(player.x - z.x, player.z - z.z);
+      if (d < nearestRangeDist) nearestRangeDist = d;
+    }
+
     audio.update({
       insideBuilding: insideBuildingName !== null,
       terminalDistance: nearestTermDist,
       terminalDisabled: anyTermDisabled,
       generatorDistance: nearestGenDist,
+      firingRangeDistance: nearestRangeDist,
+      alpineSnow: compound.theme === 'alpineSnow',
       focusBlend,
       escalation: compoundAlert,
       globalAlarmActive: globalAlarmOn,
@@ -2701,14 +3254,26 @@ export function createGameEngine(
       getSpotCount: bodyManager.getSpotCount,
       isKeyPickedUp: objectiveCtrl.isKeyPickedUp,
       isLoreRead: loreMgr.isRead,
+      isObjectiveSecured: objectiveCtrl.isObjectiveSecured,
       dt,
     });
+
+    const fusingBreaches = breachManager.breaches
+      .filter((b) => b.state === 'fusing')
+      .map((b) => ({
+        id: b.def.id,
+        x: b.def.x,
+        z: b.def.z,
+        floor: b.def.floor,
+        fuseRemaining: b.fuseRemaining,
+      }));
 
     lootVisuals.update({
       loadout: loadoutCtrl,
       focusBlend,
       playerFloor: player.floor,
       getCutawayOpacity: getCutawayOpacityAt,
+      fusingBreaches,
       dt,
     });
 
@@ -2729,7 +3294,15 @@ export function createGameEngine(
       simDt,
     );
 
-    cameraRig.update(player.x, player.y, player.z, dt, leadX, leadZ, focusBlend);
+    cameraRig.update(
+      camFocusX,
+      camFocusY,
+      camFocusZ,
+      dt,
+      droneCtrl.state.active ? 0 : leadX,
+      droneCtrl.state.active ? 0 : leadZ,
+      droneCtrl.state.active ? 0 : focusBlend,
+    );
 
     let currentLocationName = 'EXTERIOR';
     if (insideBuildingName) {
@@ -2845,6 +3418,8 @@ export function createGameEngine(
       effectsVisual.dispose();
       combatVfx.dispose();
       smokeVisuals.dispose();
+      searchlightVisual.dispose();
+      droneVisual.dispose();
       dialogueOverlay.dispose();
       loreModal.dispose();
       cutsceneOverlay.dispose();

@@ -96,6 +96,15 @@ export interface CameraManager {
   disableTerminal(terminalId: string): number;
   disableCameras(cameraIds: readonly string[]): number;
   isTerminalDisabled(terminalId: string): boolean;
+  getDisabledTerminalIds(): string[];
+  getSnapshot(): {
+    cameras: { id: string; state: CameraState }[];
+    disabledTerminalIds: string[];
+  };
+  restoreSnapshot(snap: {
+    cameras: readonly { id: string; state: CameraState }[];
+    disabledTerminalIds: readonly string[];
+  }): void;
   getBrokenCameraEvidence(): EvidenceItem[];
 }
 
@@ -449,6 +458,32 @@ export function createCameraManager(
 
     isTerminalDisabled(terminalId: string): boolean {
       return disabledTerminals.has(terminalId);
+    },
+
+    getDisabledTerminalIds(): string[] {
+      return Array.from(disabledTerminals);
+    },
+
+    getSnapshot() {
+      return {
+        cameras: cameras.map((c) => ({ id: c.id, state: c.state })),
+        disabledTerminalIds: Array.from(disabledTerminals),
+      };
+    },
+
+    restoreSnapshot(snap) {
+      disabledTerminals.clear();
+      for (const id of snap.disabledTerminalIds) disabledTerminals.add(id);
+      const byId = new Map(snap.cameras.map((c) => [c.id, c.state]));
+      for (const cam of cameras) {
+        cam.state = byId.get(cam.id) ?? 'Active';
+        cam.awareness = 0;
+        cam.alarmTimer = 0;
+        cam.calloutTimer = 0;
+        cam.localAlarmPulseTimer = 0;
+        cam.trackingPlayer = false;
+        cam.lastSpottedPos = null;
+      }
     },
 
     getBrokenCameraEvidence(): EvidenceItem[] {

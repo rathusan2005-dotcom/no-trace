@@ -29,6 +29,8 @@ export interface BreakerManager {
   isSabotaged(breakerId: string): boolean;
   isLightSabotaged(lightId: string): boolean;
   computeDarknessSightMult(x: number, z: number): number;
+  getSabotagedIds(): string[];
+  restoreSabotagedIds(ids: readonly string[]): void;
   reset(): void;
 }
 
@@ -105,6 +107,21 @@ export function createBreakerManager(
         }
       }
       return 1.0;
+    },
+
+    getSabotagedIds(): string[] {
+      return Array.from(sabotagedBreakers);
+    },
+
+    restoreSabotagedIds(ids: readonly string[]): void {
+      sabotagedBreakers.clear();
+      sabotagedLights.clear();
+      for (const id of ids) {
+        const def = breakers.find((b) => b.id === id);
+        if (!def) continue;
+        sabotagedBreakers.add(id);
+        for (const lid of def.lightIds) sabotagedLights.add(lid);
+      }
     },
 
     reset(): void {
