@@ -12,7 +12,8 @@ export const EMP_DART_MAX_RANGE = 16.0;
 export const EMP_DART_COOLDOWN_SEC = 0.45;
 export const EMP_SHOT_NOISE_RADIUS = 1.6;
 
-const GUARD_HIT_RADIUS = 0.45;
+export const GUARD_HIT_RADIUS_9MM = 0.45;
+export const GUARD_HIT_RADIUS_45 = 0.56;
 const CAMERA_HIT_RADIUS = 0.55;
 
 export interface ShootableCamera {
@@ -59,6 +60,8 @@ export interface CombatController {
     guards: readonly GuardRuntime[],
     cameras: readonly ShootableCamera[],
     maxRange?: number,
+    shotNoiseRadius?: number,
+    guardHitRadius?: number,
   ): PistolFireResult;
 }
 
@@ -101,6 +104,7 @@ export function computeAimLaser(
   guards: readonly GuardRuntime[],
   cameras: readonly ShootableCamera[],
   maxRange = PISTOL_MAX_RANGE,
+  guardHitRadius = GUARD_HIT_RADIUS_9MM,
 ): AimLaserResult {
   const dx = Math.sin(yaw);
   const dz = Math.cos(yaw);
@@ -137,7 +141,7 @@ export function computeAimLaser(
       bestDist,
       g.x,
       g.z,
-      GUARD_HIT_RADIUS,
+      guardHitRadius,
     );
     if (t !== null && t < bestDist) {
       bestDist = t;
@@ -225,6 +229,8 @@ export function createCombatController(): CombatController {
       guards,
       cameras,
       maxRange = PISTOL_MAX_RANGE,
+      shotNoiseRadius = PISTOL_SHOT_NOISE_RADIUS,
+      guardHitRadius = GUARD_HIT_RADIUS_9MM,
     ): PistolFireResult {
       const laser = computeAimLaser(
         originX,
@@ -237,6 +243,7 @@ export function createCombatController(): CombatController {
         guards,
         cameras,
         maxRange,
+        guardHitRadius,
       );
 
       if (cooldown > 0) {
@@ -252,7 +259,7 @@ export function createCombatController(): CombatController {
       return {
         ...laser,
         fired: true,
-        shotNoiseRadius: PISTOL_SHOT_NOISE_RADIUS,
+        shotNoiseRadius,
         impactNoiseRadius: laser.hitKind === 'cover' ? PISTOL_IMPACT_NOISE_RADIUS : 0,
       };
     },

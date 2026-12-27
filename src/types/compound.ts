@@ -352,6 +352,30 @@ export interface OverheardDialogueDef {
   lines: OverheardLineDef[];
 }
 
+export type AmmoCaliber = '9mm' | '45';
+
+export interface AmmoBoxDef {
+  id: string;
+  x: number;
+  z: number;
+  floor: FloorLevel;
+  caliber: AmmoCaliber;
+  amount: number;
+  label?: string;
+  buildingId?: string;
+}
+
+export interface SuppressorPickupDef {
+  id: string;
+  x: number;
+  z: number;
+  floor: FloorLevel;
+  label?: string;
+  buildingId?: string;
+  /** When true, only spawns when the compound starts unarmed (e.g. ?unarmed=1 playtest). */
+  onlyWhenUnarmed?: boolean;
+}
+
 export interface CompoundData {
   id: string;
   name: string;
@@ -376,7 +400,15 @@ export interface CompoundData {
   extractionLabel?: string;
   objective: ObjectiveDef | null;
   extraction: ExtractionDef | null;
-  loadout?: { empDarts?: number; smokeCanisters?: number };
+  loadout?: {
+    empDarts?: number;
+    smokeCanisters?: number;
+    startsUnarmed?: boolean;
+    silencedAmmo?: number;
+    loudAmmo?: number;
+  };
+  ammoBoxes?: AmmoBoxDef[];
+  suppressorPickups?: SuppressorPickupDef[];
   loreItems?: LoreItemDef[];
   overheardDialogues?: OverheardDialogueDef[];
 }

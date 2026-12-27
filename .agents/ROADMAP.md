@@ -49,9 +49,12 @@
   - *Escapists*-style intro & outro mini-cutscene sequences (camera focus + timed text + audio beats)
   - **Mission 2 betrayal beat:** extraction van silhouette/rain, slow garble, plastic-bag crinkle + CRT static transition, `STATUS: GHOST` → red stamped **`ERASED.`**
   - Minimalist campaign dossier / mission select shell (progression + `localStorage` best rating/time per mission)
-- [ ] **v2.0.0 BETA 6 — Loot, Ammo & Loadout System**
-  - Weapon slots (pick between silenced / unsilenced weapons), limited ammo & lootable ammo boxes/guard drops
-  - `startsUnarmed` flag + loud unsilenced gunshot alert radius + suppressor pickup/improvise hook (ready for Mission 3)
+- [x] **v2.0.0 BETA 6 — Loot, Ammo, Loadout, Settings & v2.0.0 Stable Polish**
+  - Dual-caliber weapon slots: silenced **`9MM`** (`6` Dockyard / `8` Smuggler's Haven, refilled only via Focus-visible `[E]` amber-brass ammo boxes) vs. loud **`.45` Pistol** (`3` starting rounds, `16m` alert radius, 2× thick yellow ribbon laser & heavy gold tracer, 1-shot lethal on all guards incl. `Alert` & future armor, walk-over guard drops with `0.35s` grace period)
+  - `startsUnarmed` flag (+ `?unarmed=1` playtest override) & `[E]` Suppressor pickup hook ready for Mission 3
+  - GTA-style bottom-right SVG weapon card (with suppressor silhouette & padded ammo count) + centre far-right stacked pickup feed
+  - Tiered **Sin City** B&W + crimson kill impact frames & hit-stop (`50ms` silent takedown, `80ms` `9MM`, `100ms` `.45`, eye-safe `360ms` cooldown) + zoom punch & `playKillConfirm` sub-thump
+  - Mid-run `Esc` Pause menu & persistent **Settings** modal (Dossier + Pause): `RETRO` / `CLEAN INK` toggle, separate Music & SFX sliders, and 3-state HUD visibility (`DYNAMIC` / `ALWAYS ON` / `ALWAYS OFF`) for Vitals, Weapon, and Objective
 
 ## Campaign Expansion (`v3.0.0` Arc — `docs/story/no-trace-story-bible.md`)
 - [ ] **v3.0.0 BETA 1 — Mission 3: *Saltgate Annex* ("Start From Nothing")**

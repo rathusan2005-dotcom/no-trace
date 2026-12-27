@@ -11,10 +11,15 @@ import {
   resetCampaignProgress,
 } from './game/campaign';
 import { createGameEngine, type GameEngine } from './game/engine';
+import { loadSettings, saveSettings } from './game/settings';
 import {
   createDossierShell,
   type DossierShellController,
 } from './ui/dossierShell';
+import {
+  createSettingsModal,
+  type SettingsModalController,
+} from './ui/settingsModal';
 
 const app = document.getElementById('app');
 if (!app) {
@@ -23,11 +28,16 @@ if (!app) {
 
 let activeEngine: GameEngine | null = null;
 let activeDossier: DossierShellController | null = null;
+let activeDossierSettings: SettingsModalController | null = null;
 
 function clearActive(): void {
   if (activeEngine) {
     activeEngine.dispose();
     activeEngine = null;
+  }
+  if (activeDossierSettings) {
+    activeDossierSettings.dispose();
+    activeDossierSettings = null;
   }
   if (activeDossier) {
     activeDossier.dispose();
@@ -46,11 +56,35 @@ function openDossier(): void {
   const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`;
   window.history.replaceState(null, '', nextUrl);
 
-  activeDossier = createDossierShell(app!, {
+  const settingsModal = createSettingsModal(app!, {
+    initialSettings: loadSettings(),
+    onChange: (next) => {
+      saveSettings(next);
+    },
+  });
+  activeDossierSettings = settingsModal;
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.code === 'Escape' && settingsModal.isOpen()) {
+      e.preventDefault();
+      settingsModal.close();
+    }
+  };
+  window.addEventListener('keydown', onKeyDown);
+
+  const dossier = createDossierShell(app!, {
     progress: loadCampaignProgress(),
     onDeployMission: mountCompound,
     onResetProgress: () => resetCampaignProgress(),
+    onOpenSettings: () => settingsModal.open(loadSettings()),
+    isBlocked: () => settingsModal.isOpen(),
   });
+  activeDossier = {
+    dispose() {
+      window.removeEventListener('keydown', onKeyDown);
+      dossier.dispose();
+    },
+  };
 }
 
 function mountCompound(id: string): void {

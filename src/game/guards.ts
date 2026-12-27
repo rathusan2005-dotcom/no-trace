@@ -188,7 +188,12 @@ export interface GuardManager {
   reset(rng?: () => number): void;
   setKeyholder(guardId: string | null): void;
   getSecurityGuard(): GuardRuntime | null;
-  damageGuard(guardId: string, shooterX: number, shooterZ: number): GuardDamageResult;
+  damageGuard(
+    guardId: string,
+    shooterX: number,
+    shooterZ: number,
+    opts?: { lethalOneShot?: boolean },
+  ): GuardDamageResult;
   neutralizeGuard(guardId: string): GuardRuntime | null;
   dispatchGuard(
     guardId: string,
@@ -634,10 +639,17 @@ export function createGuardManager(
     guardId: string,
     shooterX: number,
     shooterZ: number,
+    opts?: { lethalOneShot?: boolean },
   ): GuardDamageResult => {
     const g = guards.find((item) => item.id === guardId);
     if (!g || !g.alive) {
       return { hit: false, neutralized: false, guard: null };
+    }
+
+    // Heavy rounds (.45) one-shot neutralize all guards regardless of alert state / armor
+    if (opts?.lethalOneShot) {
+      neutralizeGuard(g.id);
+      return { hit: true, neutralized: true, guard: g };
     }
 
     // Option A: Patrol/Suspicious = 1-shot neutralize; Investigating/Alert = 2-shot

@@ -4,11 +4,12 @@ import type { GuardShotEvent } from '../game/guards';
 import type { ActiveLureProjectile, ActiveSoundRing, LurePreview } from '../game/lure';
 
 interface ActiveTracer {
-  line: THREE.Line;
-  mat: THREE.LineBasicMaterial;
+  object: THREE.Object3D;
+  mat: THREE.LineBasicMaterial | THREE.MeshBasicMaterial;
   geo: THREE.BufferGeometry;
   elapsed: number;
   duration: number;
+  peakOpacity: number;
 }
 
 export interface AffectedGuardHint {
@@ -35,6 +36,7 @@ export interface StealthEffectsVisual {
     toX: number,
     toY: number,
     toZ: number,
+    heavy?: boolean,
   ): void;
   spawnEmpTracer(
     fromX: number,
@@ -44,7 +46,7 @@ export interface StealthEffectsVisual {
     toY: number,
     toZ: number,
   ): void;
-  setAimLaser(laser: AimLaserResult | null, mode?: 'pistol' | 'emp'): void;
+  setAimLaser(laser: AimLaserResult | null, mode?: 'pistol' | 'loud' | 'emp'): void;
   setLurePreview(
     preview: LurePreview | ThrowPreviewLike | null,
     affectedGuard: AffectedGuardHint | null,
@@ -178,6 +180,22 @@ export function createStealthEffectsVisual(): StealthEffectsVisual {
   laserLine.renderOrder = 15;
   root.add(laserLine);
 
+  // Thick flat ribbon laser for .45 (WebGL ignores LineBasicMaterial.linewidth on Mac/Chrome)
+  const heavyLaserGeo = new THREE.PlaneGeometry(1, 0.052);
+  heavyLaserGeo.rotateX(-Math.PI / 2);
+  const heavyLaserMat = new THREE.MeshBasicMaterial({
+    color: 0xffe042,
+    transparent: true,
+    opacity: 0.56,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const heavyLaserMesh = new THREE.Mesh(heavyLaserGeo, heavyLaserMat);
+  heavyLaserMesh.frustumCulled = false;
+  heavyLaserMesh.visible = false;
+  heavyLaserMesh.renderOrder = 15;
+  root.add(heavyLaserMesh);
+
   const laserDotGeo = new THREE.SphereGeometry(0.11, 10, 8);
   const laserDotMat = new THREE.MeshBasicMaterial({
     color: 0xff7b66,
@@ -208,7 +226,7 @@ export function createStealthEffectsVisual(): StealthEffectsVisual {
     const line = new THREE.Line(geo, mat);
     line.renderOrder = 18;
     root.add(line);
-    tracers.push({ line, mat, geo, elapsed: 0, duration: 0.14 });
+    tracers.push({ object: line, mat, geo, elapsed: 0, duration: 0.14, peakOpacity: 0.95 });
   };
 
   const spawnPlayerTracer = (
@@ -218,7 +236,31 @@ export function createStealthEffectsVisual(): StealthEffectsVisual {
     toX: number,
     toY: number,
     toZ: number,
+    heavy = false,
   ) => {
+    if (heavy) {
+      const dx = toX - fromX;
+      const dy = toY - fromY;
+      const dz = toZ - fromZ;
+      const len = Math.max(0.2, Math.hypot(dx, dz));
+      const geo = new THREE.PlaneGeometry(len, 0.092);
+      geo.rotateX(-Math.PI / 2);
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xffe26b,
+        transparent: true,
+        opacity: 0.98,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(fromX + dx * 0.5, fromY + dy * 0.5, fromZ + dz * 0.5);
+      mesh.rotation.y = -Math.atan2(dz, dx);
+      mesh.renderOrder = 18;
+      root.add(mesh);
+      tracers.push({ object: mesh, mat, geo, elapsed: 0, duration: 0.15, peakOpacity: 0.98 });
+      return;
+    }
+
     const geo = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(fromX, fromY, fromZ),
       new THREE.Vector3(toX, toY, toZ),
@@ -232,7 +274,7 @@ export function createStealthEffectsVisual(): StealthEffectsVisual {
     const line = new THREE.Line(geo, mat);
     line.renderOrder = 17;
     root.add(line);
-    tracers.push({ line, mat, geo, elapsed: 0, duration: 0.11 });
+    tracers.push({ object: line, mat, geo, elapsed: 0, duration: 0.11, peakOpacity: 0.95 });
   };
 
   const spawnEmpTracer = (
@@ -256,25 +298,28 @@ export function createStealthEffectsVisual(): StealthEffectsVisual {
     const line = new THREE.Line(geo, mat);
     line.renderOrder = 19;
     root.add(line);
-    tracers.push({ line, mat, geo, elapsed: 0, duration: 0.19 });
+    tracers.push({ object: line, mat, geo, elapsed: 0, duration: 0.19, peakOpacity: 0.98 });
   };
 
-  const setAimLaser = (laser: AimLaserResult | null, mode: 'pistol' | 'emp' = 'pistol') => {
+  const setAimLaser = (laser: AimLaserResult | null, mode: 'pistol' | 'loud' | 'emp' = 'pistol') => {
     if (!laser) {
       laserLine.visible = false;
+      heavyLaserMesh.visible = false;
       laserDot.visible = false;
       return;
     }
-    laserLine.visible = true;
-    laserPositions[0] = laser.fromX;
-    laserPositions[1] = laser.fromY;
-    laserPositions[2] = laser.fromZ;
-    laserPositions[3] = laser.toX;
-    laserPositions[4] = laser.toY;
-    laserPositions[5] = laser.toZ;
-    laserPosAttr.needsUpdate = true;
 
     if (mode === 'emp') {
+      heavyLaserMesh.visible = false;
+      laserLine.visible = true;
+      laserPositions[0] = laser.fromX;
+      laserPositions[1] = laser.fromY;
+      laserPositions[2] = laser.fromZ;
+      laserPositions[3] = laser.toX;
+      laserPositions[4] = laser.toY;
+      laserPositions[5] = laser.toZ;
+      laserPosAttr.needsUpdate = true;
+
       const lockedCam = laser.hitKind === 'camera';
       laserMat.color.setHex(lockedCam ? 0x78f8ff : 0x4ef2ff);
       laserMat.opacity = lockedCam ? 0.85 : 0.44;
@@ -289,6 +334,45 @@ export function createStealthEffectsVisual(): StealthEffectsVisual {
     }
 
     const lockedTarget = laser.hitKind === 'guard' || laser.hitKind === 'camera';
+    if (mode === 'loud') {
+      // Distinct 2x thicker yellow-to-red ribbon laser for .45
+      laserLine.visible = false;
+      heavyLaserMesh.visible = true;
+      const dx = laser.toX - laser.fromX;
+      const dy = laser.toY - laser.fromY;
+      const dz = laser.toZ - laser.fromZ;
+      const len = Math.max(0.05, Math.hypot(dx, dz));
+      heavyLaserMesh.position.set(
+        laser.fromX + dx * 0.5,
+        laser.fromY + dy * 0.5,
+        laser.fromZ + dz * 0.5,
+      );
+      heavyLaserMesh.scale.set(len, 1, 1);
+      heavyLaserMesh.rotation.y = -Math.atan2(dz, dx);
+      heavyLaserMat.color.setHex(lockedTarget ? 0xff2a36 : 0xffe042);
+      heavyLaserMat.opacity = lockedTarget ? 0.86 : 0.56;
+
+      laserDot.visible = laser.hitKind !== 'none';
+      if (laserDot.visible) {
+        laserDot.position.set(laser.toX, laser.toY, laser.toZ);
+        laserDotMat.color.setHex(lockedTarget ? 0xff2a36 : 0xffea75);
+        laserDot.scale.setScalar(lockedTarget ? 1.48 : 0.95);
+        laserDotMat.opacity = lockedTarget ? 0.98 : 0.84;
+      }
+      return;
+    }
+
+    // Restored classic warm amber-to-red 1px laser for silenced 9MM
+    heavyLaserMesh.visible = false;
+    laserLine.visible = true;
+    laserPositions[0] = laser.fromX;
+    laserPositions[1] = laser.fromY;
+    laserPositions[2] = laser.fromZ;
+    laserPositions[3] = laser.toX;
+    laserPositions[4] = laser.toY;
+    laserPositions[5] = laser.toZ;
+    laserPosAttr.needsUpdate = true;
+
     laserMat.color.setHex(lockedTarget ? 0xff3b45 : 0xff8a65);
     laserMat.opacity = lockedTarget ? 0.68 : 0.34;
 
@@ -349,6 +433,7 @@ export function createStealthEffectsVisual(): StealthEffectsVisual {
   const reset = () => {
     previewGroup.visible = false;
     laserLine.visible = false;
+    heavyLaserMesh.visible = false;
     laserDot.visible = false;
 
     for (const m of boltMeshes.values()) root.remove(m);
@@ -361,7 +446,7 @@ export function createStealthEffectsVisual(): StealthEffectsVisual {
     ringMeshes.clear();
 
     for (const t of tracers) {
-      root.remove(t.line);
+      root.remove(t.object);
       t.geo.dispose();
       t.mat.dispose();
     }
@@ -453,9 +538,9 @@ export function createStealthEffectsVisual(): StealthEffectsVisual {
         const t = tracers[i];
         t.elapsed += safeDt;
         const frac = Math.min(1, t.elapsed / t.duration);
-        t.mat.opacity = (1 - frac) * 0.95;
+        t.mat.opacity = (1 - frac) * t.peakOpacity;
         if (frac >= 1) {
-          root.remove(t.line);
+          root.remove(t.object);
           t.geo.dispose();
           t.mat.dispose();
           tracers.splice(i, 1);
@@ -482,6 +567,8 @@ export function createStealthEffectsVisual(): StealthEffectsVisual {
       targetGuardRingMat.dispose();
       laserGeo.dispose();
       laserMat.dispose();
+      heavyLaserGeo.dispose();
+      heavyLaserMat.dispose();
       laserDotGeo.dispose();
       laserDotMat.dispose();
     },

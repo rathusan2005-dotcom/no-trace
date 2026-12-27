@@ -1,3 +1,4 @@
+import { loadSettings } from './settings';
 import type {
   CompoundData,
   EscalationState,
@@ -25,14 +26,22 @@ export interface AudioAmbienceState {
 
 export interface GameAudioController {
   readonly muted: boolean;
+  readonly musicVolume: number;
+  readonly sfxVolume: number;
   unlock(): void;
   setMuted(muted: boolean): void;
   toggleMute(): boolean;
+  setMusicVolume(vol: number): void;
+  setSfxVolume(vol: number): void;
   update(state: AudioAmbienceState): void;
   resetRunState(): void;
   playFootstep(surface: SurfaceType, intensity: FootstepIntensity): void;
   playBodyDragScrape(surface: SurfaceType): void;
   playSilencedShot(): void;
+  playLoudPistolShot(): void;
+  playDryFire(): void;
+  playAmmoPickup(): void;
+  playKillConfirm(heavy?: boolean): void;
   playGuardShot(): void;
   playBulletImpact(kind: 'wall' | 'guard' | 'camera'): void;
   playTakedown(): void;
@@ -270,6 +279,9 @@ export function createGameAudio(): GameAudioController {
   let genGain: GainNode | null = null;
 
   let muted = readStoredMute();
+  const initialSettings = loadSettings();
+  let musicVolume = initialSettings.musicVolume;
+  let sfxVolume = initialSettings.sfxVolume;
   let disposed = false;
 
   // Real sample bank (loaded async from /audio/*.mp3 once AudioContext exists)
@@ -359,7 +371,7 @@ export function createGameAudio(): GameAudioController {
     comp.release.value = 0.16;
 
     masterGain = audio.createGain();
-    masterGain.gain.value = muted ? 0 : 0.88;
+    masterGain.gain.value = muted ? 0 : 0.88 * sfxVolume;
 
     focusFilter = audio.createBiquadFilter();
     focusFilter.type = 'lowpass';
@@ -896,12 +908,43 @@ export function createGameAudio(): GameAudioController {
 
   const applyMuteGain = () => {
     if (!ctx || !masterGain) return;
-    masterGain.gain.setTargetAtTime(muted ? 0 : 0.88, ctx.currentTime, 0.03);
+    masterGain.gain.setTargetAtTime(muted ? 0 : 0.88 * sfxVolume, ctx.currentTime, 0.03);
   };
 
   return {
     get muted() {
       return muted;
+    },
+
+    get musicVolume() {
+      return musicVolume;
+    },
+
+    get sfxVolume() {
+      return sfxVolume;
+    },
+
+    setMusicVolume(vol: number) {
+      const clamped = Number.isFinite(vol) ? Math.max(0, Math.min(1, vol)) : musicVolume;
+      musicVolume = clamped;
+      if (musicVolume <= 0.001) {
+        stealthBgm?.pause();
+        horrorBgm?.pause();
+        completeBgm?.pause();
+      } else if (bgmUnlocked && !muted) {
+        if (completeBgmPlaying) {
+          void completeBgm?.play().catch(() => {});
+        } else {
+          void stealthBgm?.play().catch(() => {});
+          void horrorBgm?.play().catch(() => {});
+        }
+      }
+    },
+
+    setSfxVolume(vol: number) {
+      const clamped = Number.isFinite(vol) ? Math.max(0, Math.min(1, vol)) : sfxVolume;
+      sfxVolume = clamped;
+      applyMuteGain();
     },
 
     unlock() {
@@ -1015,6 +1058,7 @@ export function createGameAudio(): GameAudioController {
             : cutsceneBgmDuck === 'duck'
               ? 0.32
               : 1.0;
+        const effectiveMusic = musicVolume * duckScale;
         const stealthTarget =
           (muted || !state.alive || state.extracted
             ? 0
@@ -1022,15 +1066,15 @@ export function createGameAudio(): GameAudioController {
               ? 0.11
               : state.insideBuilding
                 ? 0.17
-                : 0.22) * duckScale;
+                : 0.22) * effectiveMusic;
         const horrorTarget =
           (muted || !state.alive || state.extracted
             ? 0
             : state.insideBuilding
               ? 0.11
-              : 0.065) * duckScale;
+              : 0.065) * effectiveMusic;
         const completeTarget =
-          (muted || !state.extracted || !completeBgmPlaying ? 0 : 0.34) * duckScale;
+          (muted || !state.extracted || !completeBgmPlaying ? 0 : 0.34) * effectiveMusic;
         lerpBgmVolume(stealthBgm, stealthTarget, dt);
         lerpBgmVolume(horrorBgm, horrorTarget, dt);
         lerpBgmVolume(completeBgm, completeTarget, dt);
@@ -1251,6 +1295,112 @@ export function createGameAudio(): GameAudioController {
         freqEnd: 4200,
         gain: 0.014,
         attack: 0.002,
+      });
+    },
+
+    playLoudPistolShot() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      if (
+        playSample(audio, sfxGain, 'guard_shot', {
+          gain: 0.68,
+          rate: 0.96,
+          rateJitter: 0.06,
+        })
+      ) {
+        return;
+      }
+      playNoiseBurst(audio, sfxGain, {
+        duration: 0.18,
+        gain: 0.28,
+        filterType: 'lowpass',
+        freq: 3900,
+        freqEnd: 380,
+        attack: 0.002,
+      });
+      playTone(audio, sfxGain, {
+        duration: 0.14,
+        type: 'sawtooth',
+        freqStart: jitter(165, 0.07),
+        freqEnd: 44,
+        gain: 0.22,
+        attack: 0.002,
+        lowpass: 480,
+      });
+    },
+
+    playDryFire() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      if (
+        playSample(audio, sfxGain, 'dry_fire', {
+          gain: 0.42,
+          rateJitter: 0.06,
+        })
+      ) {
+        return;
+      }
+      playTone(audio, sfxGain, {
+        duration: 0.032,
+        type: 'triangle',
+        freqStart: jitter(1850, 0.06),
+        freqEnd: 640,
+        gain: 0.08,
+        attack: 0.001,
+      });
+    },
+
+    playAmmoPickup() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      const playedBrass = playSample(audio, sfxGain, 'brass_clink', {
+        gain: 0.34,
+        rate: 1.18,
+        rateJitter: 0.06,
+      });
+      const playedCloth = playSample(audio, sfxGain, 'cloth_rustle', {
+        gain: 0.22,
+        rate: 1.08,
+        rateJitter: 0.05,
+      });
+      if (playedBrass || playedCloth) return;
+      playTone(audio, sfxGain, {
+        duration: 0.065,
+        type: 'sine',
+        freqStart: 1320,
+        freqEnd: 1760,
+        gain: 0.06,
+        attack: 0.002,
+      });
+      playTone(audio, sfxGain, {
+        startOffset: 0.05,
+        duration: 0.09,
+        type: 'triangle',
+        freqStart: 2240,
+        freqEnd: 1980,
+        gain: 0.045,
+        attack: 0.002,
+      });
+    },
+
+    playKillConfirm(heavy = false) {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      playTone(audio, sfxGain, {
+        duration: heavy ? 0.19 : 0.13,
+        type: 'sine',
+        freqStart: heavy ? 112 : 132,
+        freqEnd: heavy ? 32 : 42,
+        gain: heavy ? 0.28 : 0.18,
+        attack: 0.002,
+      });
+      playNoiseBurst(audio, sfxGain, {
+        duration: heavy ? 0.09 : 0.055,
+        gain: heavy ? 0.14 : 0.08,
+        filterType: 'lowpass',
+        freq: heavy ? 980 : 1200,
+        freqEnd: 220,
+        attack: 0.001,
       });
     },
 

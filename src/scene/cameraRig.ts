@@ -20,6 +20,7 @@ export interface OrthoCameraRig {
   setZoom(halfHeight: number): void;
   getZoom(): number;
   addTrauma(amount: number): void;
+  punchZoom(amount: number): void;
   clearTrauma(): void;
   update(
     targetX: number,
@@ -141,6 +142,11 @@ export function createOrthoCameraRig(width: number, height: number): OrthoCamera
 
     addTrauma(amount: number) {
       trauma = Math.min(1, trauma + Math.max(0, amount));
+    },
+
+    punchZoom(amount: number) {
+      currentZoom = Math.max(4.0, currentZoom - Math.max(0, amount));
+      applyProjection();
     },
 
     clearTrauma() {

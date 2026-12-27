@@ -16,7 +16,7 @@ describe('cutscenes & mission 2 betrayal state machine', () => {
     expect(getMissionOutroLines('dockyard', 'COMPROMISED')[0].text).toContain('louder');
   });
 
-  it('progresses M2 betrayal through every phase and emits bag_crinkle & crt_static', () => {
+  it('progresses M2 betrayal through every phase with instant blackout, takedown, rustle, radio static & crt_static', () => {
     const cs = createBetrayalCutscene();
     expect(cs.state.active).toBe(false);
 
@@ -27,6 +27,7 @@ describe('cutscenes & mission 2 betrayal state machine', () => {
     const seenPhases = new Set<string>([cs.state.phase]);
     const seenSfx = new Set<string>();
     const seenDuck = new Set<string>();
+    let sawInstantBlackoutOnAmbush = false;
     let finished = false;
 
     for (let i = 0; i < 400 && !finished; i++) {
@@ -34,10 +35,15 @@ describe('cutscenes & mission 2 betrayal state machine', () => {
       seenDuck.add(tick.bgmDuckMode);
       for (const s of tick.sfxEvents) seenSfx.add(s);
       seenPhases.add(cs.state.phase);
+      if (cs.state.phase === 'ambush' && !sawInstantBlackoutOnAmbush) {
+        expect(cs.state.vignetteClose).toBe(1);
+        sawInstantBlackoutOnAmbush = true;
+      }
       if (tick.finished) finished = true;
     }
 
     expect(finished).toBe(true);
+    expect(sawInstantBlackoutOnAmbush).toBe(true);
     expect(cs.state.done).toBe(true);
     expect(seenPhases).toEqual(
       new Set([
@@ -51,7 +57,9 @@ describe('cutscenes & mission 2 betrayal state machine', () => {
         'done',
       ]),
     );
+    expect(seenSfx.has('takedown')).toBe(true);
     expect(seenSfx.has('bag_crinkle')).toBe(true);
+    expect(seenSfx.has('radio_static')).toBe(true);
     expect(seenSfx.has('crt_static')).toBe(true);
     expect(seenDuck.has('duck')).toBe(true);
     expect(seenDuck.has('silence')).toBe(true);

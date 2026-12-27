@@ -130,8 +130,12 @@ export function createCutsceneOverlay(
       }
 
       vignetteEl.style.opacity = String(snap.vignetteClose.toFixed(3));
-      const closePct = Math.round((1 - snap.vignetteClose) * 62);
-      vignetteEl.style.background = `radial-gradient(ellipse at center, rgba(0,0,0,${(snap.vignetteClose * 0.94).toFixed(2)}) ${Math.max(0, closePct - 18)}%, rgba(0,0,0,0.99) ${Math.max(12, closePct + 24)}%)`;
+      if (snap.vignetteClose >= 0.999) {
+        vignetteEl.style.background = '#000';
+      } else {
+        const closePct = Math.round((1 - snap.vignetteClose) * 62);
+        vignetteEl.style.background = `radial-gradient(ellipse at center, rgba(0,0,0,${(snap.vignetteClose * 0.94).toFixed(2)}) ${Math.max(0, closePct - 18)}%, rgba(0,0,0,0.99) ${Math.max(12, closePct + 24)}%)`;
+      }
 
       crtEl.style.opacity = String(snap.crtIntensity.toFixed(3));
       crtEl.classList.toggle('cutscene-crt--active', snap.crtIntensity > 0.02);

@@ -1,4 +1,5 @@
 import type {
+  AmmoBoxDef,
   BreakerDef,
   CompoundData,
   FloorLevel,
@@ -6,6 +7,7 @@ import type {
   KeyPickupDef,
   LockedDoorDef,
   LoreItemDef,
+  SuppressorPickupDef,
   TerminalLinkDef,
 } from '../types/compound';
 import type { BodyRuntime } from './bodies';
@@ -23,6 +25,8 @@ export type InteractActionKind =
   | 'pickupBriefcase'
   | 'disableTerminal'
   | 'pickupKey'
+  | 'pickupSuppressor'
+  | 'pickupAmmo'
   | 'sabotageBreaker'
   | 'dragBody'
   | 'readLore'
@@ -81,6 +85,8 @@ export interface ObjectiveController {
     availableHidingSpot: HidingSpotDef | null;
     takedownTarget: GuardRuntime | null;
     draggableBody: BodyRuntime | null;
+    nearbyAmmoBox?: AmmoBoxDef | null;
+    nearbySuppressor?: SuppressorPickupDef | null;
     interactableBreaker?: BreakerDef | null;
     nearbyLore?: LoreItemDef | null;
     isTerminalDisabled: (terminalId: string) => boolean;
@@ -356,7 +362,28 @@ export function createObjectiveController(compound: CompoundData): ObjectiveCont
         };
       }
 
-      // 5b. Electrical Breaker Box sabotage
+      // 5a. Suppressor pickup (unarmed / M3 hook)
+      if (ctx.nearbySuppressor) {
+        return {
+          kind: 'pickupSuppressor',
+          label: 'PICK UP SUPPRESSOR',
+          targetId: ctx.nearbySuppressor.id,
+          actionable: true,
+        };
+      }
+
+      // 5b. Placed Ammo Box
+      if (ctx.nearbyAmmoBox) {
+        const cal = ctx.nearbyAmmoBox.caliber === '9mm' ? '9MM' : '.45';
+        return {
+          kind: 'pickupAmmo',
+          label: `LOOT +${ctx.nearbyAmmoBox.amount} ${cal} AMMO`,
+          targetId: ctx.nearbyAmmoBox.id,
+          actionable: true,
+        };
+      }
+
+      // 5c. Electrical Breaker Box sabotage
       if (ctx.interactableBreaker) {
         return {
           kind: 'sabotageBreaker',

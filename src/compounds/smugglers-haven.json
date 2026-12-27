@@ -5831,8 +5831,53 @@
   },
   "loadout": {
     "empDarts": 1,
-    "smokeCanisters": 2
+    "smokeCanisters": 2,
+    "silencedAmmo": 8,
+    "loudAmmo": 3
   },
+  "ammoBoxes": [
+    {
+      "id": "ammo-haven-tenement",
+      "x": -33.0,
+      "z": 5.0,
+      "floor": 0,
+      "caliber": "9mm",
+      "amount": 3,
+      "label": "9MM Ammo Box",
+      "buildingId": "tenement"
+    },
+    {
+      "id": "ammo-haven-hub",
+      "x": -7.8,
+      "z": -22.5,
+      "floor": 0,
+      "caliber": "9mm",
+      "amount": 3,
+      "label": "9MM Ammo Box",
+      "buildingId": "security-hub"
+    },
+    {
+      "id": "ammo-haven-warehouse",
+      "x": 15.5,
+      "z": 3.0,
+      "floor": 0,
+      "caliber": "9mm",
+      "amount": 3,
+      "label": "9MM Ammo Box",
+      "buildingId": "main-warehouse"
+    }
+  ],
+  "suppressorPickups": [
+    {
+      "id": "sup-haven-workshop",
+      "x": 3.2,
+      "z": 23.0,
+      "floor": 0,
+      "label": "Suppressor",
+      "buildingId": "workshop",
+      "onlyWhenUnarmed": true
+    }
+  ],
   "breakers": [
     {
       "id": "breaker-tenement",

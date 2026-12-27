@@ -135,7 +135,7 @@ export type BetrayalPhase =
   | 'erased_stamp'
   | 'done';
 
-export type BetrayalSfxEvent = 'bag_crinkle' | 'crt_static';
+export type BetrayalSfxEvent = 'takedown' | 'bag_crinkle' | 'radio_static' | 'crt_static';
 
 export interface BetrayalTickResult {
   garbleVoices: VoiceId[];
@@ -197,7 +197,8 @@ export function createBetrayalCutscene(): BetrayalCutsceneController {
   let lastChars = 0;
   let holdElapsed = 0;
   let charsSinceGarble = 1;
-  let ambushSfxFired = false;
+  let ambushTakedownFired = false;
+  let ambushBagFired = false;
   let crtSfxFired = false;
 
   const enterPhase = (next: BetrayalPhase) => {
@@ -257,9 +258,12 @@ export function createBetrayalCutscene(): BetrayalCutsceneController {
   const getSnapshot = (): BetrayalStateSnapshot => {
     const meta = getCurrentLineMeta();
     let vignetteClose = 0;
-    if (phase === 'ambush') {
-      vignetteClose = Math.max(0, Math.min(1, phaseElapsed / 2.2));
-    } else if (phase === 'crt_static' || phase === 'erased_stamp' || phase === 'done') {
+    if (
+      phase === 'ambush' ||
+      phase === 'crt_static' ||
+      phase === 'erased_stamp' ||
+      phase === 'done'
+    ) {
       vignetteClose = 1;
     }
 
@@ -293,7 +297,8 @@ export function createBetrayalCutscene(): BetrayalCutsceneController {
 
     start(nextEvidenceCount: number) {
       evidenceCount = Math.max(0, nextEvidenceCount);
-      ambushSfxFired = false;
+      ambushTakedownFired = false;
+      ambushBagFired = false;
       crtSfxFired = false;
       enterPhase('tally');
     },
@@ -373,9 +378,16 @@ export function createBetrayalCutscene(): BetrayalCutsceneController {
       }
 
       // Line-typing phases: ghost_line, voss_reply, ambush
-      if (phase === 'ambush' && !ambushSfxFired) {
-        ambushSfxFired = true;
-        sfxEvents.push('bag_crinkle');
+      if (phase === 'ambush') {
+        if (!ambushTakedownFired) {
+          ambushTakedownFired = true;
+          sfxEvents.push('takedown');
+        }
+        if (phaseElapsed >= 0.45 && !ambushBagFired) {
+          ambushBagFired = true;
+          sfxEvents.push('bag_crinkle');
+          sfxEvents.push('radio_static');
+        }
       }
 
       const meta = getCurrentLineMeta();
@@ -466,7 +478,8 @@ export function createBetrayalCutscene(): BetrayalCutsceneController {
       lastChars = 0;
       holdElapsed = 0;
       charsSinceGarble = 2;
-      ambushSfxFired = false;
+      ambushTakedownFired = false;
+      ambushBagFired = false;
       crtSfxFired = false;
     },
   };

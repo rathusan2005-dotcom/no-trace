@@ -1431,8 +1431,42 @@
   },
   "loadout": {
     "empDarts": 1,
-    "smokeCanisters": 2
+    "smokeCanisters": 2,
+    "silencedAmmo": 6,
+    "loudAmmo": 3
   },
+  "ammoBoxes": [
+    {
+      "id": "ammo-dockyard-yard",
+      "x": -6.5,
+      "z": -13.5,
+      "floor": 0,
+      "caliber": "9mm",
+      "amount": 3,
+      "label": "9MM Ammo Box"
+    },
+    {
+      "id": "ammo-dockyard-wh",
+      "x": 11.5,
+      "z": -12.5,
+      "floor": 0,
+      "caliber": "9mm",
+      "amount": 3,
+      "label": "9MM Ammo Box",
+      "buildingId": "warehouse"
+    }
+  ],
+  "suppressorPickups": [
+    {
+      "id": "sup-dockyard-sec",
+      "x": 13.5,
+      "z": 2.2,
+      "floor": 0,
+      "label": "Suppressor",
+      "buildingId": "warehouse",
+      "onlyWhenUnarmed": true
+    }
+  ],
   "breakers": [
     {
       "id": "breaker-wh-south",

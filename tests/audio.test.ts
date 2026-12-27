@@ -35,6 +35,19 @@ describe('audio', () => {
     expect(audio.muted).toBe(true);
     audio.setMuted(false);
     expect(audio.muted).toBe(false);
+    audio.setMusicVolume(1.5);
+    expect(audio.musicVolume).toBe(1);
+    audio.setMusicVolume(-0.2);
+    expect(audio.musicVolume).toBe(0);
+    audio.setMusicVolume(0.6);
+    expect(audio.musicVolume).toBe(0.6);
+
+    audio.setSfxVolume(2.0);
+    expect(audio.sfxVolume).toBe(1);
+    audio.setSfxVolume(-1);
+    expect(audio.sfxVolume).toBe(0);
+    audio.setSfxVolume(0.8);
+    expect(audio.sfxVolume).toBe(0.8);
 
     // Calling all playback hooks in Node should never throw
     expect(() => {
@@ -42,6 +55,11 @@ describe('audio', () => {
       audio.playFootstep('asphalt', 'walk');
       audio.playBodyDragScrape('concrete');
       audio.playSilencedShot();
+      audio.playLoudPistolShot();
+      audio.playDryFire();
+      audio.playAmmoPickup();
+      audio.playKillConfirm(false);
+      audio.playKillConfirm(true);
       audio.playGuardShot();
       audio.playBulletImpact('camera');
       audio.playTakedown();

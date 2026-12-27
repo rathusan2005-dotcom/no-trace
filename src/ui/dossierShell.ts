@@ -10,6 +10,8 @@ export interface DossierShellOptions {
   progress: CampaignProgress;
   onDeployMission: (compoundId: string) => void;
   onResetProgress: () => CampaignProgress;
+  onOpenSettings?: () => void;
+  isBlocked?: () => boolean;
 }
 
 export interface DossierShellController {
@@ -137,9 +139,12 @@ export function createDossierShell(
             <span><kbd>SPACE</kbd> FOCUS</span>
             <span><kbd>V</kbd> RETRO / INK</span>
           </div>
-          <button type="button" class="dossier-reset-btn${confirmReset ? ' dossier-reset-btn--confirm' : ''}" data-role="reset-progress">
-            ${confirmReset ? 'CONFIRM CLEAR?' : 'CLEAR DOSSIER'}
-          </button>
+          <div class="dossier-footer-actions">
+            ${options.onOpenSettings ? `<button type="button" class="dossier-settings-btn" data-role="open-settings">SETTINGS</button>` : ''}
+            <button type="button" class="dossier-reset-btn${confirmReset ? ' dossier-reset-btn--confirm' : ''}" data-role="reset-progress">
+              ${confirmReset ? 'CONFIRM CLEAR?' : 'CLEAR DOSSIER'}
+            </button>
+          </div>
         </footer>
       </div>
     `;
@@ -161,6 +166,11 @@ export function createDossierShell(
       }
     });
 
+    const settingsBtn = root.querySelector<HTMLButtonElement>('[data-role="open-settings"]');
+    settingsBtn?.addEventListener('click', () => {
+      options.onOpenSettings?.();
+    });
+
     const resetBtn = root.querySelector<HTMLButtonElement>('[data-role="reset-progress"]');
     resetBtn?.addEventListener('click', () => {
       if (!confirmReset) {
@@ -176,6 +186,7 @@ export function createDossierShell(
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
+    if (options.isBlocked?.()) return;
     const selected =
       CAMPAIGN_MISSIONS.find((m) => m.id === selectedId) ?? CAMPAIGN_MISSIONS[0];
     if ((e.code === 'Enter' || e.code === 'Space') && selected.playable) {

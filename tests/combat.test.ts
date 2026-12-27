@@ -5,7 +5,10 @@ import {
   createEmpDartController,
   EMP_DART_COOLDOWN_SEC,
   findTakedownCandidate,
+  GUARD_HIT_RADIUS_45,
+  GUARD_HIT_RADIUS_9MM,
   PISTOL_COOLDOWN_SEC,
+  PISTOL_MAX_RANGE,
   PISTOL_SHOT_NOISE_RADIUS,
 } from '../src/game/combat';
 import { createGuardManager } from '../src/game/guards';
@@ -174,5 +177,55 @@ describe('Silenced pistol combat, aim laser & E silent takedowns', () => {
     emp.reset();
     expect(emp.charges).toBe(1);
     expect(emp.canFire()).toBe(true);
+  });
+
+  it('gives .45 a wider forgiving hit radius than 9MM and one-shot neutralizes Alert guards', () => {
+    const compound = makeCombatCompound();
+    const gm = createGuardManager(compound);
+    const guard = gm.guards[0];
+    // Offset shooter 0.50m sideways: outside 9MM (0.45m), inside .45 (0.56m)
+    const laser9mm = computeAimLaser(
+      guard.x + 0.5,
+      0,
+      guard.z - 5,
+      0,
+      0,
+      false,
+      [],
+      gm.guards,
+      [],
+      PISTOL_MAX_RANGE,
+      GUARD_HIT_RADIUS_9MM,
+    );
+    expect(laser9mm.hitKind).toBe('none');
+
+    const laser45 = computeAimLaser(
+      guard.x + 0.5,
+      0,
+      guard.z - 5,
+      0,
+      0,
+      false,
+      [],
+      gm.guards,
+      [],
+      PISTOL_MAX_RANGE,
+      GUARD_HIT_RADIUS_45,
+    );
+    expect(laser45.hitKind).toBe('guard');
+    expect(laser45.targetId).toBe(guard.id);
+
+    // Alert guard survives 1st standard 9MM hit, dies to 1st .45 lethalOneShot
+    gm.dispatchGuard(guard.id, guard.x, guard.z - 4, true);
+    expect(guard.state).toBe('Alert');
+    const nineHit = gm.damageGuard(guard.id, guard.x, guard.z - 4);
+    expect(nineHit.neutralized).toBe(false);
+
+    const g2 = gm.guards[1];
+    gm.dispatchGuard(g2.id, g2.x, g2.z - 4, true);
+    expect(g2.state).toBe('Alert');
+    const fortyFiveHit = gm.damageGuard(g2.id, g2.x, g2.z - 4, { lethalOneShot: true });
+    expect(fortyFiveHit.neutralized).toBe(true);
+    expect(g2.alive).toBe(false);
   });
 });

@@ -57,6 +57,8 @@ export const NoirGradeShader = {
     uPixelSize: { value: 2.6 },
     uRetroDither: { value: 0.5 },
     uColorSteps: { value: 28.0 },
+    uImpactSinCity: { value: 0.0 },
+    uImpactPunch: { value: 0.0 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -77,6 +79,8 @@ export const NoirGradeShader = {
     uniform float uPixelSize;
     uniform float uRetroDither;
     uniform float uColorSteps;
+    uniform float uImpactSinCity;
+    uniform float uImpactPunch;
     varying vec2 vUv;
 
     float hash12(vec2 p) {
@@ -140,10 +144,27 @@ export const NoirGradeShader = {
       float grain = (hash12(grainCoord) - 0.5) * uGrainStrength;
       col = max(vec3(0.0), col + grain);
 
-      // Restrained noir radial vignette
+      // Tactile noir punch (silent takedowns & kill confirm follow-through)
+      float punchAmt = clamp(uImpactPunch, 0.0, 1.0);
+      if (punchAmt > 0.001) {
+        col = max(vec3(0.0), (col - 0.16) * (1.0 + 0.24 * punchAmt) + 0.16);
+      }
+
+      // Sin City kill impact frame (stark ink B&W, keeping crimson reds blazing)
+      float sinCityAmt = clamp(uImpactSinCity, 0.0, 1.0);
+      if (sinCityAmt > 0.001) {
+        float impactLuma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+        float inkBw = smoothstep(0.11, 0.58, impactLuma);
+        vec3 bw = mix(vec3(0.025, 0.03, 0.04), vec3(0.92, 0.94, 0.95), inkBw);
+        float redDom = smoothstep(0.07, 0.28, col.r - max(col.g, col.b));
+        vec3 crimsonPop = vec3(max(col.r * 1.48, 0.76), col.g * 0.16, col.b * 0.16);
+        col = mix(col, mix(bw, crimsonPop, redDom), sinCityAmt);
+      }
+
+      // Restrained noir radial vignette (tightens slightly during tactile punch)
       vec2 centered = vUv - 0.5;
       float dist = length(centered) * 1.4142;
-      float vig = 1.0 - smoothstep(0.56, 1.12, dist) * uVignetteStrength;
+      float vig = 1.0 - smoothstep(0.56 - punchAmt * 0.1, 1.12, dist) * (uVignetteStrength + punchAmt * 0.22);
       col *= vig;
 
       gl_FragColor = vec4(col, texel.a);
@@ -156,6 +177,7 @@ export interface NoirPostProcessor {
   setSize(width: number, height: number): void;
   setVisualMode(mode: VisualStyleMode): void;
   getVisualMode(): VisualStyleMode;
+  setImpactEffects(sinCity: number, punch: number): void;
   dispose(): void;
 }
 
@@ -240,6 +262,10 @@ export function createNoirPostProcessing(
     },
     getVisualMode() {
       return activeMode;
+    },
+    setImpactEffects(sinCity: number, punch: number) {
+      gradePass.uniforms.uImpactSinCity.value = Math.max(0, Math.min(1, sinCity));
+      gradePass.uniforms.uImpactPunch.value = Math.max(0, Math.min(1, punch));
     },
     dispose() {
       pixelPass.dispose();
