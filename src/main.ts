@@ -15,6 +15,7 @@ let activeEngine: GameEngine | null = null;
 
 function mountCompound(id: string): void {
   const compound = getCompoundById(id);
+  document.title = `No Trace — ${compound.name}`;
 
   if (activeEngine) {
     activeEngine.dispose();

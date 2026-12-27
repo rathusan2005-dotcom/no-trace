@@ -17,11 +17,11 @@
   - **Expanded procedural texture library** (building on `createProceduralTextures()` in `src/scene/buildCompound.ts`): weathered container walls (stencils, grime, rust streaks), hazard stripes around bay doors, interior floor variants per room type (concrete, tile, wood, metal grate), cardboard crate strapping, high-contrast wet asphalt puddle roughness map
   - **Optional CC0 external packs** (only for tedious silhouettes, re-skinned to noir materials + ink outlines): Kenney.nl / Quaternius low-poly industrial props (forklifts, sedans, dumpsters, barrels); ambientCG / Poly Haven seamless PBR micro-grain maps — no photoreal high-poly assets
   - **Environmental motion & atmosphere** *(character/skeletal animations stay out of BETA 5)*: slanted rain streaks, puddle ripple rings, flickering sodium/fluorescent lamps, soft volumetric lamp halos, drifting mist/dust near lit bay doors, pulsing terminal/beacon glows
-- [ ] **BETA 6 — Multi-Building Compound & Replayability**
-  - New larger compound with multiple enterable buildings (e.g., Gatehouse, Warehouse, Annex, Shed)
-  - Per-building auto-cutaway (only the entered building peels open; neighboring buildings stay noir rooftops)
-  - Multiple interconnected routes to the same objective (alleys, exterior scaffolding, catwalks, chained micro-objectives)
-  - Randomized guard patrol routes/assignments between runs (keeping camera placement & role-specific guards like the camera team consistent)
+- [x] **BETA 6 — Multi-Building Compound & Replayability**
+  - New larger compound (`Smuggler's Haven`, `92 × 68 m`) with 7 enterable buildings (`Shuttered Bodega`, `Cramped Tenement`, `Abandoned Chapel`, `Security Hub`, `Workshop Shed`, `Container Checkpoint`, `Main Warehouse`) & visual-only upper crowns
+  - Per-building auto-cutaway (only the entered building peels open; neighboring buildings stay noir rooftops) + local walk-under fade on `always` elevated bridges
+  - Multiple interconnected routes to the same objective (Chapel-gated Security Hub + North Catwalk, Tenement 2F → Makeshift Plank Bridge → Container Checkpoint, Workshop Rear Dock Key flank)
+  - Randomized guard patrol routes (`patrolVariants`) & Keyholder candidate pool between runs (keeping camera placement & Security Hub operator consistent)
 
 ## Post-Jan 12 Backlog
 - [ ] Girlfriend Mode *(placeholder — details TBD)*
