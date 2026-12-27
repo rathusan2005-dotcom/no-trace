@@ -15,6 +15,7 @@ export interface GuardVisual {
     playerX?: number,
     playerZ?: number,
     highlightKeyholder?: boolean,
+    allowInstinct?: boolean,
   ): void;
   dispose(): void;
 }
@@ -502,6 +503,7 @@ export function createGuardVisual(guardId: string): GuardVisual {
       playerX = 0,
       playerZ = 0,
       highlightKeyholder = false,
+      allowInstinct = true,
     ) {
       if (!guard.alive) {
         root.visible = false;
@@ -511,7 +513,9 @@ export function createGuardVisual(guardId: string): GuardVisual {
       const clampedCut = Math.max(0, Math.min(1, cutawayOpacity));
       const distToPlayer = Math.hypot(guard.x - playerX, guard.z - playerZ);
       const distFade = Math.max(0, Math.min(1, 1 - (distToPlayer - 14) / 14));
-      const instinctStrength = focusBlend * (1 - clampedCut) * distFade;
+      const instinctStrength = allowInstinct
+        ? focusBlend * (1 - clampedCut) * distFade
+        : 0;
 
       const isSpecialIntro = highlightKeyholder && guard.isKeyholder;
       const showReal = clampedCut > 0.03;

@@ -17,6 +17,11 @@ import {
   isBlackoutEngaged,
   isUnderOverheadSpan,
 } from './cutaway';
+import {
+  computeDarkEntityVisibility,
+  computeEffectiveFocusBlend,
+  getDarkInteriorAt,
+} from './darkness';
 import { createGuardManager, SPRINT_HEAR_RADIUS } from './guards';
 import { HoldResetController } from './holdReset';
 import { shouldIgnoreGameplayKey } from './input';
@@ -1247,30 +1252,59 @@ export function createGameEngine(
       simDt,
     );
 
+    const effectiveFocus = computeEffectiveFocusBlend(
+      focusBlend,
+      player.x,
+      player.z,
+      compound,
+    );
+
     for (let i = 0; i < guardManager.guards.length; i++) {
       const g = guardManager.guards[i];
       const cut = getCutawayOpacityAt(g.x, g.z, g.floor);
+      const darkVis = computeDarkEntityVisibility(
+        g.x,
+        g.z,
+        g.floor,
+        player.x,
+        player.z,
+        player.floor,
+        compound,
+        g.state === 'Alert' && g.aimProgress > 0.08,
+      );
+      const inDark = getDarkInteriorAt(g.x, g.z, compound) !== null;
       guardVisuals[i]?.update(
         g,
         built.colliders,
-        focusBlend,
-        cut,
+        effectiveFocus,
+        cut * darkVis,
         dt,
         player.x,
         player.z,
         false,
+        !inDark || darkVis > 0.25,
       );
     }
 
     for (let i = 0; i < cameraManager.cameras.length; i++) {
       const cam = cameraManager.cameras[i];
       const cut = getCutawayOpacityAt(cam.x, cam.z, cam.floor);
-      cameraVisuals[i]?.update(cam, built.colliders, focusBlend, cut, dt);
+      cameraVisuals[i]?.update(cam, built.colliders, effectiveFocus, cut, dt);
     }
 
     bodyVisuals.update(
       bodyManager.bodies,
-      getCutawayOpacityAt,
+      (bx, bz, bFloor) =>
+        getCutawayOpacityAt(bx, bz, bFloor) *
+        computeDarkEntityVisibility(
+          bx,
+          bz,
+          bFloor,
+          player.x,
+          player.z,
+          player.floor,
+          compound,
+        ),
       draggableBody?.guardId ?? null,
     );
 

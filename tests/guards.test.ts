@@ -264,4 +264,81 @@ describe('Guard AI 2-stage detection, low cover, footsteps, lure & Alert cooldow
     expect(mgr.guards[0].state).toBe('Alert');
     expect(mgr.guards[1].state).toBe('Alert');
   });
+
+  it('prevents a guard inside a darkInterior building from spotting a player outside candle radii, but spots them inside a candle pool', () => {
+    const darkCompound: CompoundData = {
+      id: 'dark-test',
+      name: 'Dark Test',
+      bounds: { minX: -12, maxX: 12, minZ: -8, maxZ: 8 },
+      spawn: { x: 0, z: 0, floor: 0, yaw: 0 },
+      buildings: [
+        {
+          id: 'chapel',
+          name: 'Abandoned Chapel',
+          footprint: { minX: -10, maxX: 10, minZ: -6, maxZ: 6 },
+          upperFloorY: 3.5,
+          roofY: 5.5,
+          darkInterior: true,
+        },
+      ],
+      walls: [],
+      slabs: [],
+      ramps: [],
+      props: [],
+      lights: [
+        {
+          id: 'candle-1',
+          kind: 'candle',
+          x: 6,
+          y: 0.7,
+          z: 0,
+          color: '#ff9e42',
+          intensity: 2.0,
+          distance: 2.5,
+          radius: 2.5,
+          buildingId: 'chapel',
+        },
+      ],
+      guards: [
+        {
+          id: 'g-chapel',
+          x: -2,
+          z: 0,
+          floor: 0,
+          yaw: Math.PI / 2,
+          waypoints: [{ x: -2, z: 0 }],
+        },
+      ],
+      cameras: [],
+      hidingSpots: [],
+      terminalLinks: [],
+      objective: null,
+      extraction: null,
+    };
+
+    const mgr = createGuardManager(darkCompound);
+    // Player standing in pitch dark gap at (2.5, 0)
+    mgr.update(0.1, {
+      x: 2.5,
+      y: 0,
+      z: 0,
+      floor: 0,
+      crouched: false,
+      moving: false,
+      alive: true,
+    });
+    expect(mgr.guards[0].canSeePlayer).toBe(false);
+
+    // Player steps into candle radius at (5.5, 0)
+    mgr.update(0.1, {
+      x: 5.5,
+      y: 0,
+      z: 0,
+      floor: 0,
+      crouched: false,
+      moving: false,
+      alive: true,
+    });
+    expect(mgr.guards[0].canSeePlayer).toBe(true);
+  });
 });

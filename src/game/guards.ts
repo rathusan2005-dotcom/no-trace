@@ -8,6 +8,7 @@ import type {
   Vec2,
 } from '../types/compound';
 import { extractCompoundColliders, resolveCircleAABBs } from './collision';
+import { canSeeAcrossDarkness } from './darkness';
 import type { CompoundNavGrids } from './navGrid';
 import { buildCompoundNavGrids } from './navGrid';
 import { hasLineOfSight, isPointInVisionCone } from './visibility';
@@ -626,7 +627,8 @@ export function createGuardManager(
             resolvedColliders,
             g.floor,
             lowCoverBlocks,
-          )
+          ) ||
+          !canSeeAcrossDarkness(g.x, g.z, item.x, item.z, g.floor, compound)
         ) {
           continue;
         }
@@ -701,7 +703,8 @@ export function createGuardManager(
             resolvedColliders,
             g.floor,
             player.crouched,
-          )
+          ) &&
+          canSeeAcrossDarkness(g.x, g.z, player.x, player.z, g.floor, compound)
         ) {
           canSee = true;
         }
