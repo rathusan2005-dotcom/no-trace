@@ -141,7 +141,10 @@ export type PropKind =
   | 'oilDrum'
   | 'palletStack'
   | 'bollard'
-  | 'hazardDecal';
+  | 'hazardDecal'
+  | 'rug'
+  | 'paperScatter'
+  | 'oilStain';
 
 export interface PropDef {
   id: string;

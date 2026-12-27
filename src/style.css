@@ -95,6 +95,19 @@ canvas {
   backdrop-filter: blur(6px);
 }
 
+.hud-style-btn {
+  cursor: pointer;
+  font-family: inherit;
+  border-color: rgba(108, 224, 245, 0.42);
+  color: #8ee3ef;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.hud-style-btn:hover {
+  border-color: rgba(108, 224, 245, 0.85);
+  background: rgba(20, 42, 54, 0.88);
+}
+
 .hud-badge--crouch {
   border-color: rgba(88, 164, 176, 0.55);
   color: #8ee3ef;

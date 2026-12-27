@@ -29,6 +29,9 @@ export const ALL_PROP_KINDS: readonly PropKind[] = [
   'palletStack',
   'bollard',
   'hazardDecal',
+  'rug',
+  'paperScatter',
+  'oilStain',
 ] as const;
 
 export interface PropBuildContext {
@@ -57,15 +60,35 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
   group.position.set(p.x, baseY, p.z);
   group.rotation.y = p.rotationY ?? 0;
 
+  const nonShadowKinds = new Set<PropKind>([
+    'oilDrum',
+    'palletStack',
+    'pew',
+    'candleCluster',
+    'bollard',
+    'hazardDecal',
+    'bridgeRail',
+    'pillarRail',
+    'fencePost',
+    'desk',
+    'boardedWindow',
+    'bayShutter',
+    'roofUnit',
+    'rug',
+    'paperScatter',
+    'oilStain',
+  ]);
+  const propCastsShadow = !nonShadowKinds.has(p.kind);
+
   const reg = (
     mesh: THREE.Mesh,
     mat: THREE.Material,
     inkOpacity = 0.86,
     baseOpacity = 1,
-    castShadow = true,
+    castShadow = propCastsShadow,
     receiveShadow = true,
   ) => {
-    mesh.castShadow = castShadow;
+    mesh.castShadow = castShadow && propCastsShadow;
     mesh.receiveShadow = receiveShadow;
     ctx.registerCutaway(mesh, mat, p.buildingId, p.cutawayLayer, baseOpacity);
     if (inkOpacity > 0) {
@@ -217,7 +240,7 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
             0.28,
             longAlongX ? s2 * trOff : s1 * axOff,
           );
-          reg(w, wheelMat, 0, 1, true, false);
+          reg(w, wheelMat, 0, 1, false, false);
         }
       }
 
@@ -386,7 +409,7 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
         );
         lid.position.set(s * p.width * 0.24, p.height * 0.92, 0);
         lid.rotation.z = s * -0.05;
-        reg(lid, lidMat, 0.85, 1, true, false);
+        reg(lid, lidMat, 0.85, 1, false, false);
       }
       break;
     }
@@ -954,6 +977,95 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
       decal.rotation.x = -Math.PI / 2;
       decal.position.y = 0.022;
       reg(decal, hazMat, 0, 1, false, true);
+      break;
+    }
+
+    case 'rug': {
+      const rugMat = new THREE.MeshStandardMaterial({
+        color: p.color ?? '#6d2e28',
+        roughness: 0.94,
+        metalness: 0.02,
+      });
+      const base = new THREE.Mesh(
+        new THREE.PlaneGeometry(p.width, p.depth),
+        rugMat,
+      );
+      base.rotation.x = -Math.PI / 2;
+      base.position.y = 0.026;
+      reg(base, rugMat, 0, 1, false, true);
+
+      const borderMat = new THREE.MeshStandardMaterial({
+        color: p.accentColor ?? '#c49658',
+        roughness: 0.92,
+        metalness: 0.04,
+      });
+      const inner = new THREE.Mesh(
+        new THREE.PlaneGeometry(p.width * 0.82, p.depth * 0.78),
+        borderMat,
+      );
+      inner.rotation.x = -Math.PI / 2;
+      inner.position.y = 0.029;
+      reg(inner, borderMat, 0, 1, false, true);
+
+      const center = new THREE.Mesh(
+        new THREE.PlaneGeometry(p.width * 0.68, p.depth * 0.62),
+        rugMat,
+      );
+      center.rotation.x = -Math.PI / 2;
+      center.position.y = 0.031;
+      reg(center, rugMat, 0, 1, false, true);
+      break;
+    }
+
+    case 'paperScatter': {
+      const paperMat = new THREE.MeshStandardMaterial({
+        color: p.color ?? '#cfc7b4',
+        roughness: 0.9,
+        metalness: 0.0,
+      });
+      const sheetOffsets: [number, number, number, number, number][] = [
+        [-0.32, -0.22, 0.32, 0.24, 0.28],
+        [0.14, -0.28, 0.28, 0.22, -0.45],
+        [-0.08, 0.06, 0.34, 0.24, 0.72],
+        [0.3, 0.16, 0.26, 0.2, -0.18],
+        [-0.26, 0.28, 0.3, 0.22, 1.12],
+        [0.08, 0.3, 0.24, 0.18, -0.84],
+      ];
+      for (let i = 0; i < sheetOffsets.length; i++) {
+        const [ox, oz, sw, sd, rot] = sheetOffsets[i];
+        const sheet = new THREE.Mesh(
+          new THREE.PlaneGeometry(sw, sd),
+          paperMat,
+        );
+        sheet.rotation.x = -Math.PI / 2;
+        sheet.rotation.z = rot;
+        sheet.position.set(ox * p.width, 0.028 + i * 0.001, oz * p.depth);
+        reg(sheet, paperMat, 0, 1, false, true);
+      }
+      break;
+    }
+
+    case 'oilStain': {
+      const stainMat = new THREE.MeshStandardMaterial({
+        color: p.color ?? '#0b1016',
+        roughness: 0.18,
+        metalness: 0.38,
+        transparent: true,
+        opacity: 0.68,
+        depthWrite: false,
+      });
+      const blobs: [number, number, number, number][] = [
+        [0, 0, 0.48, 0.42],
+        [0.24, -0.14, 0.3, 0.26],
+        [-0.22, 0.18, 0.26, 0.22],
+      ];
+      for (const [ox, oz, rx, rz] of blobs) {
+        const patch = new THREE.Mesh(new THREE.CircleGeometry(1, 10), stainMat);
+        patch.rotation.x = -Math.PI / 2;
+        patch.scale.set(p.width * rx, p.depth * rz, 1);
+        patch.position.set(ox * p.width, 0.024, oz * p.depth);
+        reg(patch, stainMat, 0, 0.68, false, true);
+      }
       break;
     }
   }

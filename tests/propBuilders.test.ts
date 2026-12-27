@@ -25,8 +25,8 @@ function makeContext(): PropBuildContext {
 }
 
 describe('buildPropVisual', () => {
-  it('supports all 26 prop kinds (10 Dockyard + 16 Tier 1)', () => {
-    expect(ALL_PROP_KINDS.length).toBe(26);
+  it('supports all 29 prop kinds (10 Dockyard + 16 Tier 1 + 3 floor decals)', () => {
+    expect(ALL_PROP_KINDS.length).toBe(29);
     const ctx = makeContext();
 
     for (const kind of ALL_PROP_KINDS) {
@@ -128,6 +128,35 @@ describe('buildPropVisual', () => {
       }
     });
     expect(flameMeshes.length).toBeGreaterThanOrEqual(2);
+    ctx.materials.dispose();
+  });
+
+  it('builds rug, paperScatter, and oilStain decals with castShadow disabled', () => {
+    const ctx = makeContext();
+    for (const kind of ['rug', 'paperScatter', 'oilStain'] as const) {
+      const group = buildPropVisual(
+        {
+          id: `decal-${kind}`,
+          kind,
+          x: 2,
+          z: -3,
+          width: 2.2,
+          height: 0.04,
+          depth: 1.6,
+          color: '#6d2e28',
+          floor: 0,
+        },
+        ctx,
+      );
+      let count = 0;
+      group.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          count += 1;
+          expect(obj.castShadow).toBe(false);
+        }
+      });
+      expect(count).toBeGreaterThanOrEqual(1);
+    }
     ctx.materials.dispose();
   });
 });

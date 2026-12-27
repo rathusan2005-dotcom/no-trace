@@ -66,7 +66,7 @@ interface BlackoutMaskRuntime {
 }
 
 const MAX_BLACKOUT_CANDLES = 8;
-export const MAX_SHADOW_SODIUM_LIGHTS = 8;
+export const MAX_SHADOW_SODIUM_LIGHTS = 2;
 
 const BLACKOUT_VERTEX_SHADER = /* glsl */ `
   varying vec3 vWorldPos;
@@ -552,7 +552,7 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   const buildRamp = (r: RampDef) => {
     const width = r.maxX - r.minX;
     const depth = r.maxZ - r.minZ;
-    const steps = 14;
+    const steps = 10;
     const stepMat = materials.createSurfaceMaterial('metalGrating', {
       color: 0x566978,
       repeatX: 1,
@@ -590,17 +590,18 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
         stepMat,
       );
       tread.position.set(sx, stepHeight / 2, sz);
-      tread.castShadow = true;
+      tread.castShadow = false;
       tread.receiveShadow = true;
       addInkEdges(tread, undefined, undefined, 0.45);
       root.add(tread);
 
-      if (i === 0 || i === steps - 1 || i % 4 === 0) {
+      if (i === 0 || i === steps - 1 || i % 3 === 0) {
         const nose = new THREE.Mesh(
           new THREE.BoxGeometry(sw * 0.94, 0.03, Math.min(0.12, sd)),
           stripeMat,
         );
         nose.position.set(sx, stepTopY + 0.015, sz);
+        nose.castShadow = false;
         root.add(nose);
       }
     }
@@ -649,11 +650,11 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   }
 
   // --- NOIR LIGHTING RIG (04, 05, 06, 07, 08 INSPO) ---
-  // Balanced cool slate-teal fill separates cast shadows clearly from unlit ambient zones
-  const hemi = new THREE.HemisphereLight(0x5e9cb8, 0x1c303e, 0.98);
+  // Restrained deep slate-teal fill so warm sodium/crimson/candle pools carve dramatic silhouettes
+  const hemi = new THREE.HemisphereLight(0x4b84a4, 0x152734, 0.58);
   root.add(hemi);
 
-  const moonKey = new THREE.DirectionalLight(0x8cc0e0, 0.78);
+  const moonKey = new THREE.DirectionalLight(0x84b8da, 0.62);
   const halfSpan =
     Math.max(
       compound.bounds.maxX - compound.bounds.minX,
@@ -664,7 +665,7 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   moonKey.position.set(centerX + 18, 42, centerZ + 28);
   moonKey.target.position.set(centerX, 0, centerZ);
   moonKey.castShadow = true;
-  moonKey.shadow.mapSize.set(2048, 2048);
+  moonKey.shadow.mapSize.set(1536, 1536);
   moonKey.shadow.camera.near = 4;
   moonKey.shadow.camera.far = 140;
   moonKey.shadow.camera.left = -halfSpan;
@@ -756,24 +757,24 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
 
       const spot = new THREE.SpotLight(
         l.color,
-        l.intensity * 1.9,
-        Math.max(30, l.distance),
-        Math.PI * 0.42,
-        0.85,
-        l.decay ?? 1.45,
+        l.intensity * 1.35,
+        Math.min(28, Math.max(20, l.distance)),
+        Math.PI * 0.34,
+        0.78,
+        l.decay ?? 1.75,
       );
       spot.name = `light-${l.id}`;
       // Anchor SpotLight directly at the physical lamp head (no vertical offset)
       spot.position.set(l.x, l.y, l.z);
       spot.target.position.set(tx, 0, tz);
-      // Cap shadow-casting SpotLights so multi-map materials stay safely under MAX_TEXTURE_IMAGE_UNITS(16)
+      // Cap shadow-casting SpotLights so shadow passes stay fast and under MAX_TEXTURE_IMAGE_UNITS(16)
       if (shadowSpotCount < MAX_SHADOW_SODIUM_LIGHTS) {
         shadowSpotCount += 1;
         spot.castShadow = true;
-        spot.shadow.mapSize.set(1024, 1024);
+        spot.shadow.mapSize.set(512, 512);
         spot.shadow.bias = -0.0006;
         spot.shadow.normalBias = 0.025;
-        spot.shadow.radius = 2.6;
+        spot.shadow.radius = 2.4;
       } else {
         spot.castShadow = false;
       }
@@ -835,7 +836,7 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       l.color,
       l.intensity,
       radius,
-      l.decay ?? (l.kind === 'candle' ? 2.0 : 1.5),
+      l.decay ?? (l.kind === 'candle' ? 2.0 : 1.85),
     );
     point.name = `light-${l.id}`;
     point.position.set(l.x, l.y, l.z);

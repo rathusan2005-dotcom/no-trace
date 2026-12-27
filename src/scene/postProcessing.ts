@@ -1,24 +1,61 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { RenderPixelatedPass } from 'three/examples/jsm/postprocessing/RenderPixelatedPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 
+export type VisualStyleMode = 'retro' | 'cleanInk';
+
+export const VISUAL_MODE_LABELS: Record<VisualStyleMode, string> = {
+  retro: 'RETRO',
+  cleanInk: 'CLEAN INK',
+};
+
+const VISUAL_MODE_CONFIG: Record<
+  VisualStyleMode,
+  {
+    pixelSize: number;
+    normalEdgeStrength: number;
+    depthEdgeStrength: number;
+    retroDither: number;
+    colorSteps: number;
+  }
+> = {
+  retro: {
+    pixelSize: 2.6,
+    normalEdgeStrength: 0.34,
+    depthEdgeStrength: 0.44,
+    retroDither: 0.5,
+    colorSteps: 28.0,
+  },
+  cleanInk: {
+    pixelSize: 1,
+    normalEdgeStrength: 0.36,
+    depthEdgeStrength: 0.5,
+    retroDither: 0.18,
+    colorSteps: 28.0,
+  },
+};
+
 export const NOIR_BLOOM_CONFIG = {
   threshold: 0.88,
-  strength: 0.44,
+  strength: 0.42,
   radius: 0.72,
 } as const;
 
 export const NoirGradeShader = {
   uniforms: {
     tDiffuse: { value: null },
-    uVignetteStrength: { value: 0.24 },
-    uContrast: { value: 1.01 },
-    uSaturation: { value: 1.14 },
+    uVignetteStrength: { value: 0.27 },
+    uContrast: { value: 1.04 },
+    uSaturation: { value: 1.16 },
     uGrainStrength: { value: 0.012 },
-    uShadowTint: { value: new THREE.Vector3(0.88, 0.99, 1.07) },
+    uShadowTint: { value: new THREE.Vector3(0.82, 0.97, 1.08) },
+    uShadowFloor: { value: new THREE.Vector3(0.011, 0.02, 0.032) },
+    uPixelSize: { value: 2.6 },
+    uRetroDither: { value: 0.5 },
+    uColorSteps: { value: 28.0 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -34,12 +71,38 @@ export const NoirGradeShader = {
     uniform float uSaturation;
     uniform float uGrainStrength;
     uniform vec3 uShadowTint;
+    uniform vec3 uShadowFloor;
+    uniform float uPixelSize;
+    uniform float uRetroDither;
+    uniform float uColorSteps;
     varying vec2 vUv;
 
     float hash12(vec2 p) {
       vec3 p3 = fract(vec3(p.xyx) * 0.1031);
       p3 += dot(p3, p3.yzx + 33.33);
       return fract((p3.x + p3.y) * p3.z);
+    }
+
+    float bayer4x4(ivec2 pos) {
+      int x = pos.x & 3;
+      int y = pos.y & 3;
+      int idx = y * 4 + x;
+      if (idx == 0) return 0.0 / 16.0;
+      if (idx == 1) return 8.0 / 16.0;
+      if (idx == 2) return 2.0 / 16.0;
+      if (idx == 3) return 10.0 / 16.0;
+      if (idx == 4) return 12.0 / 16.0;
+      if (idx == 5) return 4.0 / 16.0;
+      if (idx == 6) return 14.0 / 16.0;
+      if (idx == 7) return 6.0 / 16.0;
+      if (idx == 8) return 3.0 / 16.0;
+      if (idx == 9) return 11.0 / 16.0;
+      if (idx == 10) return 1.0 / 16.0;
+      if (idx == 11) return 9.0 / 16.0;
+      if (idx == 12) return 15.0 / 16.0;
+      if (idx == 13) return 7.0 / 16.0;
+      if (idx == 14) return 13.0 / 16.0;
+      return 5.0 / 16.0;
     }
 
     void main() {
@@ -53,9 +116,21 @@ export const NoirGradeShader = {
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = max(vec3(0.0), mix(vec3(luma), col, uSaturation));
 
+      // Guaranteed Prussian-slate shadow floor so unlit areas never crush to pure black
+      float toeMask = 1.0 - smoothstep(0.0, 0.24, luma);
+      col = col + uShadowFloor * toeMask;
+
       // Deep cool Prussian-teal tint in shadows (06-alley-ambience-grading inspo)
       float shadowMask = clamp(1.0 - smoothstep(0.02, 0.42, luma), 0.0, 1.0);
       col *= mix(vec3(1.0), uShadowTint, shadowMask * 0.65);
+
+      // Subtle 4x4 Bayer ordered dithering focused on lit transitions (clean deep shadows)
+      ivec2 px = ivec2(floor(gl_FragCoord.xy / max(1.0, uPixelSize)));
+      float bayer = bayer4x4(px) - 0.5;
+      float steps = max(8.0, uColorSteps);
+      float ditherGate = smoothstep(0.04, 0.18, luma);
+      vec3 quantized = floor(max(vec3(0.0), col) * steps + bayer * uRetroDither * ditherGate + 0.5) / steps;
+      col = mix(col, quantized, 0.38 * uRetroDither * ditherGate);
 
       // Subtle tactile film grit
       float grain = (hash12(vUv * 1280.0) - 0.5) * uGrainStrength;
@@ -75,6 +150,8 @@ export const NoirGradeShader = {
 export interface NoirPostProcessor {
   render(): void;
   setSize(width: number, height: number): void;
+  setVisualMode(mode: VisualStyleMode): void;
+  getVisualMode(): VisualStyleMode;
   dispose(): void;
 }
 
@@ -87,16 +164,29 @@ export function createNoirPostProcessing(
 ): NoirPostProcessor {
   const safeW = Math.max(1, width);
   const safeH = Math.max(1, height);
+  let activeMode: VisualStyleMode = 'retro';
 
   const composer = new EffectComposer(renderer);
   composer.setPixelRatio(renderer.getPixelRatio());
   composer.setSize(safeW, safeH);
 
-  const renderPass = new RenderPass(scene, camera);
-  composer.addPass(renderPass);
+  const initialCfg = VISUAL_MODE_CONFIG[activeMode];
+  const pixelPass = new RenderPixelatedPass(
+    initialCfg.pixelSize,
+    scene,
+    camera,
+    {
+      normalEdgeStrength: initialCfg.normalEdgeStrength,
+      depthEdgeStrength: initialCfg.depthEdgeStrength,
+    },
+  );
+  composer.addPass(pixelPass);
 
   const bloomPass = new UnrealBloomPass(
-    new THREE.Vector2(safeW, safeH),
+    new THREE.Vector2(
+      Math.max(1, Math.floor(safeW / 2)),
+      Math.max(1, Math.floor(safeH / 2)),
+    ),
     NOIR_BLOOM_CONFIG.strength,
     NOIR_BLOOM_CONFIG.radius,
     NOIR_BLOOM_CONFIG.threshold,
@@ -110,6 +200,20 @@ export function createNoirPostProcessing(
   const outputPass = new OutputPass();
   composer.addPass(outputPass);
 
+  const applyMode = (mode: VisualStyleMode) => {
+    activeMode = mode;
+    const cfg = VISUAL_MODE_CONFIG[mode];
+    pixelPass.normalEdgeStrength = cfg.normalEdgeStrength;
+    pixelPass.depthEdgeStrength = cfg.depthEdgeStrength;
+    pixelPass.setPixelSize(cfg.pixelSize);
+    gradePass.uniforms.uPixelSize.value = cfg.pixelSize;
+    gradePass.uniforms.uRetroDither.value = cfg.retroDither;
+    gradePass.uniforms.uColorSteps.value = cfg.colorSteps;
+  };
+
+  pixelPass.setSize(safeW, safeH);
+  applyMode(activeMode);
+
   return {
     render() {
       composer.render();
@@ -119,9 +223,19 @@ export function createNoirPostProcessing(
       const h = Math.max(1, nextH);
       composer.setPixelRatio(renderer.getPixelRatio());
       composer.setSize(w, h);
-      bloomPass.resolution.set(w, h);
+      bloomPass.resolution.set(
+        Math.max(1, Math.floor(w / 2)),
+        Math.max(1, Math.floor(h / 2)),
+      );
+    },
+    setVisualMode(mode: VisualStyleMode) {
+      applyMode(mode);
+    },
+    getVisualMode() {
+      return activeMode;
     },
     dispose() {
+      pixelPass.dispose();
       bloomPass.dispose();
       composer.dispose();
     },

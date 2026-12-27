@@ -33,7 +33,11 @@ import { createStaminaController } from './stamina';
 import { createAtmosphereSystem } from '../scene/atmosphere';
 import { createBodyVisualManager } from '../scene/bodyMesh';
 import { buildCompoundScene } from '../scene/buildCompound';
-import { createNoirPostProcessing } from '../scene/postProcessing';
+import {
+  createNoirPostProcessing,
+  VISUAL_MODE_LABELS,
+  type VisualStyleMode,
+} from '../scene/postProcessing';
 import {
   createCameraVisual,
   createGlobalAlarmBeacons,
@@ -78,7 +82,7 @@ export function createGameEngine(
     antialias: true,
     powerPreference: 'high-performance',
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
   renderer.setSize(
     container.clientWidth || window.innerWidth,
     container.clientHeight || window.innerHeight,
@@ -86,11 +90,11 @@ export function createGameEngine(
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.AgXToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 0.96;
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x080d13);
+  scene.background = new THREE.Color(0x060b11);
 
   const built = buildCompoundScene(compound);
   scene.add(built.root);
@@ -151,10 +155,20 @@ export function createGameEngine(
   const effectsVisual = createStealthEffectsVisual();
   scene.add(effectsVisual.root);
 
+  const VISUAL_MODES: readonly VisualStyleMode[] = ['retro', 'cleanInk'];
+  let visualMode: VisualStyleMode = 'retro';
+  const cycleVisualMode = () => {
+    const idx = VISUAL_MODES.indexOf(visualMode);
+    visualMode = VISUAL_MODES[(idx + 1) % VISUAL_MODES.length];
+    postProcessing.setVisualMode(visualMode);
+    showToast(`STYLE · ${VISUAL_MODE_LABELS[visualMode]}`, 'info', 1.6);
+  };
+
   const hud = createHud(container, compound.name, {
     compoundId: compound.id,
     compounds: options.compounds,
     onSelectCompound: options.onSelectCompound,
+    onCycleVisualMode: cycleVisualMode,
     onToggleMute: () => {
       const nextMuted = audio.toggleMute();
       showToast(nextMuted ? 'AUDIO MUTED' : 'AUDIO ENABLED', 'info', 1.4);
@@ -247,7 +261,7 @@ export function createGameEngine(
     immediate: boolean,
     dt: number,
   ): number => {
-    const fadeAlpha = immediate ? 1 : 1 - Math.exp(-10 * dt);
+    const fadeAlpha = immediate ? 1 : 1 - Math.exp(-14 * dt);
     let activeUpperOpacity = floor === 1 ? 1 : 0;
     let foundInside = false;
     for (const building of compound.buildings) {
@@ -256,6 +270,7 @@ export function createGameEngine(
       const targets = getCutawayTargets(fx, fz, floor, building, {
         playerY: fy,
         ramps: compound.ramps,
+        slabs: compound.slabs,
       });
       const nextRoof =
         runtime.currentRoofOpacity +
@@ -636,6 +651,10 @@ export function createGameEngine(
       showToast(nextMuted ? 'AUDIO MUTED' : 'AUDIO ENABLED', 'info', 1.4);
       return;
     }
+    if (code === 'KeyV' && !e.repeat) {
+      cycleVisualMode();
+      return;
+    }
     if (
       code === 'ArrowUp' ||
       code === 'ArrowDown' ||
@@ -705,7 +724,10 @@ export function createGameEngine(
     audio.unlock();
 
     const target = e.target as HTMLElement | null;
-    if (target && target.closest('.hud-map-select, .hud-dossier-switch')) {
+    if (
+      target &&
+      target.closest('.hud-map-select, .hud-style-btn, .hud-dossier-switch')
+    ) {
       return;
     }
 
@@ -749,6 +771,7 @@ export function createGameEngine(
   const onResize = () => {
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
     renderer.setSize(w, h);
     cameraRig.resize(w, h);
     postProcessing.setSize(w, h);
@@ -1438,6 +1461,7 @@ export function createGameEngine(
       globalAlarmActive: globalAlarmOn,
       focusBlend,
       godMode,
+      visualMode,
       lureReady: lureSystem.canThrow(),
       aimingLure,
       hitFlash,

@@ -145,8 +145,8 @@ describe('smugglers-haven.json integrity, reachability & gameplay invariants', (
     expect(isUnderOverheadSpan(8, -20.5, 0, northCatwalk)).toBe(true);
   });
 
-  it('supports valid walkable patrolVariants across all 10 guards and patrols cleanly for 12s', () => {
-    expect(compound.guards.length).toBe(10);
+  it('supports valid walkable patrolVariants across all 13 guards and patrols cleanly for 12s', () => {
+    expect(compound.guards.length).toBe(13);
     const grids = buildCompoundNavGrids(compound);
 
     for (const g of compound.guards) {
@@ -222,9 +222,9 @@ describe('smugglers-haven.json integrity, reachability & gameplay invariants', (
     const picked = obj.reset(gm.guards, () => 0.5)!;
     expect(candidates).toContain(picked);
 
-    // Terminal links all 4 cameras and unlocks Rear Dock
+    // Terminal links all 6 cameras and unlocks Rear Dock
     const hubTerm = compound.terminalLinks.find((t) => t.id === 'term-hub')!;
-    expect(hubTerm.cameraIds.length).toBe(4);
+    expect(hubTerm.cameraIds.length).toBe(6);
     expect(hubTerm.doorIds).toContain('door-rear-dock');
 
     // Neutralizing Keyholder unlocks ONLY 2F Vault Office

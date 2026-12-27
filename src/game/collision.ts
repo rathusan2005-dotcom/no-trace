@@ -16,6 +16,16 @@ const NON_SIGHT_BLOCKING_PROPS: ReadonlySet<PropKind> = new Set<PropKind>([
   'bayShutter',
   'boardedWindow',
   'hazardDecal',
+  'rug',
+  'paperScatter',
+  'oilStain',
+]);
+
+const FLAT_DECAL_PROPS: ReadonlySet<PropKind> = new Set<PropKind>([
+  'hazardDecal',
+  'rug',
+  'paperScatter',
+  'oilStain',
 ]);
 
 export function extractCompoundColliders(compound: CompoundData): AABBCollider[] {
@@ -36,7 +46,7 @@ export function extractCompoundColliders(compound: CompoundData): AABBCollider[]
   }
 
   for (const p of compound.props) {
-    if (p.solid === false) continue;
+    if (p.solid === false || FLAT_DECAL_PROPS.has(p.kind)) continue;
     colliders.push({
       id: p.id,
       minX: p.x - p.width / 2,

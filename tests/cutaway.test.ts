@@ -41,13 +41,30 @@ describe('getCutawayTargets', () => {
       ...warehouse,
       doorways: [{ x: 8.5, z: 4.0 }],
     };
-    // Within 4.2m of south bay doorway -> roof fades open early
-    const nearDoor = getCutawayTargets(8.5, 7.6, 0, warehouseWithDoors, { playerY: 0 });
+    // Within DOOR_PEEK_RADIUS (6.0m) of south bay doorway -> roof fades open early
+    const nearDoor = getCutawayTargets(8.5, 4.0 + DOOR_PEEK_RADIUS - 0.5, 0, warehouseWithDoors, {
+      playerY: 0,
+    });
     expect(nearDoor).toEqual({ roofOpacity: 0, upperFloorOpacity: 0 });
 
-    // Further away (> 4.2m) -> roof stays opaque
-    const farAway = getCutawayTargets(8.5, 9.2, 0, warehouseWithDoors, { playerY: 0 });
+    // Further away (> DOOR_PEEK_RADIUS) -> roof stays opaque
+    const farAway = getCutawayTargets(8.5, 4.0 + DOOR_PEEK_RADIUS + 0.8, 0, warehouseWithDoors, {
+      playerY: 0,
+    });
     expect(farAway).toEqual({ roofOpacity: 1, upperFloorOpacity: 1 });
+  });
+
+  it('fades building early when player is occluded behind north/west camera sightline', () => {
+    // Player standing just north-west of warehouse (minX=1, minZ=-16) is hidden behind its walls/roof
+    const behindNorth = getCutawayTargets(8, -17.5, 0, warehouse, { playerY: 0 });
+    expect(behindNorth).toEqual({ roofOpacity: 0, upperFloorOpacity: 0 });
+
+    const behindWest = getCutawayTargets(-0.8, -6, 0, warehouse, { playerY: 0 });
+    expect(behindWest).toEqual({ roofOpacity: 0, upperFloorOpacity: 0 });
+
+    // Player standing south-east of warehouse is in front of it -> roof stays opaque
+    const inFrontSE = getCutawayTargets(12, 6.5, 0, warehouse, { playerY: 0 });
+    expect(inFrontSE).toEqual({ roofOpacity: 1, upperFloorOpacity: 1 });
   });
 
   it('reveals 2F early when approaching the foot of or climbing the interior ramp', () => {
@@ -76,6 +93,68 @@ describe('getCutawayTargets', () => {
       ramps: [ramp],
     });
     expect(climbing).toEqual({ roofOpacity: 0, upperFloorOpacity: 1 });
+  });
+
+  it('keeps 2F hidden when standing beside a ramp or underneath a 2F slab on Floor 0', () => {
+    const hub: BuildingCutawayDef = {
+      id: 'security-hub',
+      name: 'Security Hub',
+      footprint: { minX: -13, maxX: 4, minZ: -30, maxZ: -13 },
+      upperFloorY: 3.5,
+      roofY: 7.0,
+    };
+    const hubRamp = {
+      id: 'hub-ramp',
+      minX: -2,
+      maxX: 1,
+      minZ: -25,
+      maxZ: -18.5,
+      startY: 0,
+      endY: 3.5,
+      axis: 'z' as const,
+      direction: -1 as const,
+      buildingId: 'security-hub',
+    };
+    const hubSouthSlab: SlabDef = {
+      id: 'hub-u-south',
+      x: 0,
+      z: -15.75,
+      width: 8,
+      depth: 5.5,
+      thickness: 0.25,
+      y: 3.5,
+      color: '#46525c',
+      buildingId: 'security-hub',
+      cutawayLayer: 'upperFloor',
+      walkableFloor: 1,
+    };
+
+    // Standing beside the stairwell under hub-u-west / hub-u-south -> 2F must stay hidden
+    expect(
+      getCutawayTargets(-2.8, -19.5, 0, hub, {
+        playerY: 0,
+        ramps: [hubRamp],
+        slabs: [hubSouthSlab],
+      }),
+    ).toEqual({ roofOpacity: 0, upperFloorOpacity: 0 });
+
+    // Standing right under hub-u-south at the ramp entry mouth -> 2F stays hidden until climbing
+    expect(
+      getCutawayTargets(-0.5, -17.8, 0, hub, {
+        playerY: 0,
+        ramps: [hubRamp],
+        slabs: [hubSouthSlab],
+      }),
+    ).toEqual({ roofOpacity: 0, upperFloorOpacity: 0 });
+
+    // Stepping up onto the ramp inside the open shaft -> 2F reveals cleanly
+    expect(
+      getCutawayTargets(-0.5, -20.0, 0, hub, {
+        playerY: 0.8,
+        ramps: [hubRamp],
+        slabs: [hubSouthSlab],
+      }),
+    ).toEqual({ roofOpacity: 0, upperFloorOpacity: 1 });
   });
 });
 

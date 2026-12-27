@@ -1,5 +1,9 @@
 import type { InteractPrompt } from '../game/objectives';
 import { formatCompactTimer, type RunSummary } from '../game/ratings';
+import {
+  VISUAL_MODE_LABELS,
+  type VisualStyleMode,
+} from '../scene/postProcessing';
 import type { EscalationState, FloorLevel } from '../types/compound';
 
 export interface HudState {
@@ -25,6 +29,7 @@ export interface HudState {
   globalAlarmActive: boolean;
   focusBlend: number;
   godMode?: boolean;
+  visualMode?: VisualStyleMode;
   lureReady: boolean;
   aimingLure: boolean;
   hitFlash: number;
@@ -39,6 +44,7 @@ export interface HudCallbacks {
   compoundId?: string;
   compounds?: readonly { id: string; name: string }[];
   onSelectCompound?: (compoundId: string) => void;
+  onCycleVisualMode?: () => void;
   onToggleMute?: () => void;
 }
 
@@ -78,6 +84,7 @@ export function createHud(
       </div>
       <div class="hud-status">
         ${showSwitcher ? `<select class="hud-badge hud-map-select" data-role="map-select" aria-label="Select compound">${optionsHtml}</select>` : ''}
+        ${callbacks.onCycleVisualMode ? `<button type="button" class="hud-badge hud-style-btn" data-role="style-btn" title="Cycle visual style (V)">RETRO</button>` : ''}
         <div class="hud-badge hud-badge--god" data-role="god-badge" aria-hidden="true">GOD MODE</div>
         <div class="hud-badge hud-badge--timer" data-role="timer">00:00</div>
       </div>
@@ -196,6 +203,7 @@ export function createHud(
   const resetFillEl = hud.querySelector<HTMLElement>('[data-role="reset-fill"]')!;
   const pipEls = Array.from(hud.querySelectorAll<HTMLElement>('[data-pip]'));
   const mapSelectEl = hud.querySelector<HTMLSelectElement>('[data-role="map-select"]');
+  const styleBtnEl = hud.querySelector<HTMLButtonElement>('[data-role="style-btn"]');
   const dossierSwitchEl = hud.querySelector<HTMLButtonElement>('[data-role="dossier-switch"]');
 
   if (mapSelectEl && callbacks.onSelectCompound) {
@@ -203,6 +211,12 @@ export function createHud(
       const nextId = mapSelectEl.value;
       mapSelectEl.blur();
       callbacks.onSelectCompound?.(nextId);
+    });
+  }
+  if (styleBtnEl && callbacks.onCycleVisualMode) {
+    styleBtnEl.addEventListener('click', () => {
+      styleBtnEl.blur();
+      callbacks.onCycleVisualMode?.();
     });
   }
   if (dossierSwitchEl && nextEntry && callbacks.onSelectCompound) {
@@ -225,6 +239,7 @@ export function createHud(
   let lastExtracted: boolean | null = null;
   let lastAimingLure: boolean | null = null;
   let lastGodVisible: boolean | null = null;
+  let lastVisualMode = '';
   let lastStaminaVisible: boolean | null = null;
   let lastStaminaPct = -1;
   let lastExhausted: boolean | null = null;
@@ -265,6 +280,11 @@ export function createHud(
         godBadgeEl.classList.toggle('hud-badge--god-active', godActive);
         godBadgeEl.setAttribute('aria-hidden', godActive ? 'false' : 'true');
         lastGodVisible = godActive;
+      }
+
+      if (styleBtnEl && state.visualMode && state.visualMode !== lastVisualMode) {
+        styleBtnEl.textContent = VISUAL_MODE_LABELS[state.visualMode];
+        lastVisualMode = state.visualMode;
       }
 
       const healthVisible =

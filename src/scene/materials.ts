@@ -74,9 +74,10 @@ function toTexture(canvas: HTMLCanvasElement, srgb: boolean): THREE.CanvasTextur
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 8;
+  tex.anisotropy = 4;
   tex.generateMipmaps = true;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestMipmapLinearFilter;
   if (srgb) {
     tex.colorSpace = THREE.SRGBColorSpace;
   }
@@ -864,6 +865,7 @@ const BUILDERS: Record<MaterialKey, () => TextureSet> = {
 
 export function createMaterialRegistry(): MaterialRegistry {
   const sets = new Map<MaterialKey, TextureSet>();
+  const repeatCache = new Map<string, THREE.CanvasTexture>();
   const ownedTextures: THREE.CanvasTexture[] = [];
   const contactShadow = buildContactShadow();
   if (contactShadow) ownedTextures.push(contactShadow);
@@ -882,17 +884,23 @@ export function createMaterialRegistry(): MaterialRegistry {
   };
 
   const withRepeat = (
+    key: MaterialKey,
+    slot: 'map' | 'bumpMap' | 'roughnessMap' | 'alphaMap',
     tex: THREE.CanvasTexture | null | undefined,
     rx: number,
     ry: number,
   ): THREE.CanvasTexture | null => {
     if (!tex) return null;
     if (rx === 1 && ry === 1) return tex;
+    const cacheKey = `${key}:${slot}:${rx}x${ry}`;
+    const cached = repeatCache.get(cacheKey);
+    if (cached) return cached;
     const clone = tex.clone();
     clone.wrapS = THREE.RepeatWrapping;
     clone.wrapT = THREE.RepeatWrapping;
     clone.repeat.set(rx, ry);
     clone.needsUpdate = true;
+    repeatCache.set(cacheKey, clone);
     ownedTextures.push(clone);
     return clone;
   };
@@ -905,10 +913,10 @@ export function createMaterialRegistry(): MaterialRegistry {
       const set = getSet(key);
       const rx = options.repeatX ?? 1;
       const ry = options.repeatY ?? 1;
-      const map = withRepeat(set.map, rx, ry);
-      const bumpMap = withRepeat(set.bumpMap, rx, ry);
-      const roughnessMap = withRepeat(set.roughnessMap, rx, ry);
-      const alphaMap = withRepeat(set.alphaMap, rx, ry);
+      const map = withRepeat(key, 'map', set.map, rx, ry);
+      const bumpMap = withRepeat(key, 'bumpMap', set.bumpMap, rx, ry);
+      const roughnessMap = withRepeat(key, 'roughnessMap', set.roughnessMap, rx, ry);
+      const alphaMap = withRepeat(key, 'alphaMap', set.alphaMap, rx, ry);
 
       return new THREE.MeshStandardMaterial({
         color: options.color ?? set.defaultColor,
@@ -935,6 +943,7 @@ export function createMaterialRegistry(): MaterialRegistry {
         tex.dispose();
       }
       ownedTextures.length = 0;
+      repeatCache.clear();
       sets.clear();
     },
   };
