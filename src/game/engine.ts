@@ -47,6 +47,11 @@ import { createPlayerMesh } from '../scene/playerMesh';
 import type { CompoundData, EscalationState, FloorLevel } from '../types/compound';
 import { createHud } from '../ui/hud';
 
+export interface GameEngineOptions {
+  compounds?: readonly { id: string; name: string }[];
+  onSelectCompound?: (compoundId: string) => void;
+}
+
 export interface GameEngine {
   start(): void;
   resetInfiltration(): void;
@@ -67,6 +72,7 @@ const SPRINT_RIPPLE_INTERVAL = 0.34;
 export function createGameEngine(
   container: HTMLElement,
   compound: CompoundData,
+  options: GameEngineOptions = {},
 ): GameEngine {
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
@@ -146,6 +152,9 @@ export function createGameEngine(
   scene.add(effectsVisual.root);
 
   const hud = createHud(container, compound.name, {
+    compoundId: compound.id,
+    compounds: options.compounds,
+    onSelectCompound: options.onSelectCompound,
     onToggleMute: () => {
       const nextMuted = audio.toggleMute();
       showToast(nextMuted ? 'AUDIO MUTED' : 'AUDIO ENABLED', 'info', 1.4);
@@ -694,6 +703,11 @@ export function createGameEngine(
 
   const onPointerDown = (e: PointerEvent) => {
     audio.unlock();
+
+    const target = e.target as HTMLElement | null;
+    if (target && target.closest('.hud-map-select, .hud-dossier-switch')) {
+      return;
+    }
 
     if (cameraRig.isIntroActive() && e.button === 0) {
       cameraRig.skipIntro();

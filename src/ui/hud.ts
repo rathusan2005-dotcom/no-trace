@@ -36,6 +36,9 @@ export interface HudState {
 }
 
 export interface HudCallbacks {
+  compoundId?: string;
+  compounds?: readonly { id: string; name: string }[];
+  onSelectCompound?: (compoundId: string) => void;
   onToggleMute?: () => void;
 }
 
@@ -48,8 +51,21 @@ export interface HudController {
 export function createHud(
   container: HTMLElement,
   compoundName: string,
-  _callbacks: HudCallbacks = {},
+  callbacks: HudCallbacks = {},
 ): HudController {
+  const showSwitcher =
+    Boolean(callbacks.onSelectCompound) &&
+    (callbacks.compounds?.length ?? 0) > 1;
+  const optionsHtml = (callbacks.compounds ?? [])
+    .map(
+      (c) =>
+        `<option value="${c.id}"${c.id === callbacks.compoundId ? ' selected' : ''}>${c.name.toUpperCase()}</option>`,
+    )
+    .join('');
+  const nextEntry = showSwitcher
+    ? callbacks.compounds!.find((c) => c.id !== callbacks.compoundId) ?? null
+    : null;
+
   const hud = document.createElement('div');
   hud.className = 'hud';
   hud.innerHTML = `
@@ -61,6 +77,7 @@ export function createHud(
         <div class="hud-location" data-role="location" aria-hidden="true"></div>
       </div>
       <div class="hud-status">
+        ${showSwitcher ? `<select class="hud-badge hud-map-select" data-role="map-select" aria-label="Select compound">${optionsHtml}</select>` : ''}
         <div class="hud-badge hud-badge--god" data-role="god-badge" aria-hidden="true">GOD MODE</div>
         <div class="hud-badge hud-badge--timer" data-role="timer">00:00</div>
       </div>
@@ -113,6 +130,7 @@ export function createHud(
           </div>
         </div>
         <div class="hud-extracted-prompt">Press <kbd>R</kbd> to replay Compound</div>
+        ${nextEntry ? `<button type="button" class="hud-dossier-switch" data-role="dossier-switch">PLAY ${nextEntry.name.toUpperCase()}</button>` : ''}
       </div>
     </div>
     <div class="hud-vitals">
@@ -177,6 +195,21 @@ export function createHud(
   const resetPctEl = hud.querySelector<HTMLElement>('[data-role="reset-pct"]')!;
   const resetFillEl = hud.querySelector<HTMLElement>('[data-role="reset-fill"]')!;
   const pipEls = Array.from(hud.querySelectorAll<HTMLElement>('[data-pip]'));
+  const mapSelectEl = hud.querySelector<HTMLSelectElement>('[data-role="map-select"]');
+  const dossierSwitchEl = hud.querySelector<HTMLButtonElement>('[data-role="dossier-switch"]');
+
+  if (mapSelectEl && callbacks.onSelectCompound) {
+    mapSelectEl.addEventListener('change', () => {
+      const nextId = mapSelectEl.value;
+      mapSelectEl.blur();
+      callbacks.onSelectCompound?.(nextId);
+    });
+  }
+  if (dossierSwitchEl && nextEntry && callbacks.onSelectCompound) {
+    dossierSwitchEl.addEventListener('click', () => {
+      callbacks.onSelectCompound?.(nextEntry.id);
+    });
+  }
 
   extractedKickerEl.textContent = `INFILTRATION REPORT · ${compoundName.toUpperCase()}`;
 

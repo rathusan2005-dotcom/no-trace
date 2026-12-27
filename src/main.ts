@@ -1,13 +1,37 @@
 import './style.css';
-import dockyardRaw from './compounds/dockyard.json';
-import { createGameEngine } from './game/engine';
-import type { CompoundData } from './types/compound';
+import {
+  COMPOUNDS,
+  getCompoundById,
+  resolveCompoundIdFromSearch,
+} from './compounds';
+import { createGameEngine, type GameEngine } from './game/engine';
 
 const app = document.getElementById('app');
 if (!app) {
   throw new Error('Missing #app root element');
 }
 
-const dockyard = dockyardRaw as unknown as CompoundData;
-const engine = createGameEngine(app, dockyard);
-engine.start();
+let activeEngine: GameEngine | null = null;
+
+function mountCompound(id: string): void {
+  const compound = getCompoundById(id);
+
+  if (activeEngine) {
+    activeEngine.dispose();
+    activeEngine = null;
+  }
+  app!.innerHTML = '';
+
+  const params = new URLSearchParams(window.location.search);
+  params.set('map', compound.id);
+  const nextUrl = `${window.location.pathname}?${params.toString()}${window.location.hash}`;
+  window.history.replaceState(null, '', nextUrl);
+
+  activeEngine = createGameEngine(app!, compound, {
+    compounds: COMPOUNDS.map((c) => ({ id: c.id, name: c.name })),
+    onSelectCompound: mountCompound,
+  });
+  activeEngine.start();
+}
+
+mountCompound(resolveCompoundIdFromSearch(window.location.search));
