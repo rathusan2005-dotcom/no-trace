@@ -32,6 +32,29 @@
       ]
     }
   ],
+  "groundZones": [
+    {
+      "id": "wh-concrete-floor",
+      "x": 10,
+      "z": -6,
+      "width": 18,
+      "depth": 20,
+      "y": 0.016,
+      "material": "pouredConcrete",
+      "color": "#4f606c",
+      "buildingId": "warehouse"
+    },
+    {
+      "id": "sec-room-tile",
+      "x": 15.5,
+      "z": 0.25,
+      "width": 6.8,
+      "depth": 7.2,
+      "y": 0.022,
+      "material": "tileInterior",
+      "color": "#7b8c98"
+    }
+  ],
   "walls": [
     {
       "id": "fence-north",
@@ -42,6 +65,7 @@
       "height": 2.6,
       "floor": "all",
       "color": "#26333d",
+      "material": "chainLink",
       "blackCap": false
     },
     {
@@ -53,6 +77,7 @@
       "height": 2.6,
       "floor": "all",
       "color": "#26333d",
+      "material": "chainLink",
       "blackCap": false
     },
     {
@@ -64,6 +89,7 @@
       "height": 2.6,
       "floor": "all",
       "color": "#26333d",
+      "material": "chainLink",
       "blackCap": false
     },
     {
@@ -75,6 +101,7 @@
       "height": 2.6,
       "floor": "all",
       "color": "#26333d",
+      "material": "chainLink",
       "blackCap": false
     },
     {
@@ -86,6 +113,7 @@
       "height": 2.6,
       "floor": "all",
       "color": "#26333d",
+      "material": "chainLink",
       "blackCap": false
     },
     {
@@ -97,6 +125,7 @@
       "height": 2.6,
       "floor": "all",
       "color": "#26333d",
+      "material": "chainLink",
       "blackCap": false
     },
 
@@ -812,6 +841,35 @@
       "solid": false,
       "buildingId": "warehouse",
       "cutawayLayer": "roof"
+    },
+    {
+      "id": "wh-bay-shutter",
+      "kind": "bayShutter",
+      "x": 8.5,
+      "z": 4.0,
+      "y": 2.6,
+      "width": 4.1,
+      "height": 0.9,
+      "depth": 0.35,
+      "color": "#455561",
+      "material": "rollingShutter",
+      "floor": 0,
+      "solid": false,
+      "blocksSight": false
+    },
+    {
+      "id": "wh-bay-hazard",
+      "kind": "hazardDecal",
+      "x": 8.5,
+      "z": 4.35,
+      "y": 0,
+      "width": 4.2,
+      "height": 0.05,
+      "depth": 0.42,
+      "color": "#d8cfbc",
+      "floor": 0,
+      "solid": false,
+      "blocksSight": false
     }
   ],
   "lights": [

@@ -101,4 +101,243 @@ describe('buildCompoundScene geometry & cutaway invariants', () => {
     }
     expect(contactShadows.length).toBeGreaterThanOrEqual(6);
   });
+
+  it('replaces default interiorFloor with groundZone when matching buildingId', () => {
+    const synthetic: CompoundData = {
+      id: 'gz-test',
+      name: 'Ground Zone Test',
+      bounds: { minX: -10, maxX: 10, minZ: -10, maxZ: 10 },
+      spawn: { x: 0, z: 8, floor: 0, yaw: 0 },
+      buildings: [
+        {
+          id: 'b1',
+          name: 'Covered',
+          footprint: { minX: -8, maxX: -2, minZ: -4, maxZ: 4 },
+          upperFloorY: 3.5,
+          roofY: 7,
+        },
+        {
+          id: 'b2',
+          name: 'Fallback',
+          footprint: { minX: 2, maxX: 8, minZ: -4, maxZ: 4 },
+          upperFloorY: 3.5,
+          roofY: 7,
+        },
+      ],
+      groundZones: [
+        {
+          id: 'b1-stone',
+          x: -5,
+          z: 0,
+          width: 6,
+          depth: 8,
+          material: 'agedStone',
+          buildingId: 'b1',
+        },
+      ],
+      walls: [],
+      slabs: [],
+      ramps: [],
+      props: [],
+      lights: [],
+      guards: [],
+      cameras: [],
+      hidingSpots: [],
+      terminalLinks: [],
+      objective: null,
+      extraction: null,
+    };
+
+    const built = buildCompoundScene(synthetic);
+    expect(built.root.getObjectByName('ground-zone-b1-stone')).toBeDefined();
+    expect(built.root.getObjectByName('interior-floor-b1')).toBeUndefined();
+    expect(built.root.getObjectByName('interior-floor-b2')).toBeDefined();
+    built.dispose();
+  });
+
+  it('supports gable and shed roofProfile slabs fading cleanly with roof cutaway', () => {
+    const synthetic: CompoundData = {
+      id: 'roof-test',
+      name: 'Roof Test',
+      bounds: { minX: -15, maxX: 15, minZ: -10, maxZ: 10 },
+      spawn: { x: 0, z: 8, floor: 0, yaw: 0 },
+      buildings: [
+        {
+          id: 'chapel',
+          name: 'Chapel',
+          footprint: { minX: -10, maxX: -2, minZ: -4, maxZ: 4 },
+          upperFloorY: 3.5,
+          roofY: 6.5,
+        },
+      ],
+      walls: [],
+      slabs: [
+        {
+          id: 'chapel-gable',
+          x: -6,
+          z: 0,
+          width: 8,
+          depth: 8,
+          thickness: 0.3,
+          y: 4.5,
+          color: '#343b40',
+          buildingId: 'chapel',
+          cutawayLayer: 'roof',
+          roofProfile: 'gable',
+        },
+        {
+          id: 'shed-slope',
+          x: 6,
+          z: 0,
+          width: 6,
+          depth: 6,
+          thickness: 0.25,
+          y: 3.5,
+          color: '#4a4e52',
+          buildingId: 'chapel',
+          cutawayLayer: 'roof',
+          roofProfile: 'shed',
+        },
+      ],
+      ramps: [],
+      props: [],
+      lights: [],
+      guards: [],
+      cameras: [],
+      hidingSpots: [],
+      terminalLinks: [],
+      objective: null,
+      extraction: null,
+    };
+
+    const built = buildCompoundScene(synthetic);
+    const gable = built.root.getObjectByName('slab-chapel-gable');
+    const shed = built.root.getObjectByName('slab-shed-slope');
+    expect(gable).toBeDefined();
+    expect(shed).toBeDefined();
+
+    built.setCutawayOpacity('chapel', 0, 1);
+    expect(gable!.visible).toBe(false);
+    expect(shed!.visible).toBe(false);
+    built.dispose();
+  });
+
+  it('keeps cutawayLayer "always" spans immune to building cutaway and fades them via setOverheadSpanOpacity', () => {
+    const synthetic: CompoundData = {
+      id: 'bridge-test',
+      name: 'Bridge Test',
+      bounds: { minX: -10, maxX: 10, minZ: -10, maxZ: 10 },
+      spawn: { x: 0, z: 8, floor: 0, yaw: 0 },
+      buildings: [
+        {
+          id: 'b1',
+          name: 'West',
+          footprint: { minX: -8, maxX: -2, minZ: -4, maxZ: 4 },
+          upperFloorY: 3.5,
+          roofY: 7,
+        },
+      ],
+      walls: [],
+      slabs: [
+        {
+          id: 'alley-bridge',
+          x: 0,
+          z: 0,
+          width: 4,
+          depth: 2,
+          thickness: 0.22,
+          y: 3.5,
+          color: '#5a4633',
+          cutawayLayer: 'always',
+          walkableFloor: 1,
+        },
+      ],
+      ramps: [],
+      props: [],
+      lights: [],
+      guards: [],
+      cameras: [],
+      hidingSpots: [],
+      terminalLinks: [],
+      objective: null,
+      extraction: null,
+    };
+
+    const built = buildCompoundScene(synthetic);
+    expect(built.overheadSpans.some((s) => s.slab.id === 'alley-bridge')).toBe(true);
+    const bridge = built.root.getObjectByName('slab-alley-bridge') as THREE.Mesh;
+    expect(bridge).toBeDefined();
+
+    built.setCutawayOpacity('b1', 0, 0);
+    expect(bridge.visible).toBe(true);
+    expect((bridge.material as THREE.Material).opacity).toBe(1);
+
+    built.setOverheadSpanOpacity('alley-bridge', 0.28);
+    expect((bridge.material as THREE.Material).opacity).toBeCloseTo(0.28, 3);
+    built.dispose();
+  });
+
+  it('builds blackout mask and flickering candle lights for darkInterior buildings', () => {
+    const synthetic: CompoundData = {
+      id: 'chapel-test',
+      name: 'Chapel Test',
+      bounds: { minX: -10, maxX: 10, minZ: -10, maxZ: 10 },
+      spawn: { x: 0, z: 8, floor: 0, yaw: 0 },
+      buildings: [
+        {
+          id: 'chapel',
+          name: 'Abandoned Chapel',
+          footprint: { minX: -6, maxX: 6, minZ: -6, maxZ: 2 },
+          upperFloorY: 3.5,
+          roofY: 6.5,
+          darkInterior: true,
+        },
+      ],
+      walls: [],
+      slabs: [],
+      ramps: [],
+      props: [],
+      lights: [
+        {
+          id: 'chapel-candle-1',
+          kind: 'candle',
+          x: 0,
+          y: 0.7,
+          z: -2,
+          color: '#ff9e42',
+          intensity: 2.2,
+          distance: 3.5,
+          radius: 3.0,
+          flicker: true,
+          buildingId: 'chapel',
+        },
+      ],
+      guards: [],
+      cameras: [],
+      hidingSpots: [],
+      terminalLinks: [],
+      objective: null,
+      extraction: null,
+    };
+
+    const built = buildCompoundScene(synthetic);
+    const mask = built.root.getObjectByName('blackout-mask-chapel') as THREE.Mesh;
+    expect(mask).toBeDefined();
+    expect(mask.visible).toBe(false);
+
+    built.setBlackoutOpacity('chapel', 1);
+    expect(mask.visible).toBe(true);
+    expect(() => built.updateLights(1.5)).not.toThrow();
+    built.dispose();
+  });
+
+  it('loads Warehouse 04 bay shutter and hazard stripe from dockyard.json', () => {
+    const built = buildCompoundScene(dockyard);
+    expect(built.root.getObjectByName('prop-wh-bay-shutter')).toBeDefined();
+    expect(built.root.getObjectByName('prop-wh-bay-hazard')).toBeDefined();
+    expect(built.root.getObjectByName('ground-zone-wh-concrete-floor')).toBeDefined();
+    expect(built.root.getObjectByName('ground-zone-sec-room-tile')).toBeDefined();
+    expect(built.root.getObjectByName('interior-floor-warehouse')).toBeUndefined();
+    built.dispose();
+  });
 });

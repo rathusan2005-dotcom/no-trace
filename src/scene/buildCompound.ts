@@ -2,20 +2,30 @@ import * as THREE from 'three';
 import { extractCompoundColliders } from '../game/collision';
 import type {
   AABBCollider,
+  BuildingCutawayDef,
   CompoundData,
   CutawayLayer,
+  LightDef,
   LockedDoorDef,
   PropDef,
   RampDef,
   SlabDef,
   WallDef,
 } from '../types/compound';
+import { createMaterialRegistry } from './materials';
+import { buildPropVisual } from './propBuilders';
 
 export interface CutawayFadeEntry {
   object: THREE.Object3D;
   material: THREE.Material;
   baseOpacity: number;
   baseCastShadow: boolean;
+}
+
+export interface OverheadSpanRuntime {
+  slab: SlabDef;
+  entries: CutawayFadeEntry[];
+  currentOpacity: number;
 }
 
 export interface BuildingCutawayRuntime {
@@ -31,214 +41,134 @@ export interface BuiltCompoundScene {
   root: THREE.Group;
   colliders: AABBCollider[];
   cutaways: Map<string, BuildingCutawayRuntime>;
+  overheadSpans: OverheadSpanRuntime[];
   setCutawayOpacity(buildingId: string, roofOpacity: number, upperOpacity: number): void;
+  setOverheadSpanOpacity(slabId: string, opacity: number): void;
+  setBlackoutOpacity(buildingId: string, opacity: number): void;
   setDoorUnlocked(doorId: string, unlocked: boolean): void;
+  updateLights(elapsedSeconds: number): void;
+  dispose(): void;
 }
 
-interface ProceduralTextures {
-  asphaltMap: THREE.CanvasTexture | null;
-  asphaltRoughness: THREE.CanvasTexture | null;
-  corrugatedBump: THREE.CanvasTexture | null;
-  fenceAlpha: THREE.CanvasTexture | null;
-  contactShadow: THREE.CanvasTexture | null;
+interface FlickerLightRuntime {
+  light: THREE.PointLight;
+  baseIntensity: number;
+  phase: number;
+  kind: 'candle' | 'lamp';
+  buildingId?: string;
+  candleIndex: number;
 }
 
-function createProceduralTextures(): ProceduralTextures {
-  if (typeof document === 'undefined') {
-    return {
-      asphaltMap: null,
-      asphaltRoughness: null,
-      corrugatedBump: null,
-      fenceAlpha: null,
-      contactShadow: null,
-    };
+interface BlackoutMaskRuntime {
+  mesh: THREE.Mesh;
+  material: THREE.ShaderMaterial;
+  currentOpacity: number;
+}
+
+const MAX_BLACKOUT_CANDLES = 8;
+
+const BLACKOUT_VERTEX_SHADER = /* glsl */ `
+  varying vec3 vWorldPos;
+  void main() {
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWorldPos = wp.xyz;
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }
+`;
+
+const BLACKOUT_FRAGMENT_SHADER = /* glsl */ `
+  uniform float uOpacity;
+  uniform int uCandleCount;
+  uniform vec4 uCandles[${MAX_BLACKOUT_CANDLES}];
+  varying vec3 vWorldPos;
+
+  void main() {
+    float alpha = 0.94 * uOpacity;
+    for (int i = 0; i < ${MAX_BLACKOUT_CANDLES}; i++) {
+      if (i >= uCandleCount) break;
+      vec4 c = uCandles[i];
+      float d = distance(vWorldPos.xz, c.xy);
+      float radius = max(0.25, c.z * c.w);
+      float lit = 1.0 - smoothstep(radius * 0.25, radius, d);
+      alpha *= (1.0 - lit * 0.98);
+    }
+    if (alpha < 0.01) discard;
+    gl_FragColor = vec4(0.012, 0.018, 0.032, alpha);
+  }
+`;
+
+function createRoofGeometry(s: SlabDef): THREE.BufferGeometry {
+  const profile = s.roofProfile ?? 'flat';
+  if (profile === 'gable') {
+    const halfSpan = s.depth / 2;
+    const ridgeH = Math.max(1.1, Math.min(2.6, s.depth * 0.24));
+    const shape = new THREE.Shape();
+    shape.moveTo(-halfSpan, 0);
+    shape.lineTo(0, ridgeH);
+    shape.lineTo(halfSpan, 0);
+    shape.lineTo(halfSpan, s.thickness * 0.6);
+    shape.lineTo(0, ridgeH + s.thickness * 0.6);
+    shape.lineTo(-halfSpan, s.thickness * 0.6);
+    shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: s.width,
+      bevelEnabled: false,
+    });
+    // Orient gable ridge along X axis centered at origin
+    geo.translate(0, 0, -s.width / 2);
+    geo.rotateY(Math.PI / 2);
+    return geo;
   }
 
-  // 1. Gritty dockyard concrete/asphalt with joint seams and subtle cracks
-  const asphaltCanvas = document.createElement('canvas');
-  asphaltCanvas.width = 512;
-  asphaltCanvas.height = 512;
-  const actx = asphaltCanvas.getContext('2d');
-  if (actx) {
-    actx.fillStyle = '#334450';
-    actx.fillRect(0, 0, 512, 512);
-
-    // Subtle concrete slab patchwork
-    for (let y = 0; y < 512; y += 128) {
-      for (let x = 0; x < 512; x += 128) {
-        const shade = 48 + ((x * 7 + y * 13) % 12);
-        actx.fillStyle = `rgb(${shade}, ${shade + 14}, ${shade + 22})`;
-        actx.fillRect(x + 2, y + 2, 124, 124);
-      }
-    }
-
-    // Fine mineral grit
-    let seed = 1337;
-    const rand = () => {
-      seed = (seed * 16807) % 2147483647;
-      return (seed - 1) / 2147483646;
-    };
-    for (let i = 0; i < 4200; i++) {
-      const gx = rand() * 512;
-      const gy = rand() * 512;
-      const light = rand() > 0.5;
-      actx.fillStyle = light ? 'rgba(180,205,220,0.045)' : 'rgba(6,10,14,0.12)';
-      actx.fillRect(gx, gy, 2, 2);
-    }
-
-    // Crisp concrete expansion joints
-    actx.strokeStyle = 'rgba(8, 13, 18, 0.55)';
-    actx.lineWidth = 2;
-    for (let i = 0; i <= 512; i += 128) {
-      actx.beginPath();
-      actx.moveTo(i, 0);
-      actx.lineTo(i, 512);
-      actx.stroke();
-      actx.beginPath();
-      actx.moveTo(0, i);
-      actx.lineTo(512, i);
-      actx.stroke();
-    }
-
-    // Subtle noir asphalt cracks
-    actx.strokeStyle = 'rgba(7, 10, 14, 0.45)';
-    actx.lineWidth = 1.2;
-    for (let c = 0; c < 6; c++) {
-      let cx = rand() * 512;
-      let cy = rand() * 512;
-      actx.beginPath();
-      actx.moveTo(cx, cy);
-      for (let s = 0; s < 5; s++) {
-        cx += (rand() - 0.5) * 48;
-        cy += (rand() - 0.5) * 48;
-        actx.lineTo(cx, cy);
-      }
-      actx.stroke();
-    }
+  if (profile === 'shed') {
+    const halfSpan = s.depth / 2;
+    const rise = Math.max(0.65, Math.min(1.6, s.depth * 0.16));
+    const shape = new THREE.Shape();
+    shape.moveTo(-halfSpan, 0);
+    shape.lineTo(halfSpan, rise);
+    shape.lineTo(halfSpan, rise + s.thickness);
+    shape.lineTo(-halfSpan, s.thickness);
+    shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: s.width,
+      bevelEnabled: false,
+    });
+    geo.translate(0, 0, -s.width / 2);
+    geo.rotateY(Math.PI / 2);
+    return geo;
   }
-  const asphaltMap = new THREE.CanvasTexture(asphaltCanvas);
-  asphaltMap.wrapS = THREE.RepeatWrapping;
-  asphaltMap.wrapT = THREE.RepeatWrapping;
-  asphaltMap.repeat.set(9, 8);
-  asphaltMap.colorSpace = THREE.SRGBColorSpace;
 
-  // 1b. Subtle weathered concrete roughness variation (0.58-0.88 organic damp mottle, zero donut rings)
-  const roughCanvas = document.createElement('canvas');
-  roughCanvas.width = 512;
-  roughCanvas.height = 512;
-  const rctx = roughCanvas.getContext('2d');
-  if (rctx) {
-    rctx.fillStyle = 'rgb(208,208,208)';
-    rctx.fillRect(0, 0, 512, 512);
+  return new THREE.BoxGeometry(s.width, s.thickness, s.depth);
+}
 
-    let rseed = 4242;
-    const rrand = () => {
-      rseed = (rseed * 16807) % 2147483647;
-      return (rseed - 1) / 2147483646;
-    };
-
-    // Soft overlapping irregular concrete wear & damp patches (subtle 0.60..0.86 roughness range)
-    for (let i = 0; i < 42; i++) {
-      const px = rrand() * 512;
-      const py = rrand() * 512;
-      const rad = 28 + rrand() * 68;
-      const shade = Math.round(154 + rrand() * 54);
-      const grad = rctx.createRadialGradient(px, py, 0, px, py, rad);
-      grad.addColorStop(0, `rgba(${shade},${shade},${shade},0.32)`);
-      grad.addColorStop(1, `rgba(${shade},${shade},${shade},0)`);
-      rctx.fillStyle = grad;
-      rctx.beginPath();
-      rctx.arc(px, py, rad, 0, Math.PI * 2);
-      rctx.fill();
-    }
-
-    // Fine mineral roughness grain matching concrete slabs
-    for (let i = 0; i < 3200; i++) {
-      const gx = rrand() * 512;
-      const gy = rrand() * 512;
-      const v = rrand() > 0.5 ? 232 : 162;
-      rctx.fillStyle = `rgba(${v},${v},${v},0.16)`;
-      rctx.fillRect(gx, gy, 3, 3);
-    }
-  }
-  const asphaltRoughness = new THREE.CanvasTexture(roughCanvas);
-  asphaltRoughness.wrapS = THREE.RepeatWrapping;
-  asphaltRoughness.wrapT = THREE.RepeatWrapping;
-  asphaltRoughness.repeat.set(9, 8);
-
-  // 2. Corrugated shipping-container & warehouse sheet metal ribs
-  const corrCanvas = document.createElement('canvas');
-  corrCanvas.width = 256;
-  corrCanvas.height = 64;
-  const cctx = corrCanvas.getContext('2d');
-  if (cctx) {
-    for (let x = 0; x < 256; x++) {
-      const wave = 0.5 + 0.5 * Math.sin((x / 256) * Math.PI * 2 * 18);
-      const val = Math.round(65 + wave * 175);
-      cctx.fillStyle = `rgb(${val},${val},${val})`;
-      cctx.fillRect(x, 0, 1, 64);
-    }
-  }
-  const corrugatedBump = new THREE.CanvasTexture(corrCanvas);
-  corrugatedBump.wrapS = THREE.RepeatWrapping;
-  corrugatedBump.wrapT = THREE.RepeatWrapping;
-  corrugatedBump.repeat.set(2, 1);
-
-  // 3. Chain-link perimeter wire texture
-  const fenceCanvas = document.createElement('canvas');
-  fenceCanvas.width = 64;
-  fenceCanvas.height = 64;
-  const fctx = fenceCanvas.getContext('2d');
-  if (fctx) {
-    fctx.fillStyle = '#000000';
-    fctx.fillRect(0, 0, 64, 64);
-    fctx.strokeStyle = '#ffffff';
-    fctx.lineWidth = 3;
-    for (let i = -64; i <= 128; i += 16) {
-      fctx.beginPath();
-      fctx.moveTo(i, 0);
-      fctx.lineTo(i + 64, 64);
-      fctx.stroke();
-      fctx.beginPath();
-      fctx.moveTo(i + 64, 0);
-      fctx.lineTo(i, 64);
-      fctx.stroke();
-    }
-    // Top rail & bottom bar
-    fctx.fillStyle = '#ffffff';
-    fctx.fillRect(0, 0, 64, 5);
-    fctx.fillRect(0, 56, 64, 8);
-  }
-  const fenceAlpha = new THREE.CanvasTexture(fenceCanvas);
-  fenceAlpha.wrapS = THREE.RepeatWrapping;
-  fenceAlpha.wrapT = THREE.RepeatWrapping;
-  fenceAlpha.repeat.set(6, 2);
-
-  // 4. Soft radial contact shadow decal to ground vehicles, crates, and containers
-  const shadowCanvas = document.createElement('canvas');
-  shadowCanvas.width = 128;
-  shadowCanvas.height = 128;
-  const sctx = shadowCanvas.getContext('2d');
-  if (sctx) {
-    const grad = sctx.createRadialGradient(64, 64, 14, 64, 64, 62);
-    grad.addColorStop(0, 'rgba(3, 6, 10, 0.72)');
-    grad.addColorStop(0.65, 'rgba(3, 6, 10, 0.36)');
-    grad.addColorStop(1, 'rgba(3, 6, 10, 0)');
-    sctx.fillStyle = grad;
-    sctx.fillRect(0, 0, 128, 128);
-  }
-  const contactShadow = new THREE.CanvasTexture(shadowCanvas);
-
-  return { asphaltMap, asphaltRoughness, corrugatedBump, fenceAlpha, contactShadow };
+function createWindowShaftTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const grad = ctx.createLinearGradient(0, 0, 0, 128);
+  grad.addColorStop(0, 'rgba(255,255,255,0.45)');
+  grad.addColorStop(0.55, 'rgba(255,255,255,0.16)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(canvas);
 }
 
 export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   const root = new THREE.Group();
   root.name = `compound-${compound.id}`;
 
-  const textures = createProceduralTextures();
+  const materials = createMaterialRegistry();
+  const shaftTexture = createWindowShaftTexture();
   const colliders: AABBCollider[] = extractCompoundColliders(compound);
   const cutaways = new Map<string, BuildingCutawayRuntime>();
+  const overheadSpans: OverheadSpanRuntime[] = [];
+  const overheadSpanMap = new Map<string, OverheadSpanRuntime>();
+  const blackoutMasks = new Map<string, BlackoutMaskRuntime>();
+  const flickerLights: FlickerLightRuntime[] = [];
 
   for (const b of compound.buildings) {
     cutaways.set(b.id, {
@@ -258,7 +188,7 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
     layer?: CutawayLayer,
     baseOpacity = 1,
   ) => {
-    if (!buildingId || !layer) return;
+    if (!buildingId || !layer || layer === 'always') return;
     const runtime = cutaways.get(buildingId);
     if (!runtime) return;
     material.transparent = true;
@@ -290,30 +220,53 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
     const lines = new THREE.LineSegments(edges, mat);
     mesh.add(lines);
     registerCutaway(lines, mat, buildingId, layer, opacity);
+    return { lines, mat };
   };
 
-  // --- GROUND & WAREHOUSE INTERIOR FLOOR ---
+  // --- GROUND & DATA-DRIVEN GROUND ZONES ---
   const groundW = compound.bounds.maxX - compound.bounds.minX + 26;
   const groundD = compound.bounds.maxZ - compound.bounds.minZ + 26;
   const centerX = (compound.bounds.minX + compound.bounds.maxX) / 2;
   const centerZ = (compound.bounds.minZ + compound.bounds.maxZ) / 2;
 
-  const groundMat = new THREE.MeshStandardMaterial({
+  const groundMat = materials.createSurfaceMaterial('asphaltWet', {
     color: 0xb6c8d4,
-    ...(textures.asphaltMap ? { map: textures.asphaltMap } : {}),
-    ...(textures.asphaltRoughness
-      ? { roughnessMap: textures.asphaltRoughness, roughness: 1.0 }
-      : { roughness: 0.78 }),
-    metalness: 0.14,
+    repeatX: 9,
+    repeatY: 8,
+    roughness: 1.0,
+    metalness: 0.16,
   });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(groundW, groundD), groundMat);
+  ground.name = 'ground-asphalt';
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(centerX, 0, centerZ);
   ground.receiveShadow = true;
   root.add(ground);
 
-  // Subtle exterior dockyard painted bay stripes & interior warehouse floor pad
+  const coveredBuildings = new Set<string>();
+  for (const gz of compound.groundZones ?? []) {
+    if (gz.buildingId) {
+      coveredBuildings.add(gz.buildingId);
+    }
+    const zoneMat = materials.createSurfaceMaterial(gz.material, {
+      color: gz.color,
+      repeatX: Math.max(1, Math.round(gz.width / 4)),
+      repeatY: Math.max(1, Math.round(gz.depth / 4)),
+    });
+    const zoneMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(gz.width, gz.depth),
+      zoneMat,
+    );
+    zoneMesh.name = `ground-zone-${gz.id}`;
+    zoneMesh.rotation.x = -Math.PI / 2;
+    zoneMesh.position.set(gz.x, gz.y ?? 0.016, gz.z);
+    zoneMesh.receiveShadow = true;
+    root.add(zoneMesh);
+  }
+
+  // Fallback interior floor pad only for buildings without an explicit groundZone
   for (const building of compound.buildings) {
+    if (coveredBuildings.has(building.id)) continue;
     const fp = building.footprint;
     const bw = fp.maxX - fp.minX;
     const bd = fp.maxZ - fp.minZ;
@@ -325,52 +278,30 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
         metalness: 0.12,
       }),
     );
+    interiorFloor.name = `interior-floor-${building.id}`;
     interiorFloor.rotation.x = -Math.PI / 2;
     interiorFloor.position.set((fp.minX + fp.maxX) / 2, 0.015, (fp.minZ + fp.maxZ) / 2);
     interiorFloor.receiveShadow = true;
     root.add(interiorFloor);
   }
 
-  // Subtle amber safety stripes flanking warehouse main bay door (x=6.5..10.5, z=4)
-  const bayStripe = new THREE.Mesh(
-    new THREE.PlaneGeometry(4.2, 0.35),
-    new THREE.MeshStandardMaterial({ color: 0xb57c2b, roughness: 0.85 }),
-  );
-  bayStripe.rotation.x = -Math.PI / 2;
-  bayStripe.position.set(8.5, 0.02, 4.35);
-  bayStripe.receiveShadow = true;
-  root.add(bayStripe);
-
-  // Half-open warehouse roll-up shutter header above main bay (05 inspo vibe)
-  const shutterHeader = new THREE.Mesh(
-    new THREE.BoxGeometry(4.1, 0.9, 0.35),
-    new THREE.MeshStandardMaterial({
-      color: 0x455561,
-      ...(textures.corrugatedBump ? { bumpMap: textures.corrugatedBump, bumpScale: 0.05 } : {}),
-      roughness: 0.65,
-      metalness: 0.35,
-    }),
-  );
-  shutterHeader.position.set(8.5, 3.05, 4.0);
-  shutterHeader.castShadow = true;
-  addInkEdges(shutterHeader);
-  root.add(shutterHeader);
-
   // --- WALLS & PERIMETER FENCES ---
   const buildWall = (w: WallDef) => {
     const baseY = w.y ?? 0;
-    const isFence = w.id.startsWith('fence-');
+    const isFence = w.material === 'chainLink' || w.id.startsWith('fence-');
 
     if (isFence) {
-      // Concrete Jersey base + semi-transparent chain-link upper mesh
       const baseHeight = 0.65;
+      const baseMat = materials.createSurfaceMaterial('pouredConcrete', {
+        color: 0x3a4852,
+        repeatX: Math.max(1, Math.round(Math.max(w.width, w.depth) / 4)),
+        repeatY: 1,
+        roughness: 0.9,
+        metalness: 0.05,
+      });
       const baseMesh = new THREE.Mesh(
         new THREE.BoxGeometry(w.width, baseHeight, w.depth),
-        new THREE.MeshStandardMaterial({
-          color: 0x34404a,
-          roughness: 0.9,
-          metalness: 0.05,
-        }),
+        baseMat,
       );
       baseMesh.position.set(w.x, baseY + baseHeight / 2, w.z);
       baseMesh.castShadow = true;
@@ -379,16 +310,14 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       root.add(baseMesh);
 
       const wireHeight = Math.max(0.5, w.height - baseHeight);
-      const wireMat = new THREE.MeshStandardMaterial({
-        color: 0x5c7486,
-        ...(textures.fenceAlpha ? { alphaMap: textures.fenceAlpha } : {}),
-        transparent: true,
-        opacity: 0.84,
-        roughness: 0.55,
-        metalness: 0.45,
-        side: THREE.DoubleSide,
-      });
       const longAlongX = w.width >= w.depth;
+      const span = longAlongX ? w.width : w.depth;
+      const wireMat = materials.createSurfaceMaterial('chainLink', {
+        color: 0x627c8e,
+        repeatX: Math.max(2, Math.round(span / 4)),
+        repeatY: 2,
+        opacity: 0.84,
+      });
       const wireW = longAlongX ? w.width : Math.min(0.14, w.width);
       const wireD = longAlongX ? Math.min(0.14, w.depth) : w.depth;
       const wireMesh = new THREE.Mesh(
@@ -400,50 +329,56 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       wireMesh.castShadow = false;
       addInkEdges(wireMesh, undefined, undefined, 0.6);
       root.add(wireMesh);
-    } else {
-      // Offset upper-floor walls slightly above walkable slab top (s.y + 0.018) to prevent Z-fighting
-      const upperLift = baseY > 0.1 ? 0.022 : 0;
-      const effectiveBaseY = baseY + upperLift;
-      const capHeight = w.blackCap ? 0.06 : 0;
-      const bodyHeight = Math.max(0.1, w.height - upperLift - capHeight);
+      return;
+    }
 
-      const mat = new THREE.MeshStandardMaterial({
-        color: w.color ?? '#2f3d48',
-        ...(!w.isRailing && textures.corrugatedBump
-          ? { bumpMap: textures.corrugatedBump, bumpScale: 0.03 }
-          : {}),
-        roughness: w.isRailing ? 0.55 : 0.76,
-        metalness: w.isRailing ? 0.45 : 0.18,
-      });
-      const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(w.width, bodyHeight, w.depth),
-        mat,
-      );
-      mesh.name = `wall-${w.id}`;
-      mesh.position.set(w.x, effectiveBaseY + bodyHeight / 2, w.z);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      registerCutaway(mesh, mat, w.buildingId, w.cutawayLayer, 1);
-      addInkEdges(mesh, w.buildingId, w.cutawayLayer, 0.85);
-      root.add(mesh);
+    const upperLift = baseY > 0.1 ? 0.022 : 0;
+    const effectiveBaseY = baseY + upperLift;
+    const capHeight = w.blackCap ? 0.06 : 0;
+    const bodyHeight = Math.max(0.1, w.height - upperLift - capHeight);
 
-      if (w.blackCap) {
-        const capMat = new THREE.MeshBasicMaterial({
-          color: 0x06080b,
-          polygonOffset: true,
-          polygonOffsetFactor: -1,
-          polygonOffsetUnits: -1,
+    const mat = w.isRailing
+      ? new THREE.MeshStandardMaterial({
+          color: w.color ?? '#455763',
+          roughness: 0.55,
+          metalness: 0.45,
+        })
+      : materials.createSurfaceMaterial(w.material ?? 'corrugatedSteel', {
+          color: w.color ?? '#2f3d48',
+          repeatX: Math.max(1, Math.round(Math.max(w.width, w.depth) / 4)),
+          repeatY: 1,
+          roughness: 0.76,
+          metalness: 0.18,
+          bumpScale: 0.032,
         });
-        const cap = new THREE.Mesh(
-          new THREE.BoxGeometry(w.width + 0.01, capHeight, w.depth + 0.01),
-          capMat,
-        );
-        cap.name = `wall-cap-${w.id}`;
-        // Sits directly on top of bodyHeight, flush at baseY + w.height (<= 3.5 for ground walls)
-        cap.position.set(w.x, baseY + w.height - capHeight / 2, w.z);
-        registerCutaway(cap, capMat, w.buildingId, w.cutawayLayer, 1);
-        root.add(cap);
-      }
+
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(w.width, bodyHeight, w.depth),
+      mat,
+    );
+    mesh.name = `wall-${w.id}`;
+    mesh.position.set(w.x, effectiveBaseY + bodyHeight / 2, w.z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    registerCutaway(mesh, mat, w.buildingId, w.cutawayLayer, 1);
+    addInkEdges(mesh, w.buildingId, w.cutawayLayer, 0.85);
+    root.add(mesh);
+
+    if (w.blackCap) {
+      const capMat = new THREE.MeshBasicMaterial({
+        color: 0x06080b,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      });
+      const cap = new THREE.Mesh(
+        new THREE.BoxGeometry(w.width + 0.01, capHeight, w.depth + 0.01),
+        capMat,
+      );
+      cap.name = `wall-cap-${w.id}`;
+      cap.position.set(w.x, baseY + w.height - capHeight / 2, w.z);
+      registerCutaway(cap, capMat, w.buildingId, w.cutawayLayer, 1);
+      root.add(cap);
     }
   };
 
@@ -451,31 +386,56 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
     buildWall(w);
   }
 
-  // --- SLABS (UPPER FLOORS & ROOF) ---
+  // --- SLABS (UPPER FLOORS, ROOFS & NON-CUTAWAY BRIDGES) ---
   const buildSlab = (s: SlabDef) => {
-    const mat = new THREE.MeshStandardMaterial({
+    const isAlways = s.cutawayLayer === 'always';
+    const defaultMatKey =
+      s.cutawayLayer === 'roof' ? 'corrugatedSteel' : 'pouredConcrete';
+    const mat = materials.createSurfaceMaterial(s.material ?? defaultMatKey, {
       color: s.color,
-      ...(s.cutawayLayer === 'roof' && textures.corrugatedBump
-        ? { bumpMap: textures.corrugatedBump, bumpScale: 0.04 }
-        : {}),
-      roughness: 0.78,
+      repeatX: Math.max(1, Math.round(s.width / 4)),
+      repeatY: Math.max(1, Math.round(s.depth / 4)),
+      roughness: s.cutawayLayer === 'roof' ? 0.78 : 0.74,
       metalness: 0.18,
+      bumpScale: 0.04,
+      transparent: isAlways,
+      opacity: 1,
     });
-    const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(s.width, s.thickness, s.depth),
-      mat,
-    );
+
+    const geo =
+      s.cutawayLayer === 'roof'
+        ? createRoofGeometry(s)
+        : new THREE.BoxGeometry(s.width, s.thickness, s.depth);
+
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.name = `slab-${s.id}`;
-    // Lift upper-floor walkable slab top by 1.8cm above ground wall caps (y=3.5) to eliminate Z-fighting
     const centerY =
       s.cutawayLayer === 'roof'
-        ? s.y + s.thickness / 2
+        ? (s.roofProfile && s.roofProfile !== 'flat' ? s.y : s.y + s.thickness / 2)
         : s.y + 0.018 - s.thickness / 2;
     mesh.position.set(s.x, centerY, s.z);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    registerCutaway(mesh, mat, s.buildingId, s.cutawayLayer, 1);
-    addInkEdges(mesh, s.buildingId, s.cutawayLayer, 0.8);
+
+    if (isAlways) {
+      const edges = addInkEdges(mesh, undefined, 'always', 0.8);
+      if (s.y >= 2.5) {
+        const spanRuntime: OverheadSpanRuntime = {
+          slab: s,
+          entries: [
+            { object: mesh, material: mat, baseOpacity: 1, baseCastShadow: true },
+            { object: edges.lines, material: edges.mat, baseOpacity: 0.8, baseCastShadow: false },
+          ],
+          currentOpacity: 1,
+        };
+        overheadSpans.push(spanRuntime);
+        overheadSpanMap.set(s.id, spanRuntime);
+      }
+    } else {
+      registerCutaway(mesh, mat, s.buildingId, s.cutawayLayer, 1);
+      addInkEdges(mesh, s.buildingId, s.cutawayLayer, 0.8);
+    }
+
     root.add(mesh);
   };
 
@@ -483,7 +443,7 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
     buildSlab(s);
   }
 
-  // --- LOCKED DOORS (DYNAMICALLY UNLOCKABLE, e.g. 2F OFFICE) ---
+  // --- LOCKED DOORS ---
   interface DoorRuntimeVisual {
     def: LockedDoorDef;
     panelGroup: THREE.Group;
@@ -500,7 +460,6 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
     const panelGroup = new THREE.Group();
     panelGroup.name = `locked-door-${d.id}`;
     const closedPos = new THREE.Vector3(d.x, baseY, d.z);
-    // Slide door smoothly into its partition wall along its longer horizontal axis when unlocked
     const alongZ = d.depth >= d.width;
     const openPos = new THREE.Vector3(
       d.x + (alongZ ? 0 : d.width * 0.92),
@@ -554,10 +513,12 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
     const width = r.maxX - r.minX;
     const depth = r.maxZ - r.minZ;
     const steps = 14;
-    const stepMat = new THREE.MeshStandardMaterial({
-      color: 0x2e3b46,
-      roughness: 0.7,
-      metalness: 0.25,
+    const stepMat = materials.createSurfaceMaterial('metalGrating', {
+      color: 0x566978,
+      repeatX: 1,
+      repeatY: 1,
+      roughness: 0.56,
+      metalness: 0.48,
     });
     const stripeMat = new THREE.MeshStandardMaterial({
       color: 0xc98b2c,
@@ -577,18 +538,10 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       let sd = depth;
 
       if (r.axis === 'z') {
-        const zPos =
-          r.direction === -1
-            ? r.maxZ - tMid * depth
-            : r.minZ + tMid * depth;
-        sz = zPos;
+        sz = r.direction === -1 ? r.maxZ - tMid * depth : r.minZ + tMid * depth;
         sd = depth / steps + 0.04;
       } else {
-        const xPos =
-          r.direction === 1
-            ? r.minX + tMid * width
-            : r.maxX - tMid * width;
-        sx = xPos;
+        sx = r.direction === 1 ? r.minX + tMid * width : r.maxX - tMid * width;
         sw = width / steps + 0.04;
       }
 
@@ -602,7 +555,6 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       addInkEdges(tread, undefined, undefined, 0.45);
       root.add(tread);
 
-      // Highlight top tread nose every 3 steps for readability
       if (i === 0 || i === steps - 1 || i % 4 === 0) {
         const nose = new THREE.Mesh(
           new THREE.BoxGeometry(sw * 0.94, 0.03, Math.min(0.12, sd)),
@@ -618,12 +570,13 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
     buildRamp(r);
   }
 
-  // --- PROPS (CONTAINERS, CARS, VAN, DUMPSTERS, CRATES, DESKS, POLES) ---
+  // --- PROPS (CONTACT SHADOWS + UPGRADED & TIER 1 BUILDERS) ---
+  const contactShadowTex = materials.getContactShadowTexture();
   const contactShadowMat = new THREE.MeshBasicMaterial({
     color: 0x03060a,
-    ...(textures.contactShadow ? { map: textures.contactShadow } : {}),
+    ...(contactShadowTex ? { map: contactShadowTex } : {}),
     transparent: true,
-    opacity: textures.contactShadow ? 0.92 : 0.45,
+    opacity: contactShadowTex ? 0.92 : 0.45,
     depthWrite: false,
   });
 
@@ -649,237 +602,17 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
     root.add(decal);
   };
 
-  const buildProp = (p: PropDef) => {
-    const baseY = (p.y ?? 0) + ((p.y ?? 0) > 0.1 && p.cutawayLayer === 'upperFloor' ? 0.02 : 0);
-    addContactShadow(p);
-
-    if (p.kind === 'container') {
-      const stacks = p.height > 3.5 ? 2 : 1;
-      const singleH = p.height / stacks;
-      for (let i = 0; i < stacks; i++) {
-        const mat = new THREE.MeshStandardMaterial({
-          color: p.color,
-          ...(textures.corrugatedBump ? { bumpMap: textures.corrugatedBump, bumpScale: 0.08 } : {}),
-          roughness: 0.68,
-          metalness: 0.34,
-        });
-        const mesh = new THREE.Mesh(
-          new THREE.BoxGeometry(p.width, singleH - 0.04, p.depth),
-          mat,
-        );
-        mesh.position.set(p.x, baseY + i * singleH + singleH / 2, p.z);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        registerCutaway(mesh, mat, p.buildingId, p.cutawayLayer, 1);
-        addInkEdges(mesh, p.buildingId, p.cutawayLayer, 0.92);
-        root.add(mesh);
-      }
-    } else if (p.kind === 'car') {
-      // Sleek dark noir sedan (04 & 05 inspo) with glossy specular roof
-      const bodyMat = new THREE.MeshStandardMaterial({
-        color: p.color,
-        roughness: 0.28,
-        metalness: 0.58,
-      });
-      const glassMat = new THREE.MeshStandardMaterial({
-        color: 0x0d151c,
-        roughness: 0.14,
-        metalness: 0.85,
-      });
-      const longAlongX = p.width >= p.depth;
-      const chassisH = p.height * 0.52;
-      const chassis = new THREE.Mesh(
-        new THREE.BoxGeometry(p.width, chassisH, p.depth),
-        bodyMat,
-      );
-      chassis.position.set(p.x, baseY + 0.18 + chassisH / 2, p.z);
-      chassis.castShadow = true;
-      chassis.receiveShadow = true;
-      addInkEdges(chassis);
-      root.add(chassis);
-
-      const cabinW = longAlongX ? p.width * 0.54 : p.width * 0.86;
-      const cabinD = longAlongX ? p.depth * 0.86 : p.depth * 0.54;
-      const cabinH = p.height * 0.42;
-      const cabin = new THREE.Mesh(
-        new THREE.BoxGeometry(cabinW, cabinH, cabinD),
-        glassMat,
-      );
-      cabin.position.set(p.x, baseY + 0.18 + chassisH + cabinH / 2, p.z);
-      cabin.castShadow = true;
-      addInkEdges(cabin);
-      root.add(cabin);
-
-      // Subtle glowing brake/marker strip
-      const tailMat = new THREE.MeshBasicMaterial({
-        color: p.accentColor ?? '#e63946',
-      });
-      const tail = new THREE.Mesh(
-        new THREE.BoxGeometry(
-          longAlongX ? 0.08 : p.width * 0.72,
-          0.14,
-          longAlongX ? p.depth * 0.72 : 0.08,
-        ),
-        tailMat,
-      );
-      tail.position.set(
-        longAlongX ? p.x + p.width / 2 + 0.02 : p.x,
-        baseY + 0.58,
-        longAlongX ? p.z : p.z + p.depth / 2 + 0.02,
-      );
-      root.add(tail);
-    } else if (p.kind === 'van') {
-      // Extraction Van — matte dark utility van with red tail-lights & windshield
-      const vanMat = new THREE.MeshStandardMaterial({
-        color: p.color,
-        roughness: 0.52,
-        metalness: 0.32,
-      });
-      const body = new THREE.Mesh(
-        new THREE.BoxGeometry(p.width, p.height - 0.2, p.depth),
-        vanMat,
-      );
-      body.position.set(p.x, baseY + 0.2 + (p.height - 0.2) / 2, p.z);
-      body.castShadow = true;
-      body.receiveShadow = true;
-      addInkEdges(body);
-      root.add(body);
-
-      const tailMat = new THREE.MeshBasicMaterial({ color: 0xe63946 });
-      const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.28, 0.28), tailMat);
-      tailL.position.set(p.x + p.width / 2 + 0.02, baseY + 0.85, p.z - 0.62);
-      const tailR = tailL.clone();
-      tailR.position.z = p.z + 0.62;
-      root.add(tailL, tailR);
-    } else if (p.kind === 'dumpster') {
-      const mat = new THREE.MeshStandardMaterial({
-        color: p.color,
-        roughness: 0.76,
-        metalness: 0.26,
-      });
-      const bin = new THREE.Mesh(
-        new THREE.BoxGeometry(p.width, p.height * 0.86, p.depth),
-        mat,
-      );
-      bin.position.set(p.x, baseY + (p.height * 0.86) / 2, p.z);
-      bin.castShadow = true;
-      bin.receiveShadow = true;
-      addInkEdges(bin);
-      root.add(bin);
-
-      const lid = new THREE.Mesh(
-        new THREE.BoxGeometry(p.width + 0.08, p.height * 0.16, p.depth + 0.08),
-        new THREE.MeshStandardMaterial({ color: 0x151d23, roughness: 0.85 }),
-      );
-      lid.position.set(p.x, baseY + p.height * 0.92, p.z);
-      lid.castShadow = true;
-      addInkEdges(lid);
-      root.add(lid);
-    } else if (p.kind === 'locker') {
-      // Industrial steel Hiding Spot locker with subtle teal status accent
-      const mat = new THREE.MeshStandardMaterial({
-        color: p.color,
-        roughness: 0.58,
-        metalness: 0.42,
-      });
-      const body = new THREE.Mesh(
-        new THREE.BoxGeometry(p.width, p.height, p.depth),
-        mat,
-      );
-      body.name = `prop-${p.id}`;
-      body.position.set(p.x, baseY + p.height / 2, p.z);
-      body.castShadow = true;
-      body.receiveShadow = true;
-      registerCutaway(body, mat, p.buildingId, p.cutawayLayer, 1);
-      addInkEdges(body, p.buildingId, p.cutawayLayer, 0.9);
-      root.add(body);
-
-      const trimMat = new THREE.MeshBasicMaterial({
-        color: p.accentColor ?? '#5ec2d4',
-      });
-      const trim = new THREE.Mesh(
-        new THREE.BoxGeometry(p.width * 0.72, 0.07, p.depth * 0.72),
-        trimMat,
-      );
-      trim.position.set(p.x, baseY + p.height + 0.02, p.z);
-      registerCutaway(trim, trimMat, p.buildingId, p.cutawayLayer, 1);
-      root.add(trim);
-    } else if (p.kind === 'desk') {
-      const deskMat = new THREE.MeshStandardMaterial({
-        color: p.color,
-        roughness: 0.65,
-        metalness: 0.22,
-      });
-      const desk = new THREE.Mesh(
-        new THREE.BoxGeometry(p.width, p.height, p.depth),
-        deskMat,
-      );
-      desk.position.set(p.x, baseY + p.height / 2, p.z);
-      desk.castShadow = true;
-      desk.receiveShadow = true;
-      registerCutaway(desk, deskMat, p.buildingId, p.cutawayLayer, 1);
-      addInkEdges(desk, p.buildingId, p.cutawayLayer, 0.85);
-      root.add(desk);
-
-      // Glowing monitor console accent (03 inspo)
-      const screenMat = new THREE.MeshBasicMaterial({
-        color: p.accentColor ?? '#ff3b30',
-      });
-      const screen = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.42, 0.08), screenMat);
-      screen.position.set(p.x, baseY + p.height + 0.26, p.z - 0.15);
-      registerCutaway(screen, screenMat, p.buildingId, p.cutawayLayer, 1);
-      root.add(screen);
-    } else if (p.kind === 'lightPole') {
-      const poleMat = new THREE.MeshStandardMaterial({
-        color: p.color,
-        roughness: 0.6,
-        metalness: 0.5,
-      });
-      const pole = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.11, 0.16, p.height, 8),
-        poleMat,
-      );
-      pole.position.set(p.x, baseY + p.height / 2, p.z);
-      pole.castShadow = true;
-      root.add(pole);
-
-      const lampHead = new THREE.Mesh(
-        new THREE.BoxGeometry(0.7, 0.22, 0.4),
-        new THREE.MeshBasicMaterial({ color: p.accentColor ?? '#ffd18a' }),
-      );
-      lampHead.position.set(p.x + 0.2, baseY + p.height - 0.1, p.z + 0.2);
-      root.add(lampHead);
-    } else {
-      // Crates & rooftop HVAC units
-      const mat = new THREE.MeshStandardMaterial({
-        color: p.color,
-        roughness: p.kind === 'crate' ? 0.86 : 0.72,
-        metalness: p.kind === 'crate' ? 0.06 : 0.28,
-      });
-      const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(p.width, p.height, p.depth),
-        mat,
-      );
-      mesh.position.set(p.x, baseY + p.height / 2, p.z);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      registerCutaway(mesh, mat, p.buildingId, p.cutawayLayer, 1);
-      addInkEdges(mesh, p.buildingId, p.cutawayLayer, 0.85);
-      root.add(mesh);
-    }
-  };
-
+  const propCtx = { materials, registerCutaway, addInkEdges };
   for (const p of compound.props) {
-    buildProp(p);
+    addContactShadow(p);
+    root.add(buildPropVisual(p, propCtx));
   }
 
   // --- NOIR LIGHTING RIG (04 & 05 INSPO) ---
-  // Cool slate-teal nocturnal fill so unlit container alleys & vehicles stay clearly legible
-  const hemi = new THREE.HemisphereLight(0x6e9db8, 0x1a2a36, 1.12);
+  const hemi = new THREE.HemisphereLight(0x6e9db8, 0x182632, 1.05);
   root.add(hemi);
 
-  // Crisp cool moonlight directional key grazing camera-facing facades with long diagonal shadows
-  const moonKey = new THREE.DirectionalLight(0x9bc4e0, 1.15);
+  const moonKey = new THREE.DirectionalLight(0x9bc4e0, 1.12);
   moonKey.position.set(14, 34, 24);
   moonKey.castShadow = true;
   moonKey.shadow.mapSize.set(2048, 2048);
@@ -894,8 +627,9 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   moonKey.shadow.radius = 2.2;
   root.add(moonKey);
 
-  // Compound lights: targeted sodium-amber SpotLight floodlights + crimson & interior PointLights
-  for (const l of compound.lights) {
+  // Subtle volumetric halo cone material shared per sodium lamp color
+  const candlesByBuilding = new Map<string, LightDef[]>();
+  const addLight = (l: LightDef, idx: number) => {
     if (l.kind === 'sodium') {
       const spot = new THREE.SpotLight(
         l.color,
@@ -907,21 +641,64 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       );
       spot.name = `light-${l.id}`;
       spot.position.set(l.x, l.y + 1.2, l.z);
-      spot.target.position.set(l.x + 1.4, 0, l.z + 1.0);
+      spot.target.position.set(l.targetX ?? l.x + 1.4, 0, l.targetZ ?? l.z + 1.0);
       spot.castShadow = true;
       spot.shadow.mapSize.set(1024, 1024);
       spot.shadow.bias = -0.0006;
       spot.shadow.normalBias = 0.025;
       spot.shadow.radius = 2.5;
       root.add(spot, spot.target);
-      continue;
+
+      // Soft translucent volumetric floodlight cone halo
+      const haloH = Math.max(3.5, l.y + 0.6);
+      const haloMat = new THREE.MeshBasicMaterial({
+        color: l.color,
+        transparent: true,
+        opacity: 0.055,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      });
+      const halo = new THREE.Mesh(
+        new THREE.ConeGeometry(haloH * 0.56, haloH, 16, 1, true),
+        haloMat,
+      );
+      halo.name = `halo-${l.id}`;
+      halo.position.set(l.x + 0.35, haloH * 0.5, l.z + 0.25);
+      root.add(halo);
+      return;
     }
 
+    if (l.kind === 'windowShaft') {
+      const shaftMat = new THREE.MeshBasicMaterial({
+        color: l.color,
+        ...(shaftTexture ? { map: shaftTexture } : {}),
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      });
+      const len = Math.max(3.5, l.distance * 0.5);
+      const shaft = new THREE.Mesh(new THREE.PlaneGeometry(2.2, len), shaftMat);
+      shaft.name = `light-shaft-${l.id}`;
+      shaft.rotation.x = -Math.PI / 2;
+      shaft.rotation.z = Math.atan2(
+        (l.targetX ?? l.x) - l.x,
+        (l.targetZ ?? l.z + 1) - l.z,
+      );
+      shaft.position.set(l.x, 0.05, l.z + len * 0.35);
+      registerCutaway(shaft, shaftMat, l.buildingId, l.cutawayLayer, 0.22);
+      root.add(shaft);
+      return;
+    }
+
+    const radius = l.radius ?? l.distance;
     const point = new THREE.PointLight(
       l.color,
       l.intensity,
-      l.distance,
-      l.decay ?? 1.5,
+      radius,
+      l.decay ?? (l.kind === 'candle' ? 2.0 : 1.5),
     );
     point.name = `light-${l.id}`;
     point.position.set(l.x, l.y, l.z);
@@ -930,6 +707,75 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
     if (l.buildingId && l.cutawayLayer === 'upperFloor') {
       const runtime = cutaways.get(l.buildingId);
       runtime?.lightsUpper.push({ light: point, baseIntensity: l.intensity });
+    }
+
+    let candleIndex = -1;
+    if (l.kind === 'candle' && l.buildingId) {
+      const list = candlesByBuilding.get(l.buildingId) ?? [];
+      if (list.length < MAX_BLACKOUT_CANDLES) {
+        candleIndex = list.length;
+        list.push(l);
+        candlesByBuilding.set(l.buildingId, list);
+      }
+    }
+
+    if (l.kind === 'candle' || l.flicker) {
+      flickerLights.push({
+        light: point,
+        baseIntensity: l.intensity,
+        phase: idx * 1.73,
+        kind: l.kind === 'candle' ? 'candle' : 'lamp',
+        buildingId: l.buildingId,
+        candleIndex,
+      });
+    }
+  };
+
+  for (let i = 0; i < compound.lights.length; i++) {
+    addLight(compound.lights[i], i);
+  }
+
+  // --- PER-BUILDING BLACKOUT MASKS (DARK INTERIOR / ABANDONED CHAPEL) ---
+  const buildBlackoutMask = (b: BuildingCutawayDef) => {
+    const fp = b.footprint;
+    const bw = fp.maxX - fp.minX;
+    const bd = fp.maxZ - fp.minZ;
+    const candles = candlesByBuilding.get(b.id) ?? [];
+    const candleUniforms: THREE.Vector4[] = [];
+    for (let i = 0; i < MAX_BLACKOUT_CANDLES; i++) {
+      const c = candles[i];
+      if (c) {
+        candleUniforms.push(new THREE.Vector4(c.x, c.z, c.radius ?? c.distance ?? 3.0, 1.0));
+      } else {
+        candleUniforms.push(new THREE.Vector4(0, 0, 1, 0));
+      }
+    }
+
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uOpacity: { value: 0 },
+        uCandleCount: { value: candles.length },
+        uCandles: { value: candleUniforms },
+      },
+      vertexShader: BLACKOUT_VERTEX_SHADER,
+      fragmentShader: BLACKOUT_FRAGMENT_SHADER,
+      transparent: true,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(bw, bd), mat);
+    mesh.name = `blackout-mask-${b.id}`;
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set((fp.minX + fp.maxX) / 2, b.upperFloorY - 0.04, (fp.minZ + fp.maxZ) / 2);
+    mesh.renderOrder = 20;
+    mesh.visible = false;
+    root.add(mesh);
+
+    blackoutMasks.set(b.id, { mesh, material: mat, currentOpacity: 0 });
+  };
+
+  for (const b of compound.buildings) {
+    if (b.darkInterior) {
+      buildBlackoutMask(b);
     }
   }
 
@@ -948,6 +794,7 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
     root,
     colliders,
     cutaways,
+    overheadSpans,
 
     setCutawayOpacity(buildingId: string, roofOpacity: number, upperOpacity: number) {
       const runtime = cutaways.get(buildingId);
@@ -959,12 +806,27 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       for (const item of runtime.lightsUpper) {
         item.light.intensity = item.baseIntensity * upperOpacity;
       }
-      // Keep unlocked doors hidden/retracted regardless of cutaway
       for (const door of doorVisuals.values()) {
         if (door.unlocked) {
           door.panelGroup.visible = false;
         }
       }
+    },
+
+    setOverheadSpanOpacity(slabId: string, opacity: number) {
+      const runtime = overheadSpanMap.get(slabId);
+      if (!runtime) return;
+      runtime.currentOpacity = opacity;
+      applyLayerOpacity(runtime.entries, opacity);
+    },
+
+    setBlackoutOpacity(buildingId: string, opacity: number) {
+      const mask = blackoutMasks.get(buildingId);
+      if (!mask) return;
+      const clamped = Math.max(0, Math.min(1, opacity));
+      mask.currentOpacity = clamped;
+      mask.material.uniforms.uOpacity.value = clamped;
+      mask.mesh.visible = clamped > 0.02;
     },
 
     setDoorUnlocked(doorId: string, unlocked: boolean) {
@@ -979,6 +841,33 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
         visual.panelGroup.visible = !unlocked;
         visual.stripMat.color.setHex(unlocked ? 0x4cc9f0 : 0xff3b30);
       }
+    },
+
+    updateLights(elapsedSeconds: number) {
+      for (const f of flickerLights) {
+        const factor =
+          f.kind === 'candle'
+            ? 0.9 +
+              0.08 * Math.sin(elapsedSeconds * 5.7 + f.phase) +
+              0.05 * Math.sin(elapsedSeconds * 11.3 + f.phase * 1.7)
+            : 0.94 +
+              0.04 * Math.sin(elapsedSeconds * 7.2 + f.phase) +
+              0.03 * Math.sin(elapsedSeconds * 23.0 + f.phase);
+        f.light.intensity = f.baseIntensity * factor;
+
+        if (f.buildingId && f.candleIndex >= 0) {
+          const mask = blackoutMasks.get(f.buildingId);
+          if (mask) {
+            const arr = mask.material.uniforms.uCandles.value as THREE.Vector4[];
+            arr[f.candleIndex].w = 0.92 + (factor - 0.9) * 0.55;
+          }
+        }
+      }
+    },
+
+    dispose() {
+      materials.dispose();
+      shaftTexture?.dispose();
     },
   };
 }
