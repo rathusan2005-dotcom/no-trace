@@ -22,6 +22,15 @@ export interface CombatVfxVisual {
     floorY: number,
     lethal: boolean,
   ): void;
+  spawnBloodDragStreak(
+    x: number,
+    y: number,
+    z: number,
+    dirX: number,
+    dirZ: number,
+    floor: FloorLevel,
+    persistInSnow: boolean,
+  ): void;
   update(
     dt: number,
     getCutawayOpacity?: (x: number, z: number, floor: FloorLevel) => number,
@@ -83,10 +92,22 @@ interface BloodDecalEntry {
   floor: FloorLevel;
 }
 
+interface BloodDragDecalEntry {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  x: number;
+  z: number;
+  floor: FloorLevel;
+  persist: boolean;
+  age: number;
+  life: number;
+}
+
 const MAX_CASINGS = 16;
 const MAX_SPARKS = 40;
 const MAX_DROPLETS = 28;
 const MAX_BLOOD_DECALS = 24;
+export const MAX_BLOOD_DRAG_DECALS = 180;
 
 export function createCombatVfxVisual(): CombatVfxVisual {
   const root = new THREE.Group();
@@ -213,6 +234,9 @@ export function createCombatVfxVisual(): CombatVfxVisual {
 
   // Persistent visual-only floor blood splatter decals (capped ring buffer)
   const bloodDecals: BloodDecalEntry[] = [];
+  const bloodDragDecals: BloodDragDecalEntry[] = [];
+  const dragStreakGeo = new THREE.PlaneGeometry(0.32, 0.44);
+  dragStreakGeo.rotateX(-Math.PI / 2);
 
   const clearBloodDecals = () => {
     for (const d of bloodDecals) {
@@ -220,6 +244,14 @@ export function createCombatVfxVisual(): CombatVfxVisual {
       for (const m of d.mats) m.dispose();
     }
     bloodDecals.length = 0;
+  };
+
+  const clearBloodDragDecals = () => {
+    for (const d of bloodDragDecals) {
+      root.remove(d.mesh);
+      d.mat.dispose();
+    }
+    bloodDragDecals.length = 0;
   };
 
   return {
@@ -370,6 +402,42 @@ export function createCombatVfxVisual(): CombatVfxVisual {
       bloodDecals.push({ group, mats, x: px, z: pz, floor });
     },
 
+    spawnBloodDragStreak(x, y, z, dirX, dirZ, floor, persistInSnow) {
+      if (bloodDragDecals.length >= MAX_BLOOD_DRAG_DECALS) {
+        const oldest = bloodDragDecals.shift();
+        if (oldest) {
+          root.remove(oldest.mesh);
+          oldest.mat.dispose();
+        }
+      }
+      const norm = Math.hypot(dirX, dirZ) || 1;
+      const yaw = Math.atan2(dirX / norm, dirZ / norm);
+      const mat = new THREE.MeshBasicMaterial({
+        color: persistInSnow ? 0x8d101c : 0x691019,
+        transparent: true,
+        opacity: persistInSnow ? 0.78 : 0.62,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(dragStreakGeo, mat);
+      mesh.position.set(x, y + 0.023, z);
+      mesh.rotation.y = yaw + (Math.random() - 0.5) * 0.16;
+      const wScale = 0.78 + Math.random() * 0.42;
+      const lScale = 0.85 + Math.random() * 0.45;
+      mesh.scale.set(wScale, 1, lScale);
+      mesh.renderOrder = 3;
+      root.add(mesh);
+      bloodDragDecals.push({
+        mesh,
+        mat,
+        x,
+        z,
+        floor,
+        persist: persistInSnow,
+        age: 0,
+        life: 24,
+      });
+    },
+
     update(dt, getCutawayOpacity) {
       const safeDt = Math.max(0, Math.min(0.1, dt));
 
@@ -467,6 +535,26 @@ export function createCombatVfxVisual(): CombatVfxVisual {
           decal.group.visible = cut > 0.04;
         }
       }
+
+      // Fade non-snow drag streaks and sync cutaway visibility
+      const rawDt = Math.max(0, dt);
+      for (let i = bloodDragDecals.length - 1; i >= 0; i--) {
+        const d = bloodDragDecals[i];
+        if (!d.persist) {
+          d.age += rawDt;
+          if (d.age >= d.life) {
+            root.remove(d.mesh);
+            d.mat.dispose();
+            bloodDragDecals.splice(i, 1);
+            continue;
+          }
+          d.mat.opacity = 0.62 * (1 - d.age / d.life);
+        }
+        if (getCutawayOpacity) {
+          const cut = Math.max(0, Math.min(1, getCutawayOpacity(d.x, d.z, d.floor)));
+          d.mesh.visible = cut > 0.04;
+        }
+      }
     },
 
     reset() {
@@ -489,15 +577,18 @@ export function createCombatVfxVisual(): CombatVfxVisual {
         d.mesh.visible = false;
       }
       clearBloodDecals();
+      clearBloodDragDecals();
     },
 
     dispose() {
       clearBloodDecals();
+      clearBloodDragDecals();
       flashGeo.dispose();
       casingGeo.dispose();
       sparkGeo.dispose();
       dropletGeo.dispose();
       decalMainGeo.dispose();
+      dragStreakGeo.dispose();
       for (const f of flashes) f.mat.dispose();
       for (const c of casings) c.mat.dispose();
       for (const s of sparks) s.mat.dispose();

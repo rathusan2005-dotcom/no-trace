@@ -8,6 +8,18 @@ export const HIDING_SPOT_RANGE = 2.05;
 export const BODY_DRAG_OFFSET = 0.85;
 export const BODY_RADIUS = 0.38;
 export const BODY_FALL_DURATION = 0.42;
+export const BLOOD_TRAIL_MIN_STEP = 0.28;
+
+export type KillMethod = 'takedown' | '9mm' | '45' | 'sniper';
+
+export interface BloodDragSegment {
+  x: number;
+  y: number;
+  z: number;
+  floor: FloorLevel;
+  dirX: number;
+  dirZ: number;
+}
 
 export interface BodyRuntime {
   guardId: string;
@@ -23,12 +35,24 @@ export interface BodyRuntime {
   /** 0 = just neutralized (standing), 1 = fully prone on the floor. */
   fallProgress: number;
   fallImpactTriggered: boolean;
+  killedBy: KillMethod;
+  lastTrailX: number;
+  lastTrailZ: number;
+}
+
+export interface BodyManagerSnapshot {
+  bodies: BodyRuntime[];
+  draggedBodyId: string | null;
+  spotCounts: [string, number][];
 }
 
 export interface BodyManager {
   readonly bodies: readonly BodyRuntime[];
   readonly draggedBodyId: string | null;
-  spawnBody(guard: Pick<GuardRuntime, 'id' | 'name' | 'x' | 'y' | 'z' | 'floor' | 'yaw'>): BodyRuntime;
+  spawnBody(
+    guard: Pick<GuardRuntime, 'id' | 'name' | 'x' | 'y' | 'z' | 'floor' | 'yaw'>,
+    killedBy?: KillMethod,
+  ): BodyRuntime;
   updateFalls(dt: number): BodyRuntime[];
   startDrag(guardId: string): boolean;
   dropDrag(): boolean;
@@ -41,7 +65,7 @@ export interface BodyManager {
     colliders: readonly AABBCollider[],
     bounds?: RectBounds,
     dt?: number,
-  ): void;
+  ): BloodDragSegment[];
   findDraggableBody(
     playerX: number,
     playerZ: number,
@@ -57,6 +81,8 @@ export interface BodyManager {
   hideDraggedBody(spotId: string): boolean;
   getSpotCount(spotId: string): number;
   getVisibleEvidence(): EvidenceItem[];
+  getSnapshot(): BodyManagerSnapshot;
+  restoreSnapshot(snap: BodyManagerSnapshot): void;
   reset(): void;
 }
 
@@ -76,7 +102,7 @@ export function createBodyManager(hidingSpots: readonly HidingSpotDef[]): BodyMa
       return draggedBodyId;
     },
 
-    spawnBody(guard) {
+    spawnBody(guard, killedBy: KillMethod = 'takedown') {
       const existing = bodies.find((b) => b.guardId === guard.id);
       if (existing) return existing;
       const body: BodyRuntime = {
@@ -92,6 +118,9 @@ export function createBodyManager(hidingSpots: readonly HidingSpotDef[]): BodyMa
         beingDragged: false,
         fallProgress: 0,
         fallImpactTriggered: false,
+        killedBy,
+        lastTrailX: guard.x,
+        lastTrailZ: guard.z,
       };
       bodies.push(body);
       return body;
@@ -119,6 +148,8 @@ export function createBodyManager(hidingSpots: readonly HidingSpotDef[]): BodyMa
       body.beingDragged = true;
       body.fallProgress = 1;
       body.fallImpactTriggered = true;
+      body.lastTrailX = body.x;
+      body.lastTrailZ = body.z;
       draggedBodyId = body.guardId;
       return true;
     },
@@ -142,12 +173,13 @@ export function createBodyManager(hidingSpots: readonly HidingSpotDef[]): BodyMa
       colliders,
       bounds,
       dt = 1 / 60,
-    ) {
-      if (draggedBodyId === null) return;
+    ): BloodDragSegment[] {
+      const segments: BloodDragSegment[] = [];
+      if (draggedBodyId === null) return segments;
       const body = bodies.find((b) => b.guardId === draggedBodyId);
       if (!body || body.hidden) {
         draggedBodyId = null;
-        return;
+        return segments;
       }
 
       // Trail smoothly behind the player's current position along the vector from player to body
@@ -182,6 +214,26 @@ export function createBodyManager(hidingSpots: readonly HidingSpotDef[]): BodyMa
       body.z = resolved.z;
       body.y = playerY;
       body.floor = playerFloor;
+
+      if (body.killedBy === '45') {
+        const moveDx = body.x - body.lastTrailX;
+        const moveDz = body.z - body.lastTrailZ;
+        const moveDist = Math.hypot(moveDx, moveDz);
+        if (moveDist >= BLOOD_TRAIL_MIN_STEP) {
+          segments.push({
+            x: body.lastTrailX,
+            y: body.y,
+            z: body.lastTrailZ,
+            floor: body.floor,
+            dirX: moveDx / moveDist,
+            dirZ: moveDz / moveDist,
+          });
+          body.lastTrailX = body.x;
+          body.lastTrailZ = body.z;
+        }
+      }
+
+      return segments;
     },
 
     findDraggableBody(playerX, playerZ, playerFloor, maxRange = BODY_INTERACT_RANGE) {
@@ -250,6 +302,26 @@ export function createBodyManager(hidingSpots: readonly HidingSpotDef[]): BodyMa
         });
       }
       return items;
+    },
+
+    getSnapshot(): BodyManagerSnapshot {
+      return {
+        bodies: bodies.map((b) => ({ ...b })),
+        draggedBodyId,
+        spotCounts: Array.from(spotCounts.entries()),
+      };
+    },
+
+    restoreSnapshot(snap: BodyManagerSnapshot) {
+      bodies.length = 0;
+      for (const b of snap.bodies) {
+        bodies.push({ ...b, beingDragged: false });
+      }
+      spotCounts.clear();
+      for (const [id, count] of snap.spotCounts) {
+        spotCounts.set(id, count);
+      }
+      draggedBodyId = null;
     },
 
     reset() {

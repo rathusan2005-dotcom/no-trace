@@ -31,4 +31,29 @@ describe('createCombatVfxVisual', () => {
     expect(vfx.root.children.length).toBe(initialChildren);
     vfx.dispose();
   });
+
+  it('caps blood drag streak ring buffer at 180 decals without throwing and resets cleanly', () => {
+    const vfx = createCombatVfxVisual();
+    const initialChildren = vfx.root.children.length;
+
+    for (let i = 0; i < 210; i++) {
+      vfx.spawnBloodDragStreak(i * 0.3, 0, 0, 1, 0, 0, true);
+    }
+    expect(vfx.root.children.length).toBe(initialChildren + 180);
+
+    vfx.update(0.5, () => 1);
+    expect(vfx.root.children.length).toBe(initialChildren + 180);
+
+    vfx.reset();
+    expect(vfx.root.children.length).toBe(initialChildren);
+
+    // Non-persistent streaks fade out and clear over time
+    vfx.spawnBloodDragStreak(0, 0, 0, 1, 0, 0, false);
+    expect(vfx.root.children.length).toBe(initialChildren + 1);
+    for (let i = 0; i < 40; i++) {
+      vfx.update(1.0, () => 1);
+    }
+    expect(vfx.root.children.length).toBe(initialChildren);
+    vfx.dispose();
+  });
 });

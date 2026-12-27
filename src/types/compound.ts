@@ -12,6 +12,8 @@ export type DoorUnlockMode =
   | 'pickup'
   | 'terminal-or-pickup';
 
+export type CompoundTheme = 'noirRain' | 'alpineSnow';
+
 export type MaterialKey =
   | 'asphaltWet'
   | 'corrugatedSteel'
@@ -25,7 +27,10 @@ export type MaterialKey =
   | 'metalGrating'
   | 'rollingShutter'
   | 'hazardTrim'
-  | 'tileInterior';
+  | 'tileInterior'
+  | 'snowPacked'
+  | 'snowDrift'
+  | 'frostedConcrete';
 
 export interface GroundZoneDef {
   id: string;
@@ -146,7 +151,21 @@ export type PropKind =
   | 'paperScatter'
   | 'oilStain'
   | 'generator'
-  | 'breaker';
+  | 'breaker'
+  | 'bodyBag'
+  | 'cellSlab'
+  | 'snowDrift'
+  | 'pineTree'
+  | 'snowplow'
+  | 'snowcat'
+  | 'propaneTank'
+  | 'corkboard'
+  | 'rangeTarget'
+  | 'sandbagWall'
+  | 'barbedWireFence'
+  | 'weaponRack'
+  | 'medKit'
+  | 'tempDisplay';
 
 export interface PropDef {
   id: string;
@@ -171,7 +190,7 @@ export interface PropDef {
 
 export interface LightDef {
   id: string;
-  kind: 'sodium' | 'crimson' | 'interior' | 'candle' | 'windowShaft';
+  kind: 'sodium' | 'crimson' | 'interior' | 'candle' | 'windowShaft' | 'ledWhite' | 'searchlightWhite';
   x: number;
   y: number;
   z: number;
@@ -217,6 +236,8 @@ export interface GuardSpawnDef {
   waypoints: Vec2[];
   patrolVariants?: Vec2[][];
   keyholderCandidate?: boolean;
+  unarmed?: boolean;
+  dropsWeapon?: boolean;
 }
 
 export interface CameraDef {
@@ -376,9 +397,86 @@ export interface SuppressorPickupDef {
   onlyWhenUnarmed?: boolean;
 }
 
+export type ToolPickupKind =
+  | 'wireCutters'
+  | 'lighter'
+  | 'firstAid'
+  | 'signature9mm'
+  | 'reconDrone'
+  | 'sniper'
+  | 'gadgetCrate';
+
+export interface ToolPickupDef {
+  id: string;
+  kind: ToolPickupKind;
+  label: string;
+  x: number;
+  z: number;
+  floor: FloorLevel;
+  buildingId?: string;
+}
+
+export interface FenceBreachDef {
+  id: string;
+  kind: 'wireCut' | 'propane';
+  wallId: string;
+  x: number;
+  z: number;
+  floor: FloorLevel;
+  requiresTool: 'wireCutters' | 'lighter';
+  fuseSec?: number;
+  noiseMaskZoneId?: string;
+  openWidth?: number;
+}
+
+export interface AcousticMaskZoneDef {
+  id: string;
+  kind: 'firingRange';
+  x: number;
+  z: number;
+  radius: number;
+  floor: FloorLevel;
+}
+
+export interface SearchlightDef {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  floor: FloorLevel;
+  yaw: number;
+  sweepDeg: number;
+  sweepSpeedDeg: number;
+  range: number;
+  fovDeg: number;
+  terminalId?: string;
+  breakerId?: string;
+  buildingId?: string;
+}
+
+export interface MercyNpcDef {
+  id: string;
+  label: string;
+  x: number;
+  z: number;
+  floor: FloorLevel;
+  lines: OverheardLineDef[];
+}
+
+export interface CheckpointDef {
+  triggerToolId: string;
+  x: number;
+  z: number;
+  floor: FloorLevel;
+  yaw: number;
+}
+
 export interface CompoundData {
   id: string;
   name: string;
+  theme?: CompoundTheme;
+  startingHp?: number;
+  startsHunched?: boolean;
   bounds: RectBounds;
   spawn: Vec2 & { floor: FloorLevel; yaw: number };
   buildings: BuildingCutawayDef[];
@@ -399,6 +497,7 @@ export interface CompoundData {
   officeLabel?: string;
   extractionLabel?: string;
   objective: ObjectiveDef | null;
+  objectives?: ObjectiveDef[];
   extraction: ExtractionDef | null;
   loadout?: {
     empDarts?: number;
@@ -409,6 +508,15 @@ export interface CompoundData {
   };
   ammoBoxes?: AmmoBoxDef[];
   suppressorPickups?: SuppressorPickupDef[];
+  tools?: ToolPickupDef[];
+  breaches?: FenceBreachDef[];
+  acousticMaskZones?: AcousticMaskZoneDef[];
+  searchlights?: SearchlightDef[];
+  mercyNpc?: MercyNpcDef;
+  checkpoint?: CheckpointDef;
+  extractionSummaryOverride?: {
+    statusLabel: string;
+  };
   loreItems?: LoreItemDef[];
   overheardDialogues?: OverheardDialogueDef[];
 }

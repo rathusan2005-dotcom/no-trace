@@ -90,4 +90,41 @@ describe('Body dragging, Hiding Spots & Evidence visibility', () => {
     expect(bm.dropDrag()).toBe(true);
     expect(bm.draggedBodyId).toBeNull();
   });
+
+  it('emits blood drag trail segments only for .45 kills every >= 0.28m dragged', () => {
+    const bm = createBodyManager(spots);
+    bm.spawnBody(
+      { id: 'g45', name: 'Heavy Shot', x: 0, y: 0, z: 0, floor: 0, yaw: 0 },
+      '45',
+    );
+    expect(bm.startDrag('g45')).toBe(true);
+
+    let totalSegments = 0;
+    for (let i = 1; i <= 10; i++) {
+      const segs = bm.updateDrag(i * 0.4, 0, 0, 0, Math.PI / 2, [], undefined, 0.2);
+      totalSegments += segs.length;
+    }
+    expect(totalSegments).toBeGreaterThanOrEqual(4);
+    // Trails never appear in getVisibleEvidence() (only the unhidden body itself does)
+    const ev = bm.getVisibleEvidence();
+    expect(ev.length).toBe(1);
+    expect(ev[0].kind).toBe('body');
+  });
+
+  it('emits zero trail segments for takedown, 9mm, and sniper kills', () => {
+    for (const method of ['takedown', '9mm', 'sniper'] as const) {
+      const bm = createBodyManager(spots);
+      bm.spawnBody(
+        { id: `g-${method}`, name: method, x: 0, y: 0, z: 0, floor: 0, yaw: 0 },
+        method,
+      );
+      expect(bm.startDrag(`g-${method}`)).toBe(true);
+      let totalSegments = 0;
+      for (let i = 1; i <= 10; i++) {
+        const segs = bm.updateDrag(i * 0.5, 0, 0, 0, Math.PI / 2, [], undefined, 0.2);
+        totalSegments += segs.length;
+      }
+      expect(totalSegments).toBe(0);
+    }
+  });
 });

@@ -19,6 +19,11 @@ const NON_SIGHT_BLOCKING_PROPS: ReadonlySet<PropKind> = new Set<PropKind>([
   'rug',
   'paperScatter',
   'oilStain',
+  'tempDisplay',
+  'corkboard',
+  'bodyBag',
+  'rangeTarget',
+  'barbedWireFence',
 ]);
 
 const FLAT_DECAL_PROPS: ReadonlySet<PropKind> = new Set<PropKind>([
@@ -26,6 +31,9 @@ const FLAT_DECAL_PROPS: ReadonlySet<PropKind> = new Set<PropKind>([
   'rug',
   'paperScatter',
   'oilStain',
+  'tempDisplay',
+  'corkboard',
+  'bodyBag',
 ]);
 
 export function extractCompoundColliders(compound: CompoundData): AABBCollider[] {
