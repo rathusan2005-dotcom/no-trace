@@ -6,17 +6,19 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 
 export const NOIR_BLOOM_CONFIG = {
-  threshold: 0.82,
-  strength: 0.26,
-  radius: 0.35,
+  threshold: 0.88,
+  strength: 0.46,
+  radius: 0.72,
 } as const;
 
 export const NoirGradeShader = {
   uniforms: {
     tDiffuse: { value: null },
-    uVignetteStrength: { value: 0.28 },
-    uContrast: { value: 1.02 },
-    uShadowTint: { value: new THREE.Vector3(0.95, 1.0, 1.06) },
+    uVignetteStrength: { value: 0.34 },
+    uContrast: { value: 1.06 },
+    uSaturation: { value: 1.18 },
+    uGrainStrength: { value: 0.022 },
+    uShadowTint: { value: new THREE.Vector3(0.84, 0.98, 1.08) },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -29,25 +31,40 @@ export const NoirGradeShader = {
     uniform sampler2D tDiffuse;
     uniform float uVignetteStrength;
     uniform float uContrast;
+    uniform float uSaturation;
+    uniform float uGrainStrength;
     uniform vec3 uShadowTint;
     varying vec2 vUv;
+
+    float hash12(vec2 p) {
+      vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+      p3 += dot(p3, p3.yzx + 33.33);
+      return fract((p3.x + p3.y) * p3.z);
+    }
 
     void main() {
       vec4 texel = texture2D(tDiffuse, vUv);
       vec3 col = texel.rgb;
 
-      // Gentle scene-referred contrast around darker noir pivot without crushing shadows
+      // Scene-referred contrast preserving dark readability
       col = max(vec3(0.0), (col - 0.14) * uContrast + 0.14);
 
-      // Gentle cool slate-teal tint in deep shadows only
+      // Richer color saturation (warm sodium amber, crimson room, Prussian-teal shadows)
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      float shadowMask = clamp(1.0 - smoothstep(0.02, 0.4, luma), 0.0, 1.0);
-      col *= mix(vec3(1.0), uShadowTint, shadowMask * 0.55);
+      col = max(vec3(0.0), mix(vec3(luma), col, uSaturation));
+
+      // Deep cool Prussian-teal tint in shadows (06-alley-ambience-grading inspo)
+      float shadowMask = clamp(1.0 - smoothstep(0.02, 0.42, luma), 0.0, 1.0);
+      col *= mix(vec3(1.0), uShadowTint, shadowMask * 0.65);
+
+      // Subtle tactile film grit
+      float grain = (hash12(vUv * 1280.0) - 0.5) * uGrainStrength;
+      col = max(vec3(0.0), col + grain);
 
       // Restrained noir radial vignette
       vec2 centered = vUv - 0.5;
       float dist = length(centered) * 1.4142;
-      float vig = 1.0 - smoothstep(0.58, 1.12, dist) * uVignetteStrength;
+      float vig = 1.0 - smoothstep(0.56, 1.12, dist) * uVignetteStrength;
       col *= vig;
 
       gl_FragColor = vec4(col, texel.a);

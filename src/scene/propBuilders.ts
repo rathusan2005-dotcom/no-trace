@@ -221,10 +221,9 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
         }
       }
 
-      // Crimson brake bar + subtle warm headlights
-      const tailMat = new THREE.MeshBasicMaterial({
-        color: p.accentColor ?? '#ff424e',
-      });
+      // Crimson brake bar + HDR warm headlights + subtle ground light spill
+      const tailColor = new THREE.Color(p.accentColor ?? '#ff424e').multiplyScalar(1.9);
+      const tailMat = new THREE.MeshBasicMaterial({ color: tailColor });
       const tail = new THREE.Mesh(
         new THREE.BoxGeometry(
           longAlongX ? 0.08 : p.width * 0.72,
@@ -240,7 +239,8 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
       );
       reg(tail, tailMat, 0, 1, false, false);
 
-      const headMat = new THREE.MeshBasicMaterial({ color: 0xffd7a1 });
+      const headColor = new THREE.Color(0xffd292).multiplyScalar(1.9);
+      const headMat = new THREE.MeshBasicMaterial({ color: headColor });
       const head = new THREE.Mesh(
         new THREE.BoxGeometry(
           longAlongX ? 0.07 : p.width * 0.66,
@@ -255,6 +255,43 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
         longAlongX ? 0 : -p.depth / 2 - 0.02,
       );
       reg(head, headMat, 0, 1, false, false);
+
+      // Soft forward amber headlight spill decal on wet asphalt (06/board inspo)
+      const beamMat = new THREE.ShaderMaterial({
+        uniforms: { uColor: { value: new THREE.Color(0xffb55e) } },
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform vec3 uColor;
+          varying vec2 vUv;
+          void main() {
+            float along = smoothstep(0.0, 0.12, vUv.y) * smoothstep(1.0, 0.15, vUv.y);
+            float spread = 1.0 - abs(vUv.x - 0.5) * 2.0;
+            float side = smoothstep(0.0, 0.45, spread);
+            float alpha = along * side * 0.24;
+            gl_FragColor = vec4(uColor, alpha);
+          }
+        `,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const beamLen = 5.4;
+      const beamW = longAlongX ? p.depth * 1.9 : p.width * 1.9;
+      const beam = new THREE.Mesh(new THREE.PlaneGeometry(beamW, beamLen), beamMat);
+      beam.rotation.x = -Math.PI / 2;
+      if (longAlongX) {
+        beam.rotation.z = -Math.PI / 2;
+        beam.position.set(-p.width / 2 - beamLen * 0.5 + 0.2, 0.04, 0);
+      } else {
+        beam.position.set(0, 0.04, -p.depth / 2 - beamLen * 0.5 + 0.2);
+      }
+      group.add(beam);
       break;
     }
 
@@ -301,8 +338,10 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
         reg(bar, rackMat, 0, 1, false, false);
       }
 
-      // Dual bright crimson taillights (triggers crisp selective bloom)
-      const tailMat = new THREE.MeshBasicMaterial({ color: 0xff3b47 });
+      // Dual bright crimson taillights (HDR triggers wide soft bloom diffusion)
+      const tailMat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(0xff3b47).multiplyScalar(1.9),
+      });
       const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.3, 0.3), tailMat);
       tailL.position.set(p.width / 2 + 0.03, 0.88, -0.62);
       const tailR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.3, 0.3), tailMat);
@@ -446,9 +485,9 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
         reg(leg, deskMat, 0.72);
       }
 
-      // Dual glowing monitors (03 inspo)
+      // Dual glowing monitors (03 inspo, HDR for soft screen glow)
       const screenMat = new THREE.MeshBasicMaterial({
-        color: p.accentColor ?? '#ff4238',
+        color: new THREE.Color(p.accentColor ?? '#ff4238').multiplyScalar(1.9),
       });
       const mainScreen = new THREE.Mesh(
         new THREE.BoxGeometry(Math.min(0.95, p.width * 0.56), 0.42, 0.08),
@@ -457,7 +496,9 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
       mainScreen.position.set(-p.width * 0.1, p.height + 0.26, -0.15);
       reg(mainScreen, screenMat, 0, 1, false, false);
 
-      const sideMat = new THREE.MeshBasicMaterial({ color: 0x4cc9f0 });
+      const sideMat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(0x4cc9f0).multiplyScalar(1.8),
+      });
       const sideScreen = new THREE.Mesh(
         new THREE.BoxGeometry(0.38, 0.32, 0.07),
         sideMat,
@@ -491,7 +532,7 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
       reg(hood, poleMat, 0.65, 1, false, false);
 
       const bulbMat = new THREE.MeshBasicMaterial({
-        color: p.accentColor ?? '#ffd996',
+        color: new THREE.Color(p.accentColor ?? '#ffd996').multiplyScalar(1.9),
       });
       const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.12, 0.32), bulbMat);
       bulb.position.set(0.55, p.height - 0.18, 0.1);
@@ -637,7 +678,7 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
         metalness: 0.02,
       });
       const flameMat = new THREE.MeshBasicMaterial({
-        color: p.accentColor ?? '#ffb852',
+        color: new THREE.Color(p.accentColor ?? '#ffb852').multiplyScalar(1.9),
       });
       const offsets: [number, number, number][] = [
         [0, 0.34, 0],

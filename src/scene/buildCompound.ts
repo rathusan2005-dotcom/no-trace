@@ -608,12 +608,12 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
     root.add(buildPropVisual(p, propCtx));
   }
 
-  // --- NOIR LIGHTING RIG (04 & 05 INSPO) ---
-  // Cool slate-teal nocturnal fill keeps shadows legible without crushing silhouettes to pure black
-  const hemi = new THREE.HemisphereLight(0x82b6d2, 0x243848, 1.42);
+  // --- NOIR LIGHTING RIG (04, 05, 06, 07, 08 INSPO) ---
+  // Deep Prussian-teal nocturnal fill keeps unlit silhouettes readable while letting lamps dominate
+  const hemi = new THREE.HemisphereLight(0x4c8ca8, 0x101e28, 0.78);
   root.add(hemi);
 
-  const moonKey = new THREE.DirectionalLight(0xaad0ea, 1.22);
+  const moonKey = new THREE.DirectionalLight(0x7cb0d4, 0.68);
   moonKey.position.set(14, 34, 24);
   moonKey.castShadow = true;
   moonKey.shadow.mapSize.set(2048, 2048);
@@ -628,7 +628,7 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   moonKey.shadow.radius = 2.2;
   root.add(moonKey);
 
-  // Soft edge-faded volumetric sodium halo cone (no sharp geometric silhouette edges)
+  // Soft edge-faded volumetric sodium halo cone (apex anchored directly at lamp bulb)
   const makeHaloMaterial = (colorHex: string) =>
     new THREE.ShaderMaterial({
       uniforms: {
@@ -652,9 +652,11 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
         varying vec3 vNormalView;
         varying vec3 vViewDir;
         void main() {
-          float vert = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.62, vUv.y);
-          float edge = pow(abs(dot(vNormalView, vViewDir)), 1.75);
-          float alpha = vert * edge * 0.14;
+          // Taper brightly from lamp apex (vUv.y = 1) down smoothly to floor (vUv.y = 0)
+          float vert = smoothstep(0.0, 0.42, vUv.y) * smoothstep(1.0, 0.88, vUv.y);
+          float apexBoost = 0.65 + 0.75 * pow(vUv.y, 1.6);
+          float edge = pow(abs(dot(vNormalView, vViewDir)), 1.6);
+          float alpha = vert * apexBoost * edge * 0.16;
           gl_FragColor = vec4(uColor, alpha);
         }
       `,
@@ -664,37 +666,88 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       side: THREE.DoubleSide,
     });
 
+  // Soft radial diffused glow orb texture for lamp bulbs (08-bloom-diffusion inspo)
+  const makeGlowOrbMaterial = (colorHex: string) => {
+    const col = new THREE.Color(colorHex).multiplyScalar(1.8);
+    return new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: col } },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor;
+        varying vec2 vUv;
+        void main() {
+          float d = distance(vUv, vec2(0.5)) * 2.0;
+          float falloff = pow(clamp(1.0 - d, 0.0, 1.0), 2.4);
+          gl_FragColor = vec4(uColor, falloff * 0.42);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+  };
+
+  const downVec = new THREE.Vector3(0, -1, 0);
+  const beamDir = new THREE.Vector3();
+  const originVec = new THREE.Vector3();
+  const targetVec = new THREE.Vector3();
+
   // Subtle volumetric halo cone material shared per sodium lamp color
   const candlesByBuilding = new Map<string, LightDef[]>();
   const addLight = (l: LightDef, idx: number) => {
     if (l.kind === 'sodium') {
+      const tx = l.targetX ?? l.x + 1.4;
+      const tz = l.targetZ ?? l.z + 1.0;
+
       const spot = new THREE.SpotLight(
         l.color,
-        l.intensity * 1.55,
+        l.intensity * 1.9,
         Math.max(30, l.distance),
-        Math.PI * 0.38,
-        0.78,
+        Math.PI * 0.42,
+        0.85,
         l.decay ?? 1.45,
       );
       spot.name = `light-${l.id}`;
-      spot.position.set(l.x, l.y + 1.2, l.z);
-      spot.target.position.set(l.targetX ?? l.x + 1.4, 0, l.targetZ ?? l.z + 1.0);
+      // Anchor SpotLight directly at the physical lamp head (no vertical offset)
+      spot.position.set(l.x, l.y, l.z);
+      spot.target.position.set(tx, 0, tz);
       spot.castShadow = true;
       spot.shadow.mapSize.set(1024, 1024);
       spot.shadow.bias = -0.0006;
       spot.shadow.normalBias = 0.025;
-      spot.shadow.radius = 2.5;
+      spot.shadow.radius = 2.6;
       root.add(spot, spot.target);
 
-      // Soft translucent edge-faded volumetric floodlight halo
-      const haloH = Math.max(3.5, l.y + 0.6);
-      const halo = new THREE.Mesh(
-        new THREE.ConeGeometry(haloH * 0.56, haloH, 24, 1, true),
-        makeHaloMaterial(l.color),
-      );
+      // Volumetric halo cone with apex pinned precisely to (l.x, l.y, l.z) aimed at (tx, 0, tz)
+      originVec.set(l.x, l.y, l.z);
+      targetVec.set(tx, 0, tz);
+      beamDir.subVectors(targetVec, originVec);
+      const beamLen = Math.max(3.5, beamDir.length());
+      beamDir.normalize();
+
+      const haloGeo = new THREE.ConeGeometry(beamLen * 0.56, beamLen, 24, 1, true);
+      // Shift cone down by half-height so apex sits at local origin (0, 0, 0)
+      haloGeo.translate(0, -beamLen * 0.5, 0);
+      const halo = new THREE.Mesh(haloGeo, makeHaloMaterial(l.color));
       halo.name = `halo-${l.id}`;
-      halo.position.set(l.x + 0.35, haloH * 0.5, l.z + 0.25);
+      halo.position.copy(originVec);
+      halo.quaternion.setFromUnitVectors(downVec, beamDir);
       root.add(halo);
+
+      // Soft diffused bloom orb right at the lamp bulb (billboarded softly from top/front ortho angles)
+      const orbMat = makeGlowOrbMaterial(l.color);
+      const orbA = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), orbMat);
+      orbA.name = `glow-orb-${l.id}`;
+      orbA.position.copy(originVec);
+      orbA.rotation.x = -Math.PI / 4;
+      orbA.rotation.y = Math.PI / 4;
+      root.add(orbA);
       return;
     }
 

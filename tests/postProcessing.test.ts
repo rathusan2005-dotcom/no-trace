@@ -5,11 +5,11 @@ import {
 } from '../src/scene/postProcessing';
 
 describe('noir post-processing configuration', () => {
-  it('keeps selective bloom threshold >= 0.80 and strength <= 0.35 to prevent haze', () => {
-    expect(NOIR_BLOOM_CONFIG.threshold).toBeGreaterThanOrEqual(0.8);
-    expect(NOIR_BLOOM_CONFIG.strength).toBeLessThanOrEqual(0.35);
+  it('configures wide soft bloom diffusion without washing out low-mid surfaces', () => {
+    expect(NOIR_BLOOM_CONFIG.threshold).toBeGreaterThanOrEqual(0.85);
+    expect(NOIR_BLOOM_CONFIG.strength).toBeLessThanOrEqual(0.55);
     expect(NOIR_BLOOM_CONFIG.strength).toBeGreaterThan(0);
-    expect(NOIR_BLOOM_CONFIG.radius).toBeGreaterThan(0);
+    expect(NOIR_BLOOM_CONFIG.radius).toBeGreaterThanOrEqual(0.6);
   });
 
   it('defines NoirGradeShader uniforms and GLSL sources', () => {
@@ -18,6 +18,8 @@ describe('noir post-processing configuration', () => {
     expect(NoirGradeShader.uniforms.tDiffuse).toBeDefined();
     expect(NoirGradeShader.uniforms.uVignetteStrength).toBeDefined();
     expect(NoirGradeShader.uniforms.uContrast).toBeDefined();
+    expect(NoirGradeShader.uniforms.uSaturation).toBeDefined();
+    expect(NoirGradeShader.uniforms.uGrainStrength).toBeDefined();
     expect(NoirGradeShader.uniforms.uShadowTint).toBeDefined();
   });
 });

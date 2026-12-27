@@ -178,6 +178,9 @@ export function createGameEngine(
   let rafId: number | null = null;
   let lastTime = 0;
   let elapsedTime = 0;
+  let godMode =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('god') === '1';
   const blackoutOpacities = new Map<string, number>();
 
   const showToast = (
@@ -308,9 +311,9 @@ export function createGameEngine(
     holdReset.reset();
     audio.resetRunState();
 
-    // Re-lock all dynamic security doors
+    // Re-lock dynamic security doors (unless God Mode is active for full compound inspection)
     for (const door of compound.lockedDoors ?? []) {
-      built.setDoorUnlocked(door.id, false);
+      built.setDoorUnlocked(door.id, godMode);
     }
 
     // Roll a fresh random Keyholder (excluding Security Room guard)
@@ -542,6 +545,26 @@ export function createGameEngine(
     audio.unlock();
 
     const code = e.code;
+    if (code === 'KeyG' && !e.repeat) {
+      godMode = !godMode;
+      if (godMode) {
+        player.hp = MAX_PLAYER_HP;
+        player.alive = true;
+        hitFlash = 0;
+        for (const door of compound.lockedDoors ?? []) {
+          built.setDoorUnlocked(door.id, true);
+        }
+        showToast('GOD MODE ON · INVINCIBLE & UNDETECTABLE', 'info', 2.4);
+      } else {
+        if (!objectiveCtrl.officeUnlocked) {
+          for (const door of compound.lockedDoors ?? []) {
+            built.setDoorUnlocked(door.id, false);
+          }
+        }
+        showToast('GOD MODE OFF', 'info', 1.6);
+      }
+      return;
+    }
     if (code === 'KeyM' && !e.repeat) {
       const nextMuted = audio.toggleMute();
       showToast(nextMuted ? 'AUDIO MUTED' : 'AUDIO ENABLED', 'info', 1.4);
@@ -744,6 +767,7 @@ export function createGameEngine(
         escalation: compoundAlert,
         globalAlarmActive: false,
         focusBlend: 0,
+        godMode,
         lureReady: true,
         aimingLure: false,
         hitFlash: 0,
@@ -1034,7 +1058,7 @@ export function createGameEngine(
         z: player.z,
         floor: player.floor,
         crouched: player.crouched,
-        alive: playable,
+        alive: playable && !godMode,
       },
       bodyManager.bodies,
     );
@@ -1106,7 +1130,7 @@ export function createGameEngine(
       crouched: player.crouched,
       moving: playerMoving,
       sprinting: isSprinting && playerMoving,
-      alive: playable,
+      alive: playable && !godMode,
     });
     compoundAlert = guardResult.highestState;
     if (prevAlert !== 'Alert' && compoundAlert === 'Alert') {
@@ -1124,7 +1148,7 @@ export function createGameEngine(
         shot.noiseRadius,
         'gunshot',
       );
-      if (shot.hitPlayer && playable) {
+      if (shot.hitPlayer && playable && !godMode) {
         player.hp = Math.max(0, player.hp - 1);
         hitFlash = 1.0;
         audio.playPlayerHit();
@@ -1295,6 +1319,7 @@ export function createGameEngine(
       escalation: compoundAlert,
       globalAlarmActive: globalAlarmOn,
       focusBlend,
+      godMode,
       lureReady: lureSystem.canThrow(),
       aimingLure,
       hitFlash,

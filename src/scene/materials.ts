@@ -88,42 +88,42 @@ function buildAsphaltWet(): TextureSet {
 
   if (base) {
     const [, ctx] = base;
-    ctx.fillStyle = '#2d3b46';
+    ctx.fillStyle = '#23313c';
     ctx.fillRect(0, 0, 512, 512);
 
-    // Concrete slab patchwork with cool slate-teal variation
+    // Rich Prussian-slate concrete slab patchwork
     for (let y = 0; y < 512; y += 128) {
       for (let x = 0; x < 512; x += 128) {
-        const shade = 44 + ((x * 7 + y * 13) % 14);
-        ctx.fillStyle = `rgb(${shade}, ${shade + 13}, ${shade + 21})`;
+        const shade = 34 + ((x * 7 + y * 13) % 16);
+        ctx.fillStyle = `rgb(${shade}, ${shade + 14}, ${shade + 24})`;
         ctx.fillRect(x + 2, y + 2, 124, 124);
       }
     }
 
-    // Fine mineral grit & subtle oil staining
-    for (let i = 0; i < 4800; i++) {
+    // Heavy tactile mineral grit & grime speckle
+    for (let i = 0; i < 8200; i++) {
       const gx = rand() * 512;
       const gy = rand() * 512;
-      ctx.fillStyle = rand() > 0.5 ? 'rgba(180,205,220,0.048)' : 'rgba(6,10,14,0.14)';
+      ctx.fillStyle = rand() > 0.52 ? 'rgba(175,212,232,0.065)' : 'rgba(4,8,12,0.22)';
       ctx.fillRect(gx, gy, 2, 2);
     }
 
     // Broad organic damp concrete washes (no circular polka-dot puddles)
     const pRand = makeRng(4242);
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 20; i++) {
       const px = pRand() * 512;
       const py = pRand() * 512;
-      const rx = 56 + pRand() * 110;
-      const ry = 28 + pRand() * 68;
+      const rx = 56 + pRand() * 116;
+      const ry = 26 + pRand() * 70;
       const angle = pRand() * Math.PI;
       ctx.save();
       ctx.translate(px, py);
       ctx.rotate(angle);
       ctx.scale(1, ry / rx);
       const grad = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
-      grad.addColorStop(0, 'rgba(14, 22, 30, 0.24)');
-      grad.addColorStop(0.65, 'rgba(16, 25, 34, 0.11)');
-      grad.addColorStop(1, 'rgba(16, 25, 34, 0)');
+      grad.addColorStop(0, 'rgba(8, 16, 24, 0.36)');
+      grad.addColorStop(0.62, 'rgba(12, 22, 32, 0.16)');
+      grad.addColorStop(1, 'rgba(12, 22, 32, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.arc(0, 0, rx, 0, Math.PI * 2);
@@ -132,8 +132,8 @@ function buildAsphaltWet(): TextureSet {
     }
 
     // Crisp concrete expansion joints
-    ctx.strokeStyle = 'rgba(7, 11, 16, 0.62)';
-    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = 'rgba(4, 8, 12, 0.78)';
+    ctx.lineWidth = 2.6;
     for (let i = 0; i <= 512; i += 128) {
       ctx.beginPath();
       ctx.moveTo(i, 0);
@@ -145,17 +145,17 @@ function buildAsphaltWet(): TextureSet {
       ctx.stroke();
     }
 
-    // Noir asphalt cracks
-    ctx.strokeStyle = 'rgba(5, 8, 12, 0.58)';
-    ctx.lineWidth = 1.4;
-    for (let c = 0; c < 9; c++) {
+    // Deeper noir asphalt cracks
+    ctx.strokeStyle = 'rgba(3, 6, 10, 0.72)';
+    ctx.lineWidth = 1.6;
+    for (let c = 0; c < 14; c++) {
       let cx = rand() * 512;
       let cy = rand() * 512;
       ctx.beginPath();
       ctx.moveTo(cx, cy);
-      for (let s = 0; s < 6; s++) {
-        cx += (rand() - 0.5) * 46;
-        cy += (rand() - 0.5) * 46;
+      for (let s = 0; s < 7; s++) {
+        cx += (rand() - 0.5) * 52;
+        cy += (rand() - 0.5) * 52;
         ctx.lineTo(cx, cy);
       }
       ctx.stroke();
@@ -164,27 +164,27 @@ function buildAsphaltWet(): TextureSet {
 
   if (rough) {
     const [, rctx] = rough;
-    // Damp concrete base roughness ~0.78..0.88
-    rctx.fillStyle = 'rgb(206,206,206)';
+    // Gritty damp asphalt base roughness ~0.72..0.84
+    rctx.fillStyle = 'rgb(196,196,196)';
     rctx.fillRect(0, 0, 512, 512);
 
     const pRand = makeRng(4242);
-    // Broad stretched damp sheen bands (0.42..0.72 roughness = RGB 108..184) — zero circular spots
-    for (let i = 0; i < 20; i++) {
+    // Broad stretched wet sheen bands (0.26..0.58 roughness = RGB 66..148) so lamps & neon gleam
+    for (let i = 0; i < 22; i++) {
       const px = pRand() * 512;
       const py = pRand() * 512;
-      const rx = 64 + pRand() * 124;
-      const ry = 32 + pRand() * 76;
+      const rx = 64 + pRand() * 128;
+      const ry = 30 + pRand() * 78;
       const angle = pRand() * Math.PI;
-      const inner = Math.round(112 + pRand() * 44);
+      const inner = Math.round(72 + pRand() * 54);
       rctx.save();
       rctx.translate(px, py);
       rctx.rotate(angle);
       rctx.scale(1, ry / rx);
       const grad = rctx.createRadialGradient(0, 0, rx * 0.1, 0, 0, rx);
-      grad.addColorStop(0, `rgba(${inner},${inner},${inner},0.55)`);
-      grad.addColorStop(0.6, `rgba(${inner + 26},${inner + 26},${inner + 26},0.26)`);
-      grad.addColorStop(1, 'rgba(206,206,206,0)');
+      grad.addColorStop(0, `rgba(${inner},${inner},${inner},0.72)`);
+      grad.addColorStop(0.58, `rgba(${inner + 28},${inner + 28},${inner + 28},0.34)`);
+      grad.addColorStop(1, 'rgba(196,196,196,0)');
       rctx.fillStyle = grad;
       rctx.beginPath();
       rctx.arc(0, 0, rx, 0, Math.PI * 2);
@@ -242,28 +242,28 @@ function buildCorrugatedSteel(): TextureSet {
     ctx.fillStyle = '#c8d0d6';
     ctx.fillRect(0, 0, 256, 256);
 
-    // Ribbed vertical shading
+    // Ribbed vertical shading with deeper noir groove contrast
     for (let x = 0; x < 256; x++) {
       const wave = 0.5 + 0.5 * Math.sin((x / 256) * Math.PI * 2 * 16);
-      const shade = Math.round(168 + wave * 68);
+      const shade = Math.round(142 + wave * 96);
       ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
       ctx.fillRect(x, 0, 1, 256);
     }
 
-    // Subtle grime band near lower edge & top weather lip
-    const botGrad = ctx.createLinearGradient(0, 165, 0, 256);
+    // Heavier grime band near lower edge & top weather lip
+    const botGrad = ctx.createLinearGradient(0, 150, 0, 256);
     botGrad.addColorStop(0, 'rgba(30,22,18,0)');
-    botGrad.addColorStop(1, 'rgba(28,18,12,0.42)');
+    botGrad.addColorStop(1, 'rgba(26,14,10,0.56)');
     ctx.fillStyle = botGrad;
-    ctx.fillRect(0, 165, 256, 91);
+    ctx.fillRect(0, 150, 256, 106);
 
-    // Subtle vertical rust/rain streaks
-    for (let i = 0; i < 22; i++) {
+    // Richer vertical rust/rain streaks
+    for (let i = 0; i < 36; i++) {
       const sx = rand() * 256;
-      const sh = 35 + rand() * 140;
+      const sh = 42 + rand() * 160;
       const sy = rand() * (256 - sh);
-      ctx.fillStyle = rand() > 0.45 ? 'rgba(92,48,26,0.16)' : 'rgba(18,22,28,0.18)';
-      ctx.fillRect(sx, sy, 2 + rand() * 3, sh);
+      ctx.fillStyle = rand() > 0.42 ? 'rgba(108,48,22,0.28)' : 'rgba(14,18,24,0.28)';
+      ctx.fillRect(sx, sy, 2 + rand() * 4, sh);
     }
 
     // Panel seam
@@ -496,10 +496,10 @@ function buildWornWoodPlank(): TextureSet {
       bctx.fillStyle = 'rgb(185,185,185)';
       bctx.fillRect(0, y + 2, 256, ph - 4);
 
-      // Grain streaks
-      for (let g = 0; g < 18; g++) {
+      // Richer weathered grain streaks
+      for (let g = 0; g < 26; g++) {
         const gy = y + 3 + rand() * (ph - 6);
-        ctx.fillStyle = rand() > 0.5 ? 'rgba(30,20,12,0.2)' : 'rgba(180,148,110,0.12)';
+        ctx.fillStyle = rand() > 0.48 ? 'rgba(24,14,8,0.32)' : 'rgba(195,152,102,0.16)';
         ctx.fillRect(0, gy, 256, 1.5);
       }
       // Subtle knot
@@ -584,16 +584,16 @@ function buildPouredConcrete(): TextureSet {
     bctx.fillStyle = 'rgb(145,145,145)';
     bctx.fillRect(0, 0, 256, 256);
 
-    for (let i = 0; i < 2400; i++) {
+    for (let i = 0; i < 4200; i++) {
       const gx = rand() * 256;
       const gy = rand() * 256;
-      ctx.fillStyle = rand() > 0.5 ? 'rgba(200,218,228,0.06)' : 'rgba(10,14,18,0.12)';
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(200,222,235,0.075)' : 'rgba(6,10,14,0.22)';
       ctx.fillRect(gx, gy, 2, 2);
     }
 
-    // Formwork seam lines & tie-hole dots
-    ctx.strokeStyle = 'rgba(14,20,26,0.42)';
-    ctx.lineWidth = 2;
+    // Heavier weathered formwork seam lines & damp edge staining
+    ctx.strokeStyle = 'rgba(8,14,20,0.62)';
+    ctx.lineWidth = 2.4;
     ctx.strokeRect(1, 1, 126, 126);
     ctx.strokeRect(129, 1, 126, 126);
     ctx.strokeRect(1, 129, 126, 126);
