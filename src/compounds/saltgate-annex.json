@@ -1410,10 +1410,7 @@
     {
       "id": "cell-slab-1",
       "kind": "cellSlab",
-      "x": [
-        -25,
-        "SPECTER"
-      ],
+      "x": -25,
       "z": 36.2,
       "y": 0,
       "width": 2.6,
@@ -1428,10 +1425,7 @@
     {
       "id": "cell-bag-1",
       "kind": "bodyBag",
-      "x": [
-        -25,
-        "SPECTER"
-      ],
+      "x": -25,
       "z": 36.2,
       "y": 0.52,
       "width": 1.85,
@@ -1446,10 +1440,7 @@
     {
       "id": "cell-slab-2",
       "kind": "cellSlab",
-      "x": [
-        -19,
-        "WRAITH"
-      ],
+      "x": -19,
       "z": 36.2,
       "y": 0,
       "width": 2.6,
@@ -1464,10 +1455,7 @@
     {
       "id": "cell-bag-2",
       "kind": "bodyBag",
-      "x": [
-        -19,
-        "WRAITH"
-      ],
+      "x": -19,
       "z": 36.2,
       "y": 0.52,
       "width": 1.85,
@@ -1482,10 +1470,7 @@
     {
       "id": "cell-slab-3",
       "kind": "cellSlab",
-      "x": [
-        -13,
-        "PHANTOM"
-      ],
+      "x": -13,
       "z": 36.2,
       "y": 0,
       "width": 2.6,
@@ -1500,10 +1485,7 @@
     {
       "id": "cell-bag-3",
       "kind": "bodyBag",
-      "x": [
-        -13,
-        "PHANTOM"
-      ],
+      "x": -13,
       "z": 36.2,
       "y": 0.52,
       "width": 1.85,

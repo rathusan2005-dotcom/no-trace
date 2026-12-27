@@ -83,16 +83,23 @@ Left for dead at a coastal black-site (**Saltgate Annex**), Ghost escapes from n
 ---
 
 ### Mission 3: Saltgate Annex *(Start From Nothing)*
-* **Purpose:** Strip Ghost down to pure survival and sharpen his anger into cold, focused purpose.
-* **Setting:** Snow-swept, rusting **Alpine black-site / detention camp** built around concrete yards, snowy ground, barbed wire fences, and sweeping searchlights (warm amber interior spill cutting across icy blue snow). Run by cheap, jumpy mercenaries carrying loud, unsilenced sidearms (with silenced gear/improvised suppressor found deeper inside).
-* **Intro Beat (Waking Up in a Concrete Cell):**  
-  No radio. Just wind, muffled snow, and distant searchlights. Zero gear.
-  * **Ghost (internal, quiet):** *"No pistol. No tracker. Voss wanted me off the books."*
-* **Mid-Mission Beat (Camp Office — Burn Notice & Transfer Order):**  
-  Ghost recovers his own **`ERASED`** dossier file alongside a transfer order stamped **`DOCKYARD 04 — DETAINEE HOLDING`**.
-  * **Ghost:** *"They didn't just steal the cure. They rounded up the people who made it."*
-* **Outro Beat (Snowline Extraction — Ridge Truck / Helipad / Mountain Pass):**  
-  Ghost slips past the outer perimeter wire into the storm and looks back at the sweeping searchlights.
+* **Purpose:** Strip Ghost down to pure survival and turn personal betrayal into cold, focused purpose—showing he was never special, just the latest name on a conveyor belt of erased operatives.
+* **Setting:** Snow-swept, rusting **Alpine black-site** (`96 × 84 m`) lit by sterile **cool-white LEDs** and active sweeping white searchlights against blowing snow, frost, cold breath puffs, and guard-detectable snow footprints. Sub-zero **Cold Block** holding wing (zero rot—bodies stay frozen pending the blizzard-grounded disposal truck), **Mess Hall**, **War Room**, **Personnel Admin**, live **Firing Range** (acoustic mask zone), **Armory / Evidence Lockup**, **Weapons Lab**, **Gatehouse Overpass**, and an idling **Snowcat** on the pine-lined ridge.
+* **Intro Beat (Sub-Zero Cold Block — Body-Bag Drop):**  
+  Ghost wakes up hunched at `1 HP` beside a **zipped-down black body bag** (`bag_crinkle` callback to Mission 2) and a blinking `TEMP: -4°C` display. Tired contractors unloaded him as cargo without checking his pulse twice. No radio—just continuous `horror_ambience.mp3` and wind.
+  * **Ghost (internal, quiet):** *"Still breathing. Voss didn't use a bullet."*
+* **Cells 1–4 (The Hall of Erased Ghosts):**  
+  Frozen, tagged former operators (`SPECTER`, `WRAITH`, `PHANTOM — PENDING DISPOSAL`). In Cell 4 lies one barely breathing former Ghost (*"...new guy? ...He told you... you were the best... didn't he?"* / *"...don't let me freeze... down here."*), offering an optional quiet **`[E] Mercy`** (no flash, no kill thump, no `Evidence`, no alarm).
+* **Overheard "Janitors" & Split Primary Objectives:**  
+  Mercs casually treat the dead Ghosts as delayed freight (*"Storm grounded the disposal truck... they're already pulling his replacement from Fort Mercer."*). Ghost secures **both** Primary Objectives:
+  * **Personnel Admin (`obj-erased`):** His `ERASED` burn notice + draft intake folder for the next Ghost → *"They're already signing the next one."*
+  * **War Room (`obj-dockyard`):** Redlined `DOCKYARD 04` corkboard + `DETAINEE HOLDING` transfer order → *"And they turned the Dockyard into a cage."*
+* **3-Way Inner Fence Breach:**  
+  (1) Silent **Wire Cutters** from the Mess Hall (non-`Evidence`), (2) **Lighter + small propane tank** masked by live **Firing Range** gunfire (or shoot it), or (3) hard tactical **Main Gate** (3 overlapping guards + camera linked to `term-central`).
+* **Armory Recovery (Checkpoint 1) & Weapons Lab:**  
+  First-Aid Kit restores full health and straightens Ghost's posture; his **own logged signature `9MM`** (`ASSET-04 — REASSIGNMENT PENDING`) triggers **Checkpoint 1** (independent of pickup order with First-Aid Kit). *Weapons Lab* adds the prototype **Recon Drone** (`5`), **Suppressed Sniper** (`6`, 3 rounds, same-floor), and first-time **EMP + Smoke** unlock crate.
+* **Outro Beat (Alpine Ridge — Idling Snowcat):**  
+  No Voss waiting inside—just headlights cutting through snow and pines. Summary displays mechanical rating alongside **`STATUS: UNLISTED`**.
   * **Ghost:** *"Voss thinks I'm dead. Good. That makes me a ghost again."*
 
 ---

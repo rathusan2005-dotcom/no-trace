@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import saltgateRaw from '../src/compounds/saltgate-annex.json';
 import { extractCompoundColliders } from '../src/game/collision';
+import { createGuardManager } from '../src/game/guards';
 import { buildCompoundNavGrids, buildFloorNavGrid } from '../src/game/navGrid';
+import { createSearchlightManager } from '../src/game/searchlights';
 import type { CompoundData } from '../src/types/compound';
 
 const compound = saltgateRaw as unknown as CompoundData;
 
 describe('saltgate-annex.json integrity, reachability & gameplay invariants', () => {
-  it('defines alpine snow theme, 1 HP unarmed start, 7 non-overlapping buildings, >=180 props, and all M3 mechanics', () => {
+  it('defines alpine snow theme, 1 HP unarmed start, 7 non-overlapping buildings, >=180 props, finite coords, and all M3 mechanics', () => {
     expect(compound.id).toBe('saltgate-annex');
     expect(compound.theme).toBe('alpineSnow');
     expect(compound.startingHp).toBe(1);
@@ -21,6 +23,17 @@ describe('saltgate-annex.json integrity, reachability & gameplay invariants', ()
     expect(compound.bounds.maxX - compound.bounds.minX).toBe(96);
     expect(compound.bounds.maxZ - compound.bounds.minZ).toBe(84);
     expect(compound.buildings.length).toBe(7);
+
+    // Every wall, prop, and guard coordinate must be strictly finite numbers
+    for (const w of compound.walls) {
+      expect(Number.isFinite(w.x) && Number.isFinite(w.z), `non-finite wall ${w.id}`).toBe(true);
+    }
+    for (const p of compound.props) {
+      expect(Number.isFinite(p.x) && Number.isFinite(p.z), `non-finite prop ${p.id}`).toBe(true);
+    }
+    for (const g of compound.guards) {
+      expect(Number.isFinite(g.x) && Number.isFinite(g.z), `non-finite guard ${g.id}`).toBe(true);
+    }
 
     // Non-overlapping footprints
     for (let i = 0; i < compound.buildings.length; i++) {
@@ -115,5 +128,39 @@ describe('saltgate-annex.json integrity, reachability & gameplay invariants', ()
       buildFloorNavGrid(compound, 0, propaneOpenCols).findPath({ x: 0, z: 12 }, { x: 0, z: -14 }),
       'propane breach should unlock Zone 3',
     ).not.toBeNull();
+  });
+
+  it('keeps Ghost safely undetected at spawn while standing still for 4 seconds', () => {
+    const cols = extractCompoundColliders(compound);
+    const gm = createGuardManager(compound, cols);
+    const sl = createSearchlightManager(compound, cols);
+    const sp = compound.spawn;
+
+    for (let i = 0; i < 80; i++) {
+      const gRes = gm.update(0.05, {
+        x: sp.x,
+        y: 0,
+        z: sp.z,
+        floor: sp.floor,
+        crouched: false,
+        moving: false,
+        alive: true,
+      });
+      const sRes = sl.update(0.05, {
+        x: sp.x,
+        z: sp.z,
+        floor: sp.floor,
+        alive: true,
+        crouched: false,
+      });
+      if (gRes.anySpotted || gRes.shots.length > 0 || sRes.highestDetection > 0) {
+        const who = gm.guards
+          .filter((g) => g.canSeePlayer || g.state !== 'Patrol')
+          .map((g) => `${g.id}(${g.x.toFixed(1)},${g.z.toFixed(1)},${g.state})`);
+        throw new Error(
+          `Detected at t=${((i + 1) * 0.05).toFixed(2)}s! guards=${who.join(',')} sl=${sRes.highestDetection}`,
+        );
+      }
+    }
   });
 });

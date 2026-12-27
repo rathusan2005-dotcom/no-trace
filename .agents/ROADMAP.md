@@ -57,12 +57,12 @@
   - Mid-run `Esc` Pause menu & persistent **Settings** modal (Dossier + Pause): `RETRO` / `CLEAN INK` toggle, separate Music & SFX sliders, and 3-state HUD visibility (`DYNAMIC` / `ALWAYS ON` / `ALWAYS OFF`) for Vitals, Weapon, and Objective
 
 ## Campaign Expansion (`v3.0.0` Arc — `docs/story/no-trace-story-bible.md`)
-- [ ] **v3.0.0 BETA 1 — Mission 3: *Saltgate Annex* ("Start From Nothing")**
-  - New **Alpine snow black-site** compound (snowy ground & drifts, barbed wire fences, sweeping searchlights, warm amber interior spill against icy blue snow)
-  - Blowing snow particle swap, cold breath puffs, fading snow footprints & crimson blood trails from dragged bodies
-  - **Audio mood:** layer `horror_ambience.mp3` continuously over the entire Mission 3 stealth BGM for a scarier black-site atmosphere
-  - Unarmed spawn (silent takedowns only) → lootable limited-ammo unsilenced guard guns → deeper silenced pistol / improvised suppressor scavenge
-  - Recover `ERASED` burn notice + `DOCKYARD 04 — DETAINEE HOLDING` transfer order → mountain perimeter escape
+- [x] **v3.0.0 BETA 1 — Mission 3: *Saltgate Annex* ("Start From Nothing")**
+  - New **Alpine snow black-site** (`src/compounds/saltgate-annex.json`, `96 × 84 m`, 7 non-overlapping buildings, `194` props, `12` hiding spots, `14` guards incl. 3 unarmed Cold Block orderlies & Radio Officer, `ledWhite` cool-white LEDs & **2 active sweeping white searchlights**)
+  - Blowing snow particle swap, cold breath puffs, **3-tier guard-detectable snow footprints** (crouch = none · walk = `14s` fade detectable · sprint = permanent detectable), and global **`.45` body-drag crimson blood trails** (`180`-decal ring buffer, persisting on snow)
+  - Continuous `horror_ambience.mp3` layered over stealth BGM, `footstep_snow_1..3.mp3` surface footsteps, `explosion_small.mp3` (trimmed from `182429__qubodup__explosion.flac`), and spatialized `firing_range_loop.mp3`
+  - **Cold Block (`1 HP`, hunched posture, `0 EMP / 0 Smoke`, unarmed)** beside zipped-down body bag, Cells 1–3 dead former Ghosts (`SPECTER`, `WRAITH`, `PHANTOM`), Cell 4 dying Ghost with quiet **`[E] Mercy`** (no flash/alarm/Evidence), and Mess Hall **Wire Cutters** + **Lighter**
+  - Split Primary Objectives (**Personnel Admin** `obj-erased` + **War Room** `obj-dockyard`), **3-way Inner Fence breach** (Wire Cutters · Firing Range masked propane tank · hard Main Gate), **Armory Checkpoint 1** (Signature `9MM` + First-Aid Kit in either order), **Weapons Lab** (`[5]` **Recon Drone** + `[6]` 3-round same-floor **Suppressed Sniper** + EMP/Smoke unlock crate), **Gatehouse Overpass**, and idling **Snowcat** extraction (`STATUS: UNLISTED`)
 - [ ] **v3.0.0 BETA 2 — Mission 4: *The Dockyard — Occupied* (Map Revisit & Rescue)**
   - Transformed `dockyard.json` variant (OIS black containers, heavier amber floods, extra barbed wire, hardened tamper-alarm cameras, dead-man's-switch agents)
   - Hostage/researcher rescue objective in locked 2F Office (escort or clear-to-extract) → south-gate escape
