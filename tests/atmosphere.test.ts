@@ -42,4 +42,34 @@ describe('createAtmosphereSystem', () => {
 
     atm.dispose();
   });
+
+  it('builds alpineSnow blowing snow, breath puffs, and footprints cleanly while disabling puddle ripples', () => {
+    const snowCompound: CompoundData = { ...dockyard, theme: 'alpineSnow' };
+    const atm = createAtmosphereSystem(snowCompound);
+    expect(atm.root.getObjectByName('snow-flakes')).toBeInstanceOf(THREE.InstancedMesh);
+    expect(atm.root.getObjectByName('cold-breath-puffs')).toBeInstanceOf(THREE.InstancedMesh);
+    expect(atm.root.getObjectByName('snow-footprints')).toBeInstanceOf(THREE.InstancedMesh);
+    expect(atm.root.getObjectByName('puddle-ripples')?.visible).toBe(false);
+    expect(() =>
+      atm.update(0, 0, 0.016, [{ x: 0, y: 1.5, z: 0, yaw: 0, cold: true }]),
+    ).not.toThrow();
+    expect(() =>
+      atm.syncFootprints([
+        {
+          id: 1,
+          x: 0,
+          z: 0,
+          yaw: 0,
+          floor: 0,
+          permanent: true,
+          age: 0,
+          fadeSec: 14,
+          isPlayer: true,
+          side: 1,
+          opacity: 0.85,
+        },
+      ]),
+    ).not.toThrow();
+    atm.dispose();
+  });
 });

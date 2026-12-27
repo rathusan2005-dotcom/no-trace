@@ -13,6 +13,7 @@ export interface ObjectiveVisuals {
     getSpotCount: (spotId: string) => number;
     isKeyPickedUp?: (keyId: string) => boolean;
     isLoreRead?: (loreId: string) => boolean;
+    isObjectiveSecured?: (objId: string) => boolean;
     dt: number;
   }): void;
   dispose(): void;
@@ -22,10 +23,66 @@ export function createObjectiveVisuals(compound: CompoundData): ObjectiveVisuals
   const root = new THREE.Group();
   root.name = 'objective-visuals-root';
 
-  // --- 1. PRIMARY OBJECTIVE BRIEFCASE (on 2F office desk) ---
+  // --- 1. PRIMARY OBJECTIVE BRIEFCASE(S) / INTEL FOLDERS ---
   const briefcaseGroup = new THREE.Group();
   const briefcaseMats: THREE.Material[] = [];
-  if (compound.objective) {
+  const multiObjVisuals: {
+    id: string;
+    x: number;
+    z: number;
+    floor: FloorLevel;
+    group: THREE.Group;
+    mats: THREE.Material[];
+  }[] = [];
+
+  if (compound.objectives && compound.objectives.length > 0) {
+    for (const obj of compound.objectives) {
+      const deskProp = compound.props.find(
+        (p) =>
+          p.floor === obj.floor &&
+          Math.hypot(p.x - obj.x, p.z - obj.z) < 1.2,
+      );
+      const baseY = (obj.floor === 1 ? 3.52 : 0) + (deskProp ? deskProp.height : 0.05);
+      const g = new THREE.Group();
+      g.position.set(obj.x, baseY, obj.z);
+
+      const caseMat = new THREE.MeshStandardMaterial({
+        color: 0xc83e3b,
+        emissive: 0x8f2424,
+        emissiveIntensity: 0.55,
+        roughness: 0.42,
+        metalness: 0.25,
+        transparent: true,
+      });
+      const folder = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.14, 0.42), caseMat);
+      folder.position.y = 0.09;
+      g.add(folder);
+
+      const haloMat = new THREE.MeshBasicMaterial({
+        color: 0x6ce0f0,
+        transparent: true,
+        opacity: 0.6,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const halo = new THREE.Mesh(
+        new THREE.RingGeometry(0.46, 0.58, 28).rotateX(-Math.PI / 2),
+        haloMat,
+      );
+      halo.position.y = 0.02;
+      g.add(halo);
+
+      root.add(g);
+      multiObjVisuals.push({
+        id: obj.id,
+        x: obj.x,
+        z: obj.z,
+        floor: obj.floor,
+        group: g,
+        mats: [caseMat, haloMat],
+      });
+    }
+  } else if (compound.objective) {
     const deskProp = compound.props.find(
       (p) =>
         p.floor === compound.objective!.floor &&
@@ -283,13 +340,28 @@ export function createObjectiveVisuals(compound: CompoundData): ObjectiveVisuals
       getSpotCount,
       isKeyPickedUp,
       isLoreRead,
+      isObjectiveSecured,
       dt,
     }) {
       elapsed += Math.max(0, dt);
       const pulse = 0.72 + 0.28 * Math.sin(elapsed * 4.2);
 
+      // Multi-objective intel folders (M3)
+      for (const mv of multiObjVisuals) {
+        const secured = isObjectiveSecured ? isObjectiveSecured(mv.id) : false;
+        if (secured) {
+          mv.group.visible = false;
+          continue;
+        }
+        const cut = getCutawayOpacity(mv.x, mv.z, mv.floor);
+        mv.group.visible = cut > 0.04;
+        for (const m of mv.mats) {
+          m.opacity = (m instanceof THREE.MeshBasicMaterial ? 0.78 * pulse : 1) * cut;
+        }
+      }
+
       // Briefcase visibility & subtle hover shimmer
-      if (compound.objective) {
+      if (compound.objective && multiObjVisuals.length === 0) {
         if (briefcaseSecured) {
           briefcaseGroup.visible = false;
         } else {
@@ -372,6 +444,9 @@ export function createObjectiveVisuals(compound: CompoundData): ObjectiveVisuals
       extractRingMat.dispose();
       extractInnerMat.dispose();
       for (const m of briefcaseMats) m.dispose();
+      for (const mv of multiObjVisuals) {
+        for (const m of mv.mats) m.dispose();
+      }
       for (const sr of spotRings) sr.mat.dispose();
       for (const tr of termRings) tr.mat.dispose();
       for (const kv of keyPickupsVisual) {

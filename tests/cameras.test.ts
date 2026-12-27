@@ -89,6 +89,9 @@ describe('Security Cameras: sweeping, tracking, dual sirens, shooting & terminal
       beingDragged: false,
       fallProgress: 1,
       fallImpactTriggered: true,
+      killedBy: 'takedown',
+      lastTrailX: 0,
+      lastTrailZ: 4,
     };
 
     const res1 = cm.update(
@@ -167,6 +170,9 @@ describe('Security Cameras: sweeping, tracking, dual sirens, shooting & terminal
       beingDragged: false,
       fallProgress: 1,
       fallImpactTriggered: true,
+      killedBy: 'takedown',
+      lastTrailX: 0,
+      lastTrailZ: 5.5,
     };
 
     const res = cm.update(

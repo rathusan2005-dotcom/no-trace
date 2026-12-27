@@ -6,8 +6,8 @@ import {
 } from '../src/scene/materials';
 
 describe('createMaterialRegistry', () => {
-  it('exposes all 13 required MaterialKey entries', () => {
-    expect(ALL_MATERIAL_KEYS.length).toBe(13);
+  it('exposes all 16 required MaterialKey entries', () => {
+    expect(ALL_MATERIAL_KEYS.length).toBe(16);
     const expected = [
       'asphaltWet',
       'corrugatedSteel',
@@ -22,6 +22,9 @@ describe('createMaterialRegistry', () => {
       'rollingShutter',
       'hazardTrim',
       'tileInterior',
+      'snowPacked',
+      'snowDrift',
+      'frostedConcrete',
     ];
     for (const key of expected) {
       expect(ALL_MATERIAL_KEYS).toContain(key);

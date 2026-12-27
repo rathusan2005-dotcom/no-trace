@@ -25,8 +25,8 @@ function makeContext(): PropBuildContext {
 }
 
 describe('buildPropVisual', () => {
-  it('supports all 31 prop kinds (10 Dockyard + 16 Tier 1 + 3 floor decals + generator + breaker)', () => {
-    expect(ALL_PROP_KINDS.length).toBe(31);
+  it('supports all 45 prop kinds (31 baseline + 14 Alpine Saltgate props)', () => {
+    expect(ALL_PROP_KINDS.length).toBe(45);
     const ctx = makeContext();
 
     for (const kind of ALL_PROP_KINDS) {

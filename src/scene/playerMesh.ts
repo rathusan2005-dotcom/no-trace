@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 
+export type PlayerWeaponVisual = 'none' | 'pistol' | 'sniper';
+
 export interface PlayerVisual {
   root: THREE.Group;
   setState(
@@ -11,6 +13,8 @@ export interface PlayerVisual {
     dt: number,
     dragging?: boolean,
     moving?: boolean,
+    hunched?: boolean,
+    activeWeapon?: PlayerWeaponVisual,
   ): void;
   triggerRecoil(): void;
   setFlashlight(enabled: boolean): void;
@@ -157,6 +161,13 @@ export function createPlayerMesh(): PlayerVisual {
   addInkOutline(pistol);
   weaponPivot.add(pistol);
 
+  const sniperBarrel = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.08, 0.86), weaponMat);
+  sniperBarrel.position.set(0, 0.02, 0.66);
+  sniperBarrel.castShadow = true;
+  sniperBarrel.visible = false;
+  addInkOutline(sniperBarrel);
+  weaponPivot.add(sniperBarrel);
+
   // Off-hand bracing arm reaching back when hauling a body
   const dragArm = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.13, 0.48), coatMat);
   dragArm.position.set(-0.24, 0.9, -0.26);
@@ -248,6 +259,8 @@ export function createPlayerMesh(): PlayerVisual {
       dt: number,
       dragging = false,
       moving = false,
+      hunched = false,
+      activeWeapon: PlayerWeaponVisual = 'pistol',
     ) {
       root.position.set(x, y, z);
       root.rotation.y = yaw;
@@ -266,24 +279,30 @@ export function createPlayerMesh(): PlayerVisual {
 
       // Stride bob & sway for alive movement
       if (moving) {
-        const rate = dragging ? 6.5 : crouched ? 7.8 : 11.2;
+        const rate = dragging ? 6.5 : crouched ? 7.8 : hunched ? 8.8 : 11.2;
         stridePhase += safeDt * rate;
       }
-      const bobAmp = moving ? (dragging ? 0.045 : crouched ? 0.022 : 0.036) : 0;
-      const swayAmp = moving ? (dragging ? 0.075 : crouched ? 0.024 : 0.04) : 0;
+      const bobAmp = moving ? (dragging ? 0.045 : crouched ? 0.022 : hunched ? 0.03 : 0.036) : 0;
+      const swayAmp = moving ? (dragging ? 0.075 : crouched ? 0.024 : hunched ? 0.052 : 0.04) : 0;
       const bobY = Math.abs(Math.sin(stridePhase)) * bobAmp;
       const swayZ = Math.sin(stridePhase) * swayAmp;
 
-      // Compress posture & lean forward when crouched, OR brace back when hauling a body
-      const crouchFactor = Math.max(crouchBlend, dragBlend * 0.72);
+      // Compress posture & lean forward when crouched or hunched at 1 HP, OR brace back when hauling a body
+      const hunchTilt = hunched ? 0.24 : 0;
+      const hunchCompress = hunched ? 0.14 : 0;
+      const crouchFactor = Math.max(crouchBlend, dragBlend * 0.72, hunchCompress);
       body.position.y = bobY;
       body.scale.set(
         1 + crouchFactor * 0.06,
         1 - crouchFactor * 0.34,
         1 + crouchFactor * 0.08,
       );
-      body.rotation.x = crouchBlend * 0.18 - dragBlend * 0.24;
+      body.rotation.x = Math.max(crouchBlend * 0.18, hunchTilt) - dragBlend * 0.24;
       body.rotation.z = swayZ;
+
+      pistol.visible = activeWeapon === 'pistol';
+      sniperBarrel.visible = activeWeapon === 'sniper';
+      arm.visible = activeWeapon !== 'none' || dragging;
 
       // Recoil kickback + drag weapon tuck
       weaponPivot.position.set(0.24, 1.06 - dragBlend * 0.16, 0.2 - recoil * 0.14 - dragBlend * 0.12);

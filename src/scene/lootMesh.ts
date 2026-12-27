@@ -9,6 +9,7 @@ export interface LootVisuals {
     focusBlend: number;
     playerFloor: FloorLevel;
     getCutawayOpacity: (x: number, z: number, floor: FloorLevel) => number;
+    fusingBreaches?: readonly { id: string; x: number; z: number; floor: FloorLevel; fuseRemaining: number }[];
     dt: number;
   }): void;
   dispose(): void;
@@ -336,10 +337,106 @@ export function createLootVisuals(
     }
   };
 
+  // --- 2b. Tool / Weapon / First-Aid pickups (M3) ---
+  const toolVisuals: StaticBeaconVisual[] = [];
+  for (const tool of compound.tools ?? []) {
+    const colorMap: Record<string, number> = {
+      wireCutters: 0xd0dce6,
+      lighter: 0xffa94d,
+      firstAid: 0x38d97c,
+      signature9mm: 0xf5b342,
+      reconDrone: 0x62e5ff,
+      sniper: 0x9ec5e6,
+      gadgetCrate: 0x6ce0f0,
+    };
+    const accentHex = colorMap[tool.kind] ?? 0x6ce0f0;
+    const baseY = tool.floor === 1 ? 3.52 : 0;
+
+    const group = new THREE.Group();
+    group.position.set(tool.x, baseY, tool.z);
+
+    const bodyMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: accentHex,
+        emissive: accentHex,
+        emissiveIntensity: 0.48,
+        roughness: 0.4,
+        metalness: 0.45,
+        transparent: true,
+      }),
+    );
+    const body = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.46, 0.22, 0.34)),
+      bodyMat,
+    );
+    body.position.y = 0.22;
+    group.add(body);
+
+    const ringMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: accentHex,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    const ring = new THREE.Mesh(ammoRingGeo, ringMat);
+    ring.position.y = 0.04;
+    ring.renderOrder = 8;
+    group.add(ring);
+
+    const beaconMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: accentHex,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+      }),
+    );
+    const beacon = new THREE.Mesh(beaconGeo, beaconMat);
+    beacon.position.y = 0.85;
+    beacon.renderOrder = 14;
+    group.add(beacon);
+
+    root.add(group);
+    toolVisuals.push({
+      id: tool.id,
+      x: tool.x,
+      z: tool.z,
+      floor: tool.floor,
+      group,
+      beacon,
+      ring,
+      bodyMats: [bodyMat],
+      glowMats: [ringMat, beaconMat],
+      baseY,
+      beaconBaseY: 0.85,
+    });
+  }
+
+  // Propane fuse warning ring pool
+  const fuseRingMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xff5a36,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  const fuseRing = new THREE.Mesh(
+    trackGeo(new THREE.RingGeometry(0.65, 0.92, 28).rotateX(-Math.PI / 2)),
+    fuseRingMat,
+  );
+  fuseRing.visible = false;
+  fuseRing.renderOrder = 15;
+  root.add(fuseRing);
+
   return {
     root,
 
-    update({ loadout, focusBlend, getCutawayOpacity, dt }) {
+    update({ loadout, focusBlend, getCutawayOpacity, fusingBreaches, dt }) {
       clock += Math.max(0, dt);
 
       updateStaticVisuals(
@@ -354,6 +451,23 @@ export function createLootVisuals(
         focusBlend,
         getCutawayOpacity,
       );
+      updateStaticVisuals(
+        toolVisuals,
+        (id) => loadout.isToolCollected(id),
+        focusBlend,
+        getCutawayOpacity,
+      );
+
+      if (fusingBreaches && fusingBreaches.length > 0) {
+        const fb = fusingBreaches[0];
+        fuseRing.visible = true;
+        fuseRing.position.set(fb.x, fb.floor === 1 ? 3.55 : 0.08, fb.z);
+        const fastPulse = 0.5 + 0.5 * Math.sin(clock * 24);
+        fuseRing.scale.setScalar(0.8 + fastPulse * 0.65);
+        fuseRingMat.opacity = 0.45 + fastPulse * 0.5;
+      } else {
+        fuseRing.visible = false;
+      }
 
       const drops = loadout.getDrops();
       const seenIds = new Set<string>();

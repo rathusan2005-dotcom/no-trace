@@ -15,6 +15,9 @@ export const ALL_MATERIAL_KEYS: readonly MaterialKey[] = [
   'rollingShutter',
   'hazardTrim',
   'tileInterior',
+  'snowPacked',
+  'snowDrift',
+  'frostedConcrete',
 ] as const;
 
 export interface SurfaceMaterialOptions {
@@ -847,6 +850,141 @@ function buildContactShadow(): THREE.CanvasTexture | null {
   return new THREE.CanvasTexture(canvas);
 }
 
+function buildSnowPacked(): TextureSet {
+  const size = 256;
+  const base = createCanvas(size, size);
+  const bump = createCanvas(size, size);
+  if (base && bump) {
+    const [, ctx] = base;
+    const [, bctx] = bump;
+    const gA = createPeriodicNoiseGrid(16, 4111);
+    const gB = createPeriodicNoiseGrid(32, 7717);
+    const bImg = ctx.createImageData(size, size);
+    const mImg = bctx.createImageData(size, size);
+    const bd = bImg.data;
+    const md = mImg.data;
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const n = samplePeriodic(gA, 16, u, v) * 0.65 + samplePeriodic(gB, 32, u, v) * 0.35;
+        const wind = Math.sin((u * 3 + v * 1.4) * Math.PI * 2) * 0.04;
+        const s = 178 + (n - 0.5 + wind) * 44;
+        const idx = (y * size + x) * 4;
+        bd[idx] = Math.round(Math.min(238, Math.max(128, s * 0.92)));
+        bd[idx + 1] = Math.round(Math.min(244, Math.max(138, s * 0.97)));
+        bd[idx + 2] = Math.round(Math.min(252, Math.max(154, s * 1.06)));
+        bd[idx + 3] = 255;
+        const bv = Math.round(Math.min(255, Math.max(0, 140 + (n - 0.5) * 90)));
+        md[idx] = bv;
+        md[idx + 1] = bv;
+        md[idx + 2] = bv;
+        md[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(bImg, 0, 0);
+    bctx.putImageData(mImg, 0, 0);
+  }
+  return {
+    map: base ? toTexture(base[0], true) : null,
+    bumpMap: bump ? toTexture(bump[0], false) : null,
+    defaultColor: 0xdce8f4,
+    defaultRoughness: 0.88,
+    defaultMetalness: 0.04,
+    defaultBumpScale: 0.032,
+  };
+}
+
+function buildSnowDrift(): TextureSet {
+  const size = 256;
+  const base = createCanvas(size, size);
+  const bump = createCanvas(size, size);
+  if (base && bump) {
+    const [, ctx] = base;
+    const [, bctx] = bump;
+    const gA = createPeriodicNoiseGrid(12, 9103);
+    const bImg = ctx.createImageData(size, size);
+    const mImg = bctx.createImageData(size, size);
+    const bd = bImg.data;
+    const md = mImg.data;
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const n = samplePeriodic(gA, 12, u, v);
+        const ridge = Math.sin((u * 2.0 + n * 0.6) * Math.PI * 2) * 0.5 + 0.5;
+        const s = 198 + (ridge - 0.5) * 32 + (n - 0.5) * 18;
+        const idx = (y * size + x) * 4;
+        bd[idx] = Math.round(Math.min(246, Math.max(150, s * 0.94)));
+        bd[idx + 1] = Math.round(Math.min(250, Math.max(162, s * 0.98)));
+        bd[idx + 2] = Math.round(Math.min(255, Math.max(178, s * 1.04)));
+        bd[idx + 3] = 255;
+        const bv = Math.round(Math.min(255, Math.max(0, 128 + (ridge - 0.5) * 120)));
+        md[idx] = bv;
+        md[idx + 1] = bv;
+        md[idx + 2] = bv;
+        md[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(bImg, 0, 0);
+    bctx.putImageData(mImg, 0, 0);
+  }
+  return {
+    map: base ? toTexture(base[0], true) : null,
+    bumpMap: bump ? toTexture(bump[0], false) : null,
+    defaultColor: 0xeaf2fa,
+    defaultRoughness: 0.92,
+    defaultMetalness: 0.02,
+    defaultBumpScale: 0.04,
+  };
+}
+
+function buildFrostedConcrete(): TextureSet {
+  const size = 256;
+  const base = createCanvas(size, size);
+  const bump = createCanvas(size, size);
+  if (base && bump) {
+    const [, ctx] = base;
+    const [, bctx] = bump;
+    const gA = createPeriodicNoiseGrid(16, 2243);
+    const gB = createPeriodicNoiseGrid(32, 6199);
+    const bImg = ctx.createImageData(size, size);
+    const mImg = bctx.createImageData(size, size);
+    const bd = bImg.data;
+    const md = mImg.data;
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const n = samplePeriodic(gA, 16, u, v) * 0.6 + samplePeriodic(gB, 32, u, v) * 0.4;
+        const frost = n > 0.64 ? 38 : 0;
+        const s = 92 + (n - 0.5) * 34 + frost;
+        const seam = x % 64 < 2 || y % 64 < 2 ? -24 : 0;
+        const idx = (y * size + x) * 4;
+        bd[idx] = Math.round(Math.min(230, Math.max(30, (s + seam) * 0.88)));
+        bd[idx + 1] = Math.round(Math.min(236, Math.max(36, (s + seam) * 0.96)));
+        bd[idx + 2] = Math.round(Math.min(248, Math.max(46, (s + seam) * 1.08)));
+        bd[idx + 3] = 255;
+        const bv = Math.round(Math.min(255, Math.max(0, 128 + (n - 0.5) * 110 + seam)));
+        md[idx] = bv;
+        md[idx + 1] = bv;
+        md[idx + 2] = bv;
+        md[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(bImg, 0, 0);
+    bctx.putImageData(mImg, 0, 0);
+  }
+  return {
+    map: base ? toTexture(base[0], true) : null,
+    bumpMap: bump ? toTexture(bump[0], false) : null,
+    defaultColor: 0x8ea2b6,
+    defaultRoughness: 0.78,
+    defaultMetalness: 0.12,
+    defaultBumpScale: 0.036,
+  };
+}
+
 const BUILDERS: Record<MaterialKey, () => TextureSet> = {
   asphaltWet: buildAsphaltWet,
   corrugatedSteel: buildCorrugatedSteel,
@@ -861,6 +999,9 @@ const BUILDERS: Record<MaterialKey, () => TextureSet> = {
   rollingShutter: buildRollingShutter,
   hazardTrim: buildHazardTrim,
   tileInterior: buildTileInterior,
+  snowPacked: buildSnowPacked,
+  snowDrift: buildSnowDrift,
+  frostedConcrete: buildFrostedConcrete,
 };
 
 export function createMaterialRegistry(): MaterialRegistry {

@@ -46,6 +46,8 @@ export interface BuiltCompoundScene {
   setOverheadSpanOpacity(slabId: string, opacity: number): void;
   setBlackoutOpacity(buildingId: string, opacity: number): void;
   setDoorUnlocked(doorId: string, unlocked: boolean): void;
+  setBreachWallOpen(wallId: string, open: boolean): void;
+  setMercyQuiet(quiet: boolean): void;
   setBreakerSabotaged(propId: string, sabotaged: boolean): void;
   setLightPowered(lightId: string, powered: boolean): void;
   triggerHidingSpotOpen(propId: string): void;
@@ -250,6 +252,12 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   const spinners: SpinnerAnim[] = [];
   const candleFlames: CandleFlameAnim[] = [];
   const exhaustPuffGeo = new THREE.BoxGeometry(0.18, 0.16, 0.18);
+  const wallMeshesById = new Map<string, THREE.Object3D[]>();
+  const trackWallObj = (wallId: string, obj: THREE.Object3D) => {
+    const list = wallMeshesById.get(wallId) ?? [];
+    list.push(obj);
+    wallMeshesById.set(wallId, list);
+  };
 
   for (const b of compound.buildings) {
     cutaways.set(b.id, {
@@ -436,6 +444,7 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       wireMesh.castShadow = false;
       addInkEdges(wireMesh, undefined, undefined, 0.6);
       root.add(wireMesh);
+      trackWallObj(w.id, wireMesh);
       return;
     }
 
@@ -470,6 +479,7 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
     registerCutaway(mesh, mat, w.buildingId, w.cutawayLayer, 1);
     addInkEdges(mesh, w.buildingId, w.cutawayLayer, 0.85);
     root.add(mesh);
+    trackWallObj(w.id, mesh);
 
     if (w.blackCap) {
       const capMat = new THREE.MeshBasicMaterial({
@@ -486,6 +496,7 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       cap.position.set(w.x, baseY + w.height - capHeight / 2, w.z);
       registerCutaway(cap, capMat, w.buildingId, w.cutawayLayer, 1);
       root.add(cap);
+      trackWallObj(w.id, cap);
     }
   };
 
@@ -763,12 +774,19 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
     root.add(buildPropVisual(p, propCtx));
   }
 
-  // --- NOIR LIGHTING RIG (04, 05, 06, 07, 08 INSPO) ---
-  // Restrained deep slate-teal fill so warm sodium/crimson/candle pools carve dramatic silhouettes
-  const hemi = new THREE.HemisphereLight(0x4b84a4, 0x152734, 0.68);
+  // --- NOIR / ALPINE LIGHTING RIG ---
+  const isSnowTheme = compound.theme === 'alpineSnow';
+  const hemi = new THREE.HemisphereLight(
+    isSnowTheme ? 0x9abbe0 : 0x4b84a4,
+    isSnowTheme ? 0x2a4058 : 0x152734,
+    isSnowTheme ? 0.92 : 0.68,
+  );
   root.add(hemi);
 
-  const moonKey = new THREE.DirectionalLight(0x84b8da, 0.7);
+  const moonKey = new THREE.DirectionalLight(
+    isSnowTheme ? 0xcde4ff : 0x84b8da,
+    isSnowTheme ? 0.92 : 0.7,
+  );
   const halfSpan =
     Math.max(
       compound.bounds.maxX - compound.bounds.minX,
@@ -865,6 +883,67 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   const candlesByBuilding = new Map<string, LightDef[]>();
   let shadowSpotCount = 0;
   const addLight = (l: LightDef, idx: number) => {
+    if (l.kind === 'searchlightWhite') {
+      // Visual/detection handled by SearchlightVisual + SearchlightManager
+      return;
+    }
+
+    if (l.kind === 'ledWhite') {
+      const tx = l.targetX ?? l.x + 1.0;
+      const tz = l.targetZ ?? l.z + 1.0;
+      const col = l.color || '#e8f2ff';
+      const spot = new THREE.SpotLight(
+        col,
+        l.intensity * 1.2,
+        Math.min(30, Math.max(18, l.distance)),
+        Math.PI * 0.36,
+        0.72,
+        l.decay ?? 1.55,
+      );
+      spot.name = `light-${l.id}`;
+      spot.position.set(l.x, l.y, l.z);
+      spot.target.position.set(tx, 0, tz);
+      spot.castShadow = false;
+      root.add(spot, spot.target);
+
+      originVec.set(l.x, l.y, l.z);
+      targetVec.set(tx, 0, tz);
+      beamDir.subVectors(targetVec, originVec);
+      const beamLen = Math.max(3.5, beamDir.length());
+      beamDir.normalize();
+      const haloGeo = new THREE.ConeGeometry(beamLen * 0.52, beamLen, 20, 1, true);
+      haloGeo.translate(0, -beamLen * 0.5, 0);
+      const halo = new THREE.Mesh(haloGeo, makeHaloMaterial(col));
+      halo.name = `halo-${l.id}`;
+      halo.position.copy(originVec);
+      halo.quaternion.setFromUnitVectors(downVec, beamDir);
+      root.add(halo);
+
+      const orbMat = makeGlowOrbMaterial(col);
+      const orb = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), orbMat);
+      orb.name = `glow-orb-${l.id}`;
+      orb.position.copy(originVec);
+      orb.rotation.x = -Math.PI / 4;
+      orb.rotation.y = Math.PI / 4;
+      root.add(orb);
+
+      const managed: ManagedLightRuntime = {
+        light: spot,
+        baseIntensity: l.intensity * 1.2,
+        powered: true,
+        flicker: Boolean(l.flicker),
+        phase: idx * 1.73,
+        kind: 'sodium',
+        haloMesh: halo,
+        orbMesh: orb,
+        buildingId: l.buildingId,
+        candleIndex: -1,
+      };
+      managedLights.set(l.id, managed);
+      if (l.flicker) flickerLights.push(managed);
+      return;
+    }
+
     if (l.kind === 'sodium') {
       const tx = l.targetX ?? l.x + 1.4;
       const tz = l.targetZ ?? l.z + 1.0;
@@ -1053,6 +1132,39 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
     }
   }
 
+  // --- OPTIONAL MERCY NPC (slumped dying former Ghost in Cold Block Cell 4) ---
+  let mercyHead: THREE.Mesh | null = null;
+  let mercyTorso: THREE.Mesh | null = null;
+  let mercyQuiet = false;
+  if (compound.mercyNpc) {
+    const npc = compound.mercyNpc;
+    const g = new THREE.Group();
+    g.name = `mercy-npc-${npc.id}`;
+    g.position.set(npc.x, npc.floor === 1 ? 3.52 : 0, npc.z);
+    const suitMat = new THREE.MeshStandardMaterial({ color: 0x202a34, roughness: 0.78 });
+    const headMat = new THREE.MeshStandardMaterial({ color: 0x9aa9b6, roughness: 0.7 });
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.44, 0.36), suitMat);
+    torso.position.set(0, 0.32, 0);
+    torso.rotation.x = 0.42;
+    mercyTorso = torso;
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), headMat);
+    head.position.set(0, 0.62, 0.16);
+    mercyHead = head;
+    g.add(torso, head);
+    root.add(g);
+  }
+
+  // --- FIRING RANGE MUZZLE FLASHES (visual cue for acousticMaskZones) ---
+  const rangeFlashes: { light: THREE.PointLight; phase: number }[] = [];
+  for (const zone of compound.acousticMaskZones ?? []) {
+    if (zone.kind !== 'firingRange') continue;
+    const fl = new THREE.PointLight(0xffcb78, 0, 12, 1.8);
+    fl.castShadow = false;
+    fl.position.set(zone.x + 1.5, 1.5, zone.z - 2.2);
+    root.add(fl);
+    rangeFlashes.push({ light: fl, phase: rangeFlashes.length * 1.9 });
+  }
+
   const applyLayerOpacity = (entries: CutawayFadeEntry[], opacity: number) => {
     const clamped = Math.max(0, Math.min(1, opacity));
     const visible = clamped > 0.025;
@@ -1114,6 +1226,29 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
         visual.panelGroup.position.copy(unlocked ? visual.openPos : visual.closedPos);
         visual.panelGroup.visible = !unlocked;
         visual.stripMat.color.setHex(unlocked ? 0x4cc9f0 : 0xff3b30);
+      }
+    },
+
+    setBreachWallOpen(wallId: string, open: boolean) {
+      const objs = wallMeshesById.get(wallId);
+      if (objs) {
+        for (const obj of objs) {
+          obj.visible = !open;
+        }
+      }
+      for (const c of colliders) {
+        if (c.id === wallId) {
+          c.active = !open;
+        }
+      }
+    },
+
+    setMercyQuiet(quiet: boolean) {
+      mercyQuiet = quiet;
+      if (mercyHead && mercyTorso) {
+        mercyHead.position.y = quiet ? 0.34 : 0.62;
+        mercyHead.rotation.x = quiet ? 0.85 : 0.15;
+        mercyTorso.rotation.x = quiet ? 1.15 : 0.42;
       }
     },
 
@@ -1221,6 +1356,18 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
         cf.obj.scale.set(0.92 + (flick - 0.9) * 0.4, flick, 0.92 + (flick - 0.9) * 0.4);
         cf.obj.position.y = cf.baseY + (flick - 1.0) * 0.025;
         cf.obj.rotation.z = Math.sin(elapsedSeconds * 6.2 + cf.phase) * 0.12;
+      }
+
+      // 6. Subtle breathing on Cell 4 Mercy NPC until quieted
+      if (mercyTorso && !mercyQuiet) {
+        mercyTorso.scale.y = 1 + Math.sin(elapsedSeconds * 1.6) * 0.04;
+      }
+
+      // 7. Firing Range distant muzzle flash cues
+      for (const rf of rangeFlashes) {
+        const cyc = (elapsedSeconds * 1.35 + rf.phase) % 2.4;
+        const firing = (cyc > 0.1 && cyc < 0.18) || (cyc > 0.48 && cyc < 0.56);
+        rf.light.intensity = firing ? 24 : 0;
       }
     },
 
