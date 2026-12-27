@@ -66,6 +66,7 @@ interface BlackoutMaskRuntime {
 }
 
 const MAX_BLACKOUT_CANDLES = 8;
+export const MAX_SHADOW_SODIUM_LIGHTS = 8;
 
 const BLACKOUT_VERTEX_SHADER = /* glsl */ `
   varying vec3 vWorldPos;
@@ -83,7 +84,7 @@ const BLACKOUT_FRAGMENT_SHADER = /* glsl */ `
   varying vec3 vWorldPos;
 
   void main() {
-    float alpha = 0.94 * uOpacity;
+    float alpha = 0.86 * uOpacity;
     for (int i = 0; i < ${MAX_BLACKOUT_CANDLES}; i++) {
       if (i >= uCandleCount) break;
       vec4 c = uCandles[i];
@@ -747,6 +748,7 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
 
   // Subtle volumetric halo cone material shared per sodium lamp color
   const candlesByBuilding = new Map<string, LightDef[]>();
+  let shadowSpotCount = 0;
   const addLight = (l: LightDef, idx: number) => {
     if (l.kind === 'sodium') {
       const tx = l.targetX ?? l.x + 1.4;
@@ -764,11 +766,17 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       // Anchor SpotLight directly at the physical lamp head (no vertical offset)
       spot.position.set(l.x, l.y, l.z);
       spot.target.position.set(tx, 0, tz);
-      spot.castShadow = true;
-      spot.shadow.mapSize.set(1024, 1024);
-      spot.shadow.bias = -0.0006;
-      spot.shadow.normalBias = 0.025;
-      spot.shadow.radius = 2.6;
+      // Cap shadow-casting SpotLights so multi-map materials stay safely under MAX_TEXTURE_IMAGE_UNITS(16)
+      if (shadowSpotCount < MAX_SHADOW_SODIUM_LIGHTS) {
+        shadowSpotCount += 1;
+        spot.castShadow = true;
+        spot.shadow.mapSize.set(1024, 1024);
+        spot.shadow.bias = -0.0006;
+        spot.shadow.normalBias = 0.025;
+        spot.shadow.radius = 2.6;
+      } else {
+        spot.castShadow = false;
+      }
       root.add(spot, spot.target);
 
       // Volumetric halo cone with apex pinned precisely to (l.x, l.y, l.z) aimed at (tx, 0, tz)
@@ -894,7 +902,7 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(bw, bd), mat);
     mesh.name = `blackout-mask-${b.id}`;
     mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set((fp.minX + fp.maxX) / 2, b.upperFloorY - 0.04, (fp.minZ + fp.maxZ) / 2);
+    mesh.position.set((fp.minX + fp.maxX) / 2, 0.09, (fp.minZ + fp.maxZ) / 2);
     mesh.renderOrder = 20;
     mesh.visible = false;
     root.add(mesh);

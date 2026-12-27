@@ -1,10 +1,15 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import dockyardRaw from '../src/compounds/dockyard.json';
-import { buildCompoundScene } from '../src/scene/buildCompound';
+import smugglersRaw from '../src/compounds/smugglers-haven.json';
+import {
+  buildCompoundScene,
+  MAX_SHADOW_SODIUM_LIGHTS,
+} from '../src/scene/buildCompound';
 import type { CompoundData } from '../src/types/compound';
 
 const dockyard = dockyardRaw as unknown as CompoundData;
+const smugglers = smugglersRaw as unknown as CompoundData;
 
 describe('buildCompoundScene geometry & cutaway invariants', () => {
   it('orients west and east perimeter chain-link wire meshes along their full Z depth', () => {
@@ -354,6 +359,22 @@ describe('buildCompoundScene geometry & cutaway invariants', () => {
     expect(moonKey!.shadow.camera.right).toBeGreaterThanOrEqual(50);
     expect(moonKey!.shadow.camera.left).toBeLessThanOrEqual(-50);
     expect(moonKey!.target.parent).toBe(built.root);
+    built.dispose();
+  });
+
+  it('caps shadow-casting sodium SpotLights at MAX_SHADOW_SODIUM_LIGHTS on large compounds', () => {
+    const built = buildCompoundScene(smugglers);
+    const spots: THREE.SpotLight[] = [];
+    built.root.traverse((obj) => {
+      if (obj instanceof THREE.SpotLight) {
+        spots.push(obj);
+      }
+    });
+    const expectedSodium = smugglers.lights.filter((l) => l.kind === 'sodium').length;
+    expect(spots.length).toBe(expectedSodium);
+    expect(spots.length).toBeGreaterThan(MAX_SHADOW_SODIUM_LIGHTS);
+    const shadowCasters = spots.filter((s) => s.castShadow).length;
+    expect(shadowCasters).toBe(MAX_SHADOW_SODIUM_LIGHTS);
     built.dispose();
   });
 });

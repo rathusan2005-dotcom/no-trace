@@ -182,7 +182,7 @@
       "width": 14,
       "depth": 74,
       "material": "asphaltWet",
-      "color": "#0c2736",
+      "color": "#2b6078",
       "y": 0.01
     },
     {
@@ -192,7 +192,7 @@
       "width": 4.4,
       "depth": 66,
       "material": "pouredConcrete",
-      "color": "#5a6872",
+      "color": "#aebec8",
       "y": 0.014
     },
     {
@@ -202,7 +202,7 @@
       "width": 5,
       "depth": 56,
       "material": "cobbleAlley",
-      "color": "#5c5550",
+      "color": "#b6c4ce",
       "y": 0.013
     },
     {
@@ -212,7 +212,7 @@
       "width": 16,
       "depth": 26,
       "material": "cobbleAlley",
-      "color": "#58524d",
+      "color": "#b6c4ce",
       "y": 0.013
     },
     {
@@ -222,7 +222,7 @@
       "width": 22,
       "depth": 16,
       "material": "cobbleAlley",
-      "color": "#635c56",
+      "color": "#b6c4ce",
       "y": 0.014
     },
     {
@@ -232,7 +232,7 @@
       "width": 14,
       "depth": 10,
       "material": "tileInterior",
-      "color": "#54585c",
+      "color": "#9ab0be",
       "buildingId": "gatehouse"
     },
     {
@@ -242,7 +242,7 @@
       "width": 18,
       "depth": 17,
       "material": "wornWoodPlank",
-      "color": "#5c493a",
+      "color": "#cebda8",
       "buildingId": "tenement"
     },
     {
@@ -252,7 +252,7 @@
       "width": 20,
       "depth": 18,
       "material": "agedStone",
-      "color": "#25262e",
+      "color": "#8c949c",
       "buildingId": "chapel"
     },
     {
@@ -262,7 +262,7 @@
       "width": 17,
       "depth": 17,
       "material": "tileInterior",
-      "color": "#343038",
+      "color": "#8fa0ae",
       "buildingId": "security-hub"
     },
     {
@@ -272,7 +272,7 @@
       "width": 14,
       "depth": 13,
       "material": "pouredConcrete",
-      "color": "#4f5559",
+      "color": "#9eb2bf",
       "buildingId": "workshop"
     },
     {
@@ -282,7 +282,7 @@
       "width": 14,
       "depth": 9,
       "material": "asphaltWet",
-      "color": "#3f4d57",
+      "color": "#8ca0ae",
       "buildingId": "container-bridge"
     },
     {
@@ -292,7 +292,7 @@
       "width": 23,
       "depth": 44,
       "material": "pouredConcrete",
-      "color": "#4d5861",
+      "color": "#9eb2bf",
       "buildingId": "main-warehouse"
     }
   ],
@@ -307,7 +307,7 @@
       "height": 3.2,
       "floor": "all",
       "material": "weatheredBrick",
-      "color": "#453b37"
+      "color": "#c6bab2"
     },
     {
       "blackCap": false,
@@ -319,7 +319,7 @@
       "height": 3.2,
       "floor": "all",
       "material": "weatheredBrick",
-      "color": "#453b37"
+      "color": "#c6bab2"
     },
     {
       "blackCap": false,
@@ -331,7 +331,7 @@
       "height": 1.35,
       "floor": "all",
       "material": "chainLink",
-      "color": "#5c7486",
+      "color": "#6c8698",
       "isRailing": true,
       "thickness": 0.25
     },
@@ -345,7 +345,7 @@
       "height": 2.8,
       "floor": "all",
       "material": "chainLink",
-      "color": "#394c5a"
+      "color": "#6c8698"
     },
     {
       "blackCap": false,
@@ -357,7 +357,7 @@
       "height": 2.8,
       "floor": "all",
       "material": "chainLink",
-      "color": "#394c5a"
+      "color": "#6c8698"
     },
     {
       "blackCap": true,
@@ -369,7 +369,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "weatheredBrick",
-      "color": "#5e473d",
+      "color": "#c6bab2",
       "buildingId": "gatehouse"
     },
     {
@@ -382,7 +382,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "weatheredBrick",
-      "color": "#5e473d",
+      "color": "#c6bab2",
       "buildingId": "gatehouse"
     },
     {
@@ -395,7 +395,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "weatheredBrick",
-      "color": "#5e473d",
+      "color": "#c6bab2",
       "buildingId": "gatehouse"
     },
     {
@@ -408,7 +408,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "weatheredBrick",
-      "color": "#5e473d",
+      "color": "#c6bab2",
       "buildingId": "gatehouse"
     },
     {
@@ -421,7 +421,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "weatheredBrick",
-      "color": "#5e473d",
+      "color": "#c6bab2",
       "buildingId": "gatehouse"
     },
     {
@@ -434,7 +434,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "weatheredBrick",
-      "color": "#5e473d",
+      "color": "#c6bab2",
       "buildingId": "gatehouse"
     },
     {
@@ -447,7 +447,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "weatheredBrick",
-      "color": "#5e473d",
+      "color": "#c6bab2",
       "buildingId": "gatehouse"
     },
     {
@@ -461,7 +461,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "weatheredBrick",
-      "color": "#4a3830",
+      "color": "#a89c94",
       "solid": false,
       "buildingId": "gatehouse",
       "cutawayLayer": "roof"
@@ -477,7 +477,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "weatheredBrick",
-      "color": "#4a3830",
+      "color": "#a89c94",
       "solid": false,
       "buildingId": "gatehouse",
       "cutawayLayer": "roof"
@@ -492,7 +492,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "weatheredBrick",
-      "color": "#634b40",
+      "color": "#c6bab2",
       "buildingId": "tenement"
     },
     {
@@ -505,7 +505,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "weatheredBrick",
-      "color": "#634b40",
+      "color": "#c6bab2",
       "buildingId": "tenement"
     },
     {
@@ -518,7 +518,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "weatheredBrick",
-      "color": "#634b40",
+      "color": "#c6bab2",
       "buildingId": "tenement"
     },
     {
@@ -531,7 +531,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "weatheredBrick",
-      "color": "#634b40",
+      "color": "#c6bab2",
       "buildingId": "tenement"
     },
     {
@@ -544,7 +544,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "weatheredBrick",
-      "color": "#634b40",
+      "color": "#c6bab2",
       "buildingId": "tenement"
     },
     {
@@ -557,7 +557,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "weatheredBrick",
-      "color": "#634b40",
+      "color": "#c6bab2",
       "buildingId": "tenement"
     },
     {
@@ -570,7 +570,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "weatheredBrick",
-      "color": "#634b40",
+      "color": "#c6bab2",
       "buildingId": "tenement"
     },
     {
@@ -583,7 +583,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "peelingPlaster",
-      "color": "#6e655c",
+      "color": "#bfb6a8",
       "buildingId": "tenement"
     },
     {
@@ -597,7 +597,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "weatheredBrick",
-      "color": "#5c453a",
+      "color": "#c6bab2",
       "buildingId": "tenement",
       "cutawayLayer": "upperFloor"
     },
@@ -612,7 +612,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "weatheredBrick",
-      "color": "#5c453a",
+      "color": "#c6bab2",
       "buildingId": "tenement",
       "cutawayLayer": "roof"
     },
@@ -627,7 +627,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "weatheredBrick",
-      "color": "#5c453a",
+      "color": "#c6bab2",
       "buildingId": "tenement",
       "cutawayLayer": "upperFloor"
     },
@@ -642,7 +642,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "weatheredBrick",
-      "color": "#5c453a",
+      "color": "#c6bab2",
       "buildingId": "tenement",
       "cutawayLayer": "upperFloor"
     },
@@ -657,7 +657,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "weatheredBrick",
-      "color": "#5c453a",
+      "color": "#c6bab2",
       "buildingId": "tenement",
       "cutawayLayer": "roof"
     },
@@ -688,7 +688,7 @@
       "floor": 1,
       "y": 7,
       "material": "weatheredBrick",
-      "color": "#47332a",
+      "color": "#a89c94",
       "solid": false,
       "buildingId": "tenement",
       "cutawayLayer": "roof"
@@ -704,7 +704,7 @@
       "floor": 1,
       "y": 7,
       "material": "peelingPlaster",
-      "color": "#47332a",
+      "color": "#bfb6a8",
       "solid": false,
       "buildingId": "tenement",
       "cutawayLayer": "roof"
@@ -720,7 +720,7 @@
       "floor": 1,
       "y": 7,
       "material": "weatheredBrick",
-      "color": "#47332a",
+      "color": "#a89c94",
       "solid": false,
       "buildingId": "tenement",
       "cutawayLayer": "roof"
@@ -736,7 +736,7 @@
       "floor": 1,
       "y": 7,
       "material": "weatheredBrick",
-      "color": "#47332a",
+      "color": "#a89c94",
       "solid": false,
       "buildingId": "tenement",
       "cutawayLayer": "roof"
@@ -751,7 +751,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "agedStone",
-      "color": "#3e3d47",
+      "color": "#9ca6ad",
       "buildingId": "chapel"
     },
     {
@@ -764,7 +764,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "agedStone",
-      "color": "#3e3d47",
+      "color": "#9ca6ad",
       "buildingId": "chapel"
     },
     {
@@ -777,7 +777,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "agedStone",
-      "color": "#3e3d47",
+      "color": "#9ca6ad",
       "buildingId": "chapel"
     },
     {
@@ -790,7 +790,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "agedStone",
-      "color": "#3e3d47",
+      "color": "#9ca6ad",
       "buildingId": "chapel"
     },
     {
@@ -803,7 +803,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "agedStone",
-      "color": "#3e3d47",
+      "color": "#9ca6ad",
       "buildingId": "chapel"
     },
     {
@@ -816,7 +816,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "agedStone",
-      "color": "#3e3d47",
+      "color": "#9ca6ad",
       "buildingId": "chapel"
     },
     {
@@ -830,7 +830,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "agedStone",
-      "color": "#322f40",
+      "color": "#9ca6ad",
       "solid": false,
       "buildingId": "chapel",
       "cutawayLayer": "roof"
@@ -846,7 +846,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "agedStone",
-      "color": "#322f40",
+      "color": "#9ca6ad",
       "solid": false,
       "buildingId": "chapel",
       "cutawayLayer": "roof"
@@ -862,7 +862,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "agedStone",
-      "color": "#322f40",
+      "color": "#9ca6ad",
       "solid": false,
       "buildingId": "chapel",
       "cutawayLayer": "roof"
@@ -878,7 +878,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "agedStone",
-      "color": "#322f40",
+      "color": "#9ca6ad",
       "solid": false,
       "buildingId": "chapel",
       "cutawayLayer": "roof"
@@ -893,7 +893,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "agedStone",
-      "color": "#393742"
+      "color": "#929aa2"
     },
     {
       "blackCap": true,
@@ -905,7 +905,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "agedStone",
-      "color": "#393742"
+      "color": "#929aa2"
     },
     {
       "blackCap": true,
@@ -917,7 +917,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "weatheredBrick",
-      "color": "#45282c",
+      "color": "#a67074",
       "buildingId": "security-hub"
     },
     {
@@ -930,7 +930,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "weatheredBrick",
-      "color": "#45282c",
+      "color": "#a67074",
       "buildingId": "security-hub"
     },
     {
@@ -943,7 +943,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "corrugatedSteel",
-      "color": "#34262b",
+      "color": "#6c3d44",
       "buildingId": "security-hub"
     },
     {
@@ -956,7 +956,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "agedStone",
-      "color": "#45282c",
+      "color": "#947078",
       "buildingId": "security-hub"
     },
     {
@@ -969,7 +969,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "agedStone",
-      "color": "#45282c",
+      "color": "#947078",
       "buildingId": "security-hub"
     },
     {
@@ -983,7 +983,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "corrugatedSteel",
-      "color": "#3b2428",
+      "color": "#6c3d44",
       "buildingId": "security-hub",
       "cutawayLayer": "upperFloor"
     },
@@ -998,7 +998,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "corrugatedSteel",
-      "color": "#3b2428",
+      "color": "#6c3d44",
       "buildingId": "security-hub",
       "cutawayLayer": "roof"
     },
@@ -1013,7 +1013,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "corrugatedSteel",
-      "color": "#3b2428",
+      "color": "#6c3d44",
       "buildingId": "security-hub",
       "cutawayLayer": "upperFloor"
     },
@@ -1028,7 +1028,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "corrugatedSteel",
-      "color": "#3b2428",
+      "color": "#6c3d44",
       "buildingId": "security-hub",
       "cutawayLayer": "upperFloor"
     },
@@ -1043,7 +1043,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "corrugatedSteel",
-      "color": "#3b2428",
+      "color": "#6c3d44",
       "buildingId": "security-hub",
       "cutawayLayer": "roof"
     },
@@ -1057,7 +1057,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "corrugatedSteel",
-      "color": "#4e4842",
+      "color": "#766a5e",
       "buildingId": "workshop"
     },
     {
@@ -1070,7 +1070,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "corrugatedSteel",
-      "color": "#4e4842",
+      "color": "#766a5e",
       "buildingId": "workshop"
     },
     {
@@ -1083,7 +1083,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "corrugatedSteel",
-      "color": "#4e4842",
+      "color": "#766a5e",
       "buildingId": "workshop"
     },
     {
@@ -1096,7 +1096,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "corrugatedSteel",
-      "color": "#4e4842",
+      "color": "#766a5e",
       "buildingId": "workshop"
     },
     {
@@ -1109,7 +1109,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "corrugatedSteel",
-      "color": "#4e4842",
+      "color": "#766a5e",
       "buildingId": "workshop"
     },
     {
@@ -1122,7 +1122,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "corrugatedSteel",
-      "color": "#4e4842",
+      "color": "#766a5e",
       "buildingId": "workshop"
     },
     {
@@ -1135,7 +1135,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "corrugatedSteel",
-      "color": "#4e4842",
+      "color": "#766a5e",
       "buildingId": "workshop"
     },
     {
@@ -1149,7 +1149,7 @@
       "floor": 0,
       "thickness": 1.6,
       "material": "corrugatedSteel",
-      "color": "#2e4e61",
+      "color": "#4b748c",
       "buildingId": "container-bridge"
     },
     {
@@ -1163,7 +1163,7 @@
       "floor": 0,
       "thickness": 1.6,
       "material": "corrugatedSteel",
-      "color": "#7a3f28",
+      "color": "#a85c3e",
       "buildingId": "container-bridge"
     },
     {
@@ -1176,7 +1176,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "corrugatedSteel",
-      "color": "#2b3d4a",
+      "color": "#5a7080",
       "buildingId": "main-warehouse"
     },
     {
@@ -1189,7 +1189,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "corrugatedSteel",
-      "color": "#2b3d4a",
+      "color": "#5a7080",
       "buildingId": "main-warehouse"
     },
     {
@@ -1202,7 +1202,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "corrugatedSteel",
-      "color": "#2b3d4a",
+      "color": "#5a7080",
       "buildingId": "main-warehouse"
     },
     {
@@ -1215,7 +1215,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "corrugatedSteel",
-      "color": "#2b3d4a",
+      "color": "#5a7080",
       "buildingId": "main-warehouse"
     },
     {
@@ -1228,7 +1228,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "corrugatedSteel",
-      "color": "#2b3d4a",
+      "color": "#5a7080",
       "buildingId": "main-warehouse"
     },
     {
@@ -1241,7 +1241,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "corrugatedSteel",
-      "color": "#2b3d4a",
+      "color": "#5a7080",
       "buildingId": "main-warehouse"
     },
     {
@@ -1254,7 +1254,7 @@
       "height": 3.5,
       "floor": 0,
       "material": "corrugatedSteel",
-      "color": "#2b3d4a",
+      "color": "#5a7080",
       "buildingId": "main-warehouse"
     },
     {
@@ -1268,7 +1268,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "corrugatedSteel",
-      "color": "#2b3d4a",
+      "color": "#5a7080",
       "buildingId": "main-warehouse",
       "cutawayLayer": "upperFloor"
     },
@@ -1283,7 +1283,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "corrugatedSteel",
-      "color": "#2b3d4a",
+      "color": "#5a7080",
       "buildingId": "main-warehouse",
       "cutawayLayer": "roof"
     },
@@ -1298,7 +1298,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "corrugatedSteel",
-      "color": "#2b3d4a",
+      "color": "#5a7080",
       "buildingId": "main-warehouse",
       "cutawayLayer": "upperFloor"
     },
@@ -1313,7 +1313,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "corrugatedSteel",
-      "color": "#2b3d4a",
+      "color": "#5a7080",
       "buildingId": "main-warehouse",
       "cutawayLayer": "upperFloor"
     },
@@ -1328,7 +1328,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "corrugatedSteel",
-      "color": "#2b3d4a",
+      "color": "#5a7080",
       "buildingId": "main-warehouse",
       "cutawayLayer": "upperFloor"
     },
@@ -1343,7 +1343,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "corrugatedSteel",
-      "color": "#2b3d4a",
+      "color": "#5a7080",
       "buildingId": "main-warehouse",
       "cutawayLayer": "roof"
     },
@@ -1388,7 +1388,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "pouredConcrete",
-      "color": "#263440",
+      "color": "#9eb2bf",
       "buildingId": "main-warehouse",
       "cutawayLayer": "upperFloor"
     },
@@ -1403,7 +1403,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "pouredConcrete",
-      "color": "#263440",
+      "color": "#9eb2bf",
       "buildingId": "main-warehouse",
       "cutawayLayer": "upperFloor"
     },
@@ -1418,7 +1418,7 @@
       "floor": 1,
       "y": 3.5,
       "material": "pouredConcrete",
-      "color": "#263440",
+      "color": "#9eb2bf",
       "buildingId": "main-warehouse",
       "cutawayLayer": "upperFloor"
     },
@@ -1433,7 +1433,7 @@
       "floor": 1,
       "y": 7,
       "material": "corrugatedSteel",
-      "color": "#243542",
+      "color": "#687886",
       "solid": false,
       "buildingId": "main-warehouse",
       "cutawayLayer": "roof"
@@ -1449,7 +1449,7 @@
       "floor": 1,
       "y": 7,
       "material": "corrugatedSteel",
-      "color": "#243542",
+      "color": "#687886",
       "solid": false,
       "buildingId": "main-warehouse",
       "cutawayLayer": "roof"
@@ -1465,7 +1465,7 @@
       "floor": 1,
       "y": 7,
       "material": "corrugatedSteel",
-      "color": "#243542",
+      "color": "#687886",
       "solid": false,
       "buildingId": "main-warehouse",
       "cutawayLayer": "roof"
@@ -1481,7 +1481,7 @@
       "floor": 1,
       "y": 7,
       "material": "corrugatedSteel",
-      "color": "#243542",
+      "color": "#687886",
       "solid": false,
       "buildingId": "main-warehouse",
       "cutawayLayer": "roof"
@@ -1496,7 +1496,7 @@
       "depth": 10.4,
       "thickness": 0.3,
       "y": 3.5,
-      "color": "#3f3834",
+      "color": "#7a6c64",
       "material": "pouredConcrete",
       "roofProfile": "flat",
       "buildingId": "gatehouse",
@@ -1510,7 +1510,7 @@
       "depth": 17,
       "thickness": 0.25,
       "y": 3.5,
-      "color": "#5c493a",
+      "color": "#d6c4ae",
       "material": "wornWoodPlank",
       "buildingId": "tenement",
       "cutawayLayer": "upperFloor",
@@ -1524,7 +1524,7 @@
       "depth": 7.2,
       "thickness": 0.25,
       "y": 3.5,
-      "color": "#5c493a",
+      "color": "#d6c4ae",
       "material": "wornWoodPlank",
       "buildingId": "tenement",
       "cutawayLayer": "upperFloor",
@@ -1538,7 +1538,7 @@
       "depth": 3.2,
       "thickness": 0.25,
       "y": 3.5,
-      "color": "#5c493a",
+      "color": "#d6c4ae",
       "material": "wornWoodPlank",
       "buildingId": "tenement",
       "cutawayLayer": "upperFloor",
@@ -1552,7 +1552,7 @@
       "depth": 6.6,
       "thickness": 0.25,
       "y": 3.5,
-      "color": "#5c493a",
+      "color": "#d6c4ae",
       "material": "wornWoodPlank",
       "buildingId": "tenement",
       "cutawayLayer": "upperFloor",
@@ -1566,7 +1566,7 @@
       "depth": 17.4,
       "thickness": 0.3,
       "y": 7,
-      "color": "#382d28",
+      "color": "#78655c",
       "material": "pouredConcrete",
       "roofProfile": "flat",
       "buildingId": "tenement",
@@ -1580,7 +1580,7 @@
       "depth": 4.9,
       "thickness": 0.25,
       "y": 10,
-      "color": "#2b221e",
+      "color": "#685850",
       "material": "corrugatedSteel",
       "roofProfile": "flat",
       "buildingId": "tenement",
@@ -1594,7 +1594,7 @@
       "depth": 18.6,
       "thickness": 0.35,
       "y": 3.5,
-      "color": "#2b2936",
+      "color": "#5e5a6e",
       "material": "agedStone",
       "roofProfile": "gable",
       "buildingId": "chapel",
@@ -1608,7 +1608,7 @@
       "depth": 5.4,
       "thickness": 0.3,
       "y": 9.7,
-      "color": "#221e2e",
+      "color": "#504a62",
       "material": "corrugatedSteel",
       "roofProfile": "gable",
       "buildingId": "chapel",
@@ -1622,7 +1622,7 @@
       "depth": 5,
       "thickness": 0.25,
       "y": 3.5,
-      "color": "#2b2c33",
+      "color": "#9cb2c2",
       "material": "metalGrating",
       "buildingId": "security-hub",
       "cutawayLayer": "upperFloor",
@@ -1636,7 +1636,7 @@
       "depth": 6.5,
       "thickness": 0.25,
       "y": 3.5,
-      "color": "#2b2c33",
+      "color": "#9cb2c2",
       "material": "metalGrating",
       "buildingId": "security-hub",
       "cutawayLayer": "upperFloor",
@@ -1650,7 +1650,7 @@
       "depth": 5.5,
       "thickness": 0.25,
       "y": 3.5,
-      "color": "#2b2c33",
+      "color": "#9cb2c2",
       "material": "metalGrating",
       "buildingId": "security-hub",
       "cutawayLayer": "upperFloor",
@@ -1664,7 +1664,7 @@
       "depth": 6.5,
       "thickness": 0.25,
       "y": 3.5,
-      "color": "#2b2c33",
+      "color": "#9cb2c2",
       "material": "metalGrating",
       "buildingId": "security-hub",
       "cutawayLayer": "upperFloor",
@@ -1678,7 +1678,7 @@
       "depth": 17.4,
       "thickness": 0.3,
       "y": 7,
-      "color": "#2c1e22",
+      "color": "#6a4850",
       "material": "corrugatedSteel",
       "roofProfile": "flat",
       "buildingId": "security-hub",
@@ -1692,7 +1692,7 @@
       "depth": 13.4,
       "thickness": 0.25,
       "y": 3.5,
-      "color": "#463f38",
+      "color": "#766b60",
       "material": "corrugatedSteel",
       "roofProfile": "shed",
       "buildingId": "workshop",
@@ -1706,7 +1706,7 @@
       "depth": 9,
       "thickness": 0.22,
       "y": 3.5,
-      "color": "#607a8e",
+      "color": "#9cb2c2",
       "material": "metalGrating",
       "buildingId": "container-bridge",
       "cutawayLayer": "always",
@@ -1720,7 +1720,7 @@
       "depth": 3.4,
       "thickness": 0.22,
       "y": 3.5,
-      "color": "#8f6f50",
+      "color": "#d6c4ae",
       "material": "wornWoodPlank",
       "cutawayLayer": "always",
       "walkableFloor": 1
@@ -1733,7 +1733,7 @@
       "depth": 3.4,
       "thickness": 0.22,
       "y": 3.5,
-      "color": "#688296",
+      "color": "#9cb2c2",
       "material": "metalGrating",
       "cutawayLayer": "always",
       "walkableFloor": 1
@@ -1746,7 +1746,7 @@
       "depth": 3.4,
       "thickness": 0.22,
       "y": 3.5,
-      "color": "#688296",
+      "color": "#9cb2c2",
       "material": "metalGrating",
       "cutawayLayer": "always",
       "walkableFloor": 1
@@ -1759,7 +1759,7 @@
       "depth": 16,
       "thickness": 0.25,
       "y": 3.5,
-      "color": "#374652",
+      "color": "#9eb2bf",
       "material": "pouredConcrete",
       "buildingId": "main-warehouse",
       "cutawayLayer": "upperFloor",
@@ -1773,7 +1773,7 @@
       "depth": 24,
       "thickness": 0.25,
       "y": 3.5,
-      "color": "#344450",
+      "color": "#9cb2c2",
       "material": "metalGrating",
       "buildingId": "main-warehouse",
       "cutawayLayer": "upperFloor",
@@ -1787,7 +1787,7 @@
       "depth": 14,
       "thickness": 0.25,
       "y": 3.5,
-      "color": "#344450",
+      "color": "#9cb2c2",
       "material": "metalGrating",
       "buildingId": "main-warehouse",
       "cutawayLayer": "upperFloor",
@@ -1801,7 +1801,7 @@
       "depth": 10,
       "thickness": 0.25,
       "y": 3.5,
-      "color": "#344450",
+      "color": "#9cb2c2",
       "material": "metalGrating",
       "buildingId": "main-warehouse",
       "cutawayLayer": "upperFloor",
@@ -1815,7 +1815,7 @@
       "depth": 44.4,
       "thickness": 0.35,
       "y": 7,
-      "color": "#202e38",
+      "color": "#566c7c",
       "material": "corrugatedSteel",
       "roofProfile": "flat",
       "buildingId": "main-warehouse",
@@ -1829,7 +1829,7 @@
       "depth": 7.9,
       "thickness": 0.25,
       "y": 10,
-      "color": "#1b262f",
+      "color": "#687886",
       "material": "corrugatedSteel",
       "roofProfile": "flat",
       "buildingId": "main-warehouse",
@@ -1884,7 +1884,7 @@
       "width": 4.1,
       "height": 0.9,
       "depth": 0.35,
-      "color": "#4d5b66",
+      "color": "#6a7e8c",
       "floor": 0,
       "solid": false,
       "blocksSight": false,
@@ -1898,7 +1898,7 @@
       "width": 2.4,
       "height": 0.9,
       "depth": 1,
-      "color": "#4a3b30",
+      "color": "#6c5a4a",
       "floor": 0,
       "solid": true,
       "accentColor": "#5ec2d4",
@@ -1912,7 +1912,7 @@
       "width": 1.4,
       "height": 1.1,
       "depth": 1.4,
-      "color": "#6b533b",
+      "color": "#8d6d4e",
       "floor": 0,
       "solid": true,
       "buildingId": "gatehouse"
@@ -1925,7 +1925,7 @@
       "width": 1.2,
       "height": 2.2,
       "depth": 1.6,
-      "color": "#4f3a2c",
+      "color": "#7a5a42",
       "floor": 0,
       "solid": true,
       "buildingId": "gatehouse"
@@ -1938,7 +1938,7 @@
       "width": 1.2,
       "height": 2.2,
       "depth": 1.5,
-      "color": "#4f3a2c",
+      "color": "#7a5a42",
       "floor": 0,
       "solid": true,
       "buildingId": "tenement"
@@ -1952,7 +1952,7 @@
       "width": 1.3,
       "height": 2.2,
       "depth": 1.3,
-      "color": "#4f3a2c",
+      "color": "#7a5a42",
       "floor": 1,
       "solid": true,
       "buildingId": "tenement",
@@ -1967,7 +1967,7 @@
       "width": 1.6,
       "height": 1.1,
       "depth": 1.6,
-      "color": "#6b533b",
+      "color": "#8d6d4e",
       "floor": 1,
       "solid": true,
       "buildingId": "tenement",
@@ -1981,7 +1981,7 @@
       "width": 2.2,
       "height": 0.9,
       "depth": 1,
-      "color": "#4a3b30",
+      "color": "#6c5a4a",
       "floor": 0,
       "solid": true,
       "accentColor": "#ffbe44",
@@ -1996,7 +1996,7 @@
       "width": 2,
       "height": 1.1,
       "depth": 1.8,
-      "color": "#394650",
+      "color": "#536572",
       "floor": 1,
       "solid": false,
       "buildingId": "tenement",
@@ -2011,7 +2011,7 @@
       "width": 1.8,
       "height": 2,
       "depth": 0.2,
-      "color": "#3d2c1e",
+      "color": "#6a4d34",
       "floor": 0,
       "solid": false,
       "blocksSight": false,
@@ -2026,7 +2026,7 @@
       "width": 1.8,
       "height": 2,
       "depth": 0.2,
-      "color": "#3d2c1e",
+      "color": "#6a4d34",
       "floor": 0,
       "solid": false,
       "blocksSight": false,
@@ -2040,7 +2040,7 @@
       "width": 3.2,
       "height": 1.05,
       "depth": 1.3,
-      "color": "#4d4a57",
+      "color": "#7b7888",
       "floor": 0,
       "solid": true,
       "buildingId": "chapel"
@@ -2053,7 +2053,7 @@
       "width": 3.4,
       "height": 1,
       "depth": 0.85,
-      "color": "#4a3629",
+      "color": "#785a44",
       "floor": 0,
       "solid": true,
       "buildingId": "chapel"
@@ -2066,7 +2066,7 @@
       "width": 3.4,
       "height": 1,
       "depth": 0.85,
-      "color": "#4a3629",
+      "color": "#785a44",
       "floor": 0,
       "solid": true,
       "buildingId": "chapel"
@@ -2079,7 +2079,7 @@
       "width": 3.4,
       "height": 1,
       "depth": 0.85,
-      "color": "#4a3629",
+      "color": "#785a44",
       "floor": 0,
       "solid": true,
       "buildingId": "chapel"
@@ -2092,7 +2092,7 @@
       "width": 0.9,
       "height": 3.5,
       "depth": 0.9,
-      "color": "#454352",
+      "color": "#747a86",
       "floor": 0,
       "solid": true,
       "buildingId": "chapel"
@@ -2105,7 +2105,7 @@
       "width": 0.9,
       "height": 3.5,
       "depth": 0.9,
-      "color": "#454352",
+      "color": "#747a86",
       "floor": 0,
       "solid": true,
       "buildingId": "chapel"
@@ -2118,7 +2118,7 @@
       "width": 1.4,
       "height": 2.3,
       "depth": 1.8,
-      "color": "#3b2b22",
+      "color": "#6c4f3d",
       "floor": 0,
       "solid": true,
       "buildingId": "chapel"
@@ -2191,7 +2191,7 @@
       "width": 2.2,
       "height": 2.4,
       "depth": 1,
-      "color": "#1b2028",
+      "color": "#343e4c",
       "floor": 0,
       "solid": true,
       "accentColor": "#ff3b30",
@@ -2205,7 +2205,7 @@
       "width": 2.2,
       "height": 2.4,
       "depth": 1,
-      "color": "#1b2028",
+      "color": "#343e4c",
       "floor": 0,
       "solid": true,
       "accentColor": "#4cc9f0",
@@ -2219,7 +2219,7 @@
       "width": 2.8,
       "height": 0.9,
       "depth": 1.1,
-      "color": "#2b323a",
+      "color": "#6c5a4a",
       "floor": 0,
       "solid": true,
       "accentColor": "#ff3b30",
@@ -2233,7 +2233,7 @@
       "width": 1.2,
       "height": 2.2,
       "depth": 1.2,
-      "color": "#2e3c47",
+      "color": "#4b6878",
       "floor": 0,
       "solid": true,
       "accentColor": "#5ec2d4",
@@ -2248,7 +2248,7 @@
       "width": 4.5,
       "height": 2,
       "depth": 3.8,
-      "color": "#3b2428",
+      "color": "#536572",
       "floor": 1,
       "solid": false,
       "buildingId": "security-hub",
@@ -2279,7 +2279,7 @@
       "width": 2.6,
       "height": 0.9,
       "depth": 1,
-      "color": "#4f3e30",
+      "color": "#6c5a4a",
       "floor": 0,
       "solid": true,
       "accentColor": "#ffbe44",
@@ -2293,7 +2293,7 @@
       "width": 1.4,
       "height": 1.1,
       "depth": 1.4,
-      "color": "#6b3e2e",
+      "color": "#8c523c",
       "floor": 0,
       "solid": true,
       "buildingId": "workshop"
@@ -2306,7 +2306,7 @@
       "width": 2,
       "height": 0.95,
       "depth": 1.6,
-      "color": "#6b533b",
+      "color": "#8c6d4e",
       "floor": 0,
       "solid": true,
       "buildingId": "workshop"
@@ -2319,7 +2319,7 @@
       "width": 1.2,
       "height": 2.2,
       "depth": 1.2,
-      "color": "#334854",
+      "color": "#4b6878",
       "floor": 0,
       "solid": true,
       "accentColor": "#5ec2d4",
@@ -2334,7 +2334,7 @@
       "width": 14,
       "height": 1.1,
       "depth": 0.2,
-      "color": "#5c7486",
+      "color": "#7d9ab0",
       "floor": 1,
       "solid": true,
       "blocksSight": false,
@@ -2349,7 +2349,7 @@
       "width": 14,
       "height": 1.1,
       "depth": 0.2,
-      "color": "#5c7486",
+      "color": "#7d9ab0",
       "floor": 1,
       "solid": true,
       "blocksSight": false,
@@ -2364,7 +2364,7 @@
       "width": 0.2,
       "height": 1.1,
       "depth": 2.6,
-      "color": "#5c7486",
+      "color": "#7d9ab0",
       "floor": 1,
       "solid": true,
       "blocksSight": false,
@@ -2379,7 +2379,7 @@
       "width": 0.2,
       "height": 1.1,
       "depth": 2.6,
-      "color": "#5c7486",
+      "color": "#7d9ab0",
       "floor": 1,
       "solid": true,
       "blocksSight": false,
@@ -2394,7 +2394,7 @@
       "width": 0.2,
       "height": 1.1,
       "depth": 2.6,
-      "color": "#5c7486",
+      "color": "#7d9ab0",
       "floor": 1,
       "solid": true,
       "blocksSight": false,
@@ -2409,7 +2409,7 @@
       "width": 0.2,
       "height": 1.1,
       "depth": 2.6,
-      "color": "#5c7486",
+      "color": "#7d9ab0",
       "floor": 1,
       "solid": true,
       "blocksSight": false,
@@ -2424,7 +2424,7 @@
       "width": 1.6,
       "height": 1.05,
       "depth": 1.2,
-      "color": "#6b533b",
+      "color": "#8d6d4e",
       "floor": 1,
       "solid": true,
       "cutawayLayer": "always"
@@ -2438,7 +2438,7 @@
       "width": 16,
       "height": 1.05,
       "depth": 0.2,
-      "color": "#6b5038",
+      "color": "#967454",
       "floor": 1,
       "solid": true,
       "blocksSight": false,
@@ -2453,7 +2453,7 @@
       "width": 16,
       "height": 1.05,
       "depth": 0.2,
-      "color": "#6b5038",
+      "color": "#967454",
       "floor": 1,
       "solid": true,
       "blocksSight": false,
@@ -2468,7 +2468,7 @@
       "width": 4.2,
       "height": 1.05,
       "depth": 0.2,
-      "color": "#5c7486",
+      "color": "#7d9ab0",
       "floor": 1,
       "solid": true,
       "blocksSight": false,
@@ -2483,7 +2483,7 @@
       "width": 4.2,
       "height": 1.05,
       "depth": 0.2,
-      "color": "#5c7486",
+      "color": "#7d9ab0",
       "floor": 1,
       "solid": true,
       "blocksSight": false,
@@ -2498,7 +2498,7 @@
       "width": 8.2,
       "height": 1.05,
       "depth": 0.2,
-      "color": "#5c7486",
+      "color": "#7d9ab0",
       "floor": 1,
       "solid": true,
       "blocksSight": false,
@@ -2513,7 +2513,7 @@
       "width": 8.2,
       "height": 1.05,
       "depth": 0.2,
-      "color": "#5c7486",
+      "color": "#7d9ab0",
       "floor": 1,
       "solid": true,
       "blocksSight": false,
@@ -2528,7 +2528,7 @@
       "width": 0.35,
       "height": 0.9,
       "depth": 4.5,
-      "color": "#4d5b66",
+      "color": "#6a7e8c",
       "floor": 0,
       "solid": false,
       "blocksSight": false,
@@ -2556,7 +2556,7 @@
       "width": 6.2,
       "height": 2.6,
       "depth": 2.6,
-      "color": "#2c4f63",
+      "color": "#3b6b85",
       "floor": 0,
       "solid": true,
       "buildingId": "main-warehouse"
@@ -2569,7 +2569,7 @@
       "width": 6.2,
       "height": 2.6,
       "depth": 2.6,
-      "color": "#8a4229",
+      "color": "#a85434",
       "floor": 0,
       "solid": true,
       "buildingId": "main-warehouse"
@@ -2582,7 +2582,7 @@
       "width": 0.9,
       "height": 3.5,
       "depth": 0.9,
-      "color": "#455460",
+      "color": "#747a86",
       "floor": 0,
       "solid": true,
       "buildingId": "main-warehouse"
@@ -2595,7 +2595,7 @@
       "width": 1.8,
       "height": 1.1,
       "depth": 1.6,
-      "color": "#6b533b",
+      "color": "#8d6d4e",
       "floor": 0,
       "solid": true,
       "buildingId": "main-warehouse"
@@ -2609,7 +2609,7 @@
       "width": 1.8,
       "height": 1.1,
       "depth": 1.4,
-      "color": "#6b533b",
+      "color": "#8d6d4e",
       "floor": 1,
       "solid": true,
       "buildingId": "main-warehouse",
@@ -2624,7 +2624,7 @@
       "width": 2.8,
       "height": 0.9,
       "depth": 1.2,
-      "color": "#394650",
+      "color": "#6c5a4a",
       "floor": 1,
       "solid": true,
       "accentColor": "#6ce0f0",
@@ -2639,7 +2639,7 @@
       "width": 1.2,
       "height": 2.2,
       "depth": 1.2,
-      "color": "#334854",
+      "color": "#4b6878",
       "floor": 0,
       "solid": true,
       "accentColor": "#5ec2d4",
@@ -2653,7 +2653,7 @@
       "width": 1.2,
       "height": 2.2,
       "depth": 1.2,
-      "color": "#334854",
+      "color": "#4b6878",
       "floor": 0,
       "solid": true,
       "accentColor": "#5ec2d4",
@@ -2668,7 +2668,7 @@
       "width": 1.2,
       "height": 2.2,
       "depth": 1.2,
-      "color": "#334854",
+      "color": "#4b6878",
       "floor": 1,
       "solid": true,
       "accentColor": "#5ec2d4",
@@ -2684,7 +2684,7 @@
       "width": 2.8,
       "height": 1.3,
       "depth": 2.4,
-      "color": "#394650",
+      "color": "#536572",
       "floor": 1,
       "solid": false,
       "buildingId": "main-warehouse",
@@ -2698,7 +2698,7 @@
       "width": 1,
       "height": 3.2,
       "depth": 0.9,
-      "color": "#59443a",
+      "color": "#866b5c",
       "floor": 0,
       "solid": true
     },
@@ -2710,7 +2710,7 @@
       "width": 1,
       "height": 3.2,
       "depth": 0.9,
-      "color": "#59443a",
+      "color": "#866b5c",
       "floor": 0,
       "solid": true
     },
@@ -2722,7 +2722,7 @@
       "width": 1,
       "height": 3.2,
       "depth": 0.9,
-      "color": "#59443a",
+      "color": "#866b5c",
       "floor": 0,
       "solid": true
     },
@@ -2734,7 +2734,7 @@
       "width": 1,
       "height": 3.2,
       "depth": 0.9,
-      "color": "#59443a",
+      "color": "#866b5c",
       "floor": 0,
       "solid": true
     },
@@ -2746,7 +2746,7 @@
       "width": 2.8,
       "height": 1.05,
       "depth": 0.75,
-      "color": "#616c75",
+      "color": "#83929e",
       "floor": 0,
       "solid": true
     },
@@ -2758,7 +2758,7 @@
       "width": 2.8,
       "height": 1.05,
       "depth": 0.75,
-      "color": "#616c75",
+      "color": "#83929e",
       "floor": 0,
       "solid": true
     },
@@ -2770,7 +2770,7 @@
       "width": 4.8,
       "height": 1.45,
       "depth": 2.1,
-      "color": "#1a232b",
+      "color": "#2a3844",
       "floor": 0,
       "solid": true,
       "accentColor": "#e63946"
@@ -2783,7 +2783,7 @@
       "width": 2.2,
       "height": 1.4,
       "depth": 1.4,
-      "color": "#2b443e",
+      "color": "#3b5f56",
       "floor": 0,
       "solid": true
     },
@@ -2795,7 +2795,7 @@
       "width": 2.2,
       "height": 1.4,
       "depth": 1.4,
-      "color": "#2b443e",
+      "color": "#3b5f56",
       "floor": 0,
       "solid": true
     },
@@ -2807,7 +2807,7 @@
       "width": 2.2,
       "height": 1.4,
       "depth": 1.4,
-      "color": "#2b443e",
+      "color": "#3b5f56",
       "floor": 0,
       "solid": true
     },
@@ -2819,7 +2819,7 @@
       "width": 5.2,
       "height": 2.2,
       "depth": 2.3,
-      "color": "#212b33",
+      "color": "#32414e",
       "floor": 0,
       "solid": true
     },
@@ -2831,7 +2831,7 @@
       "width": 0.55,
       "height": 0.85,
       "depth": 0.55,
-      "color": "#394650",
+      "color": "#586a78",
       "floor": 0,
       "solid": true
     },
@@ -2843,7 +2843,7 @@
       "width": 0.55,
       "height": 0.85,
       "depth": 0.55,
-      "color": "#394650",
+      "color": "#586a78",
       "floor": 0,
       "solid": true
     },
@@ -2855,7 +2855,7 @@
       "width": 0.55,
       "height": 0.85,
       "depth": 0.55,
-      "color": "#394650",
+      "color": "#586a78",
       "floor": 0,
       "solid": true
     },
@@ -2867,7 +2867,7 @@
       "width": 0.55,
       "height": 0.85,
       "depth": 0.55,
-      "color": "#394650",
+      "color": "#586a78",
       "floor": 0,
       "solid": true
     },
@@ -2982,6 +2982,62 @@
       "solid": true,
       "blocksSight": false,
       "accentColor": "#ffcf86"
+    },
+    {
+      "id": "pole-lamp-courtyard-nw",
+      "kind": "lightPole",
+      "x": -25,
+      "z": 14.2,
+      "width": 0.3,
+      "height": 6.2,
+      "depth": 0.3,
+      "color": "#3d4d5a",
+      "floor": 0,
+      "solid": true,
+      "blocksSight": false,
+      "accentColor": "#ffcf86"
+    },
+    {
+      "id": "pole-lamp-workshop-yard",
+      "kind": "lightPole",
+      "x": 11.2,
+      "z": 26.5,
+      "width": 0.3,
+      "height": 6.2,
+      "depth": 0.3,
+      "color": "#3d4d5a",
+      "floor": 0,
+      "solid": true,
+      "blocksSight": false,
+      "accentColor": "#ffcf86"
+    },
+    {
+      "id": "pole-lamp-north-alley",
+      "kind": "lightPole",
+      "x": -14.5,
+      "z": -11.5,
+      "width": 0.3,
+      "height": 6.2,
+      "depth": 0.3,
+      "color": "#3d4d5a",
+      "floor": 0,
+      "solid": true,
+      "blocksSight": false,
+      "accentColor": "#ffcf86"
+    },
+    {
+      "id": "pole-lamp-pier-north",
+      "kind": "lightPole",
+      "x": 37.5,
+      "z": -12,
+      "width": 0.3,
+      "height": 6.2,
+      "depth": 0.3,
+      "color": "#3d4d5a",
+      "floor": 0,
+      "solid": true,
+      "blocksSight": false,
+      "accentColor": "#ffcf86"
     }
   ],
   "lights": [
@@ -2993,10 +3049,10 @@
       "z": 29.75,
       "targetX": -32,
       "targetZ": 25.5,
-      "color": "#ffae52",
-      "intensity": 3,
-      "distance": 32,
-      "decay": 1.4
+      "color": "#ffaa48",
+      "intensity": 150,
+      "distance": 34,
+      "decay": 1.45
     },
     {
       "id": "lamp-courtyard",
@@ -3006,10 +3062,23 @@
       "z": 27.75,
       "targetX": -16,
       "targetZ": 21.5,
-      "color": "#ffae52",
-      "intensity": 3.4,
+      "color": "#ffaa44",
+      "intensity": 170,
+      "distance": 36,
+      "decay": 1.45
+    },
+    {
+      "id": "lamp-courtyard-nw",
+      "kind": "sodium",
+      "x": -24.75,
+      "y": 6,
+      "z": 14.45,
+      "targetX": -20,
+      "targetZ": 18,
+      "color": "#ffaa44",
+      "intensity": 135,
       "distance": 32,
-      "decay": 1.4
+      "decay": 1.45
     },
     {
       "id": "lamp-alley-mid",
@@ -3019,10 +3088,49 @@
       "z": 10.75,
       "targetX": -13,
       "targetZ": 3,
-      "color": "#ffae52",
-      "intensity": 3,
+      "color": "#ffaa48",
+      "intensity": 145,
+      "distance": 34,
+      "decay": 1.45
+    },
+    {
+      "id": "lamp-north-alley",
+      "kind": "sodium",
+      "x": -14.25,
+      "y": 6,
+      "z": -11.25,
+      "targetX": -18,
+      "targetZ": -7.5,
+      "color": "#ffaa48",
+      "intensity": 130,
       "distance": 32,
-      "decay": 1.4
+      "decay": 1.45
+    },
+    {
+      "id": "lamp-west-alley",
+      "kind": "sodium",
+      "x": -44.15,
+      "y": 6,
+      "z": 2.25,
+      "targetX": -42,
+      "targetZ": 0,
+      "color": "#ffa844",
+      "intensity": 140,
+      "distance": 32,
+      "decay": 1.45
+    },
+    {
+      "id": "lamp-bridge-crossing",
+      "kind": "sodium",
+      "x": -13.75,
+      "y": 6,
+      "z": -6.95,
+      "targetX": -14,
+      "targetZ": 0.5,
+      "color": "#ffae52",
+      "intensity": 155,
+      "distance": 34,
+      "decay": 1.45
     },
     {
       "id": "lamp-wh-bay",
@@ -3032,10 +3140,23 @@
       "z": 8.75,
       "targetX": 13,
       "targetZ": 2,
-      "color": "#ffae52",
-      "intensity": 3.4,
+      "color": "#ffa238",
+      "intensity": 165,
+      "distance": 36,
+      "decay": 1.45
+    },
+    {
+      "id": "lamp-workshop-yard",
+      "kind": "sodium",
+      "x": 11.45,
+      "y": 6,
+      "z": 26.75,
+      "targetX": 15,
+      "targetZ": 22,
+      "color": "#ffa644",
+      "intensity": 130,
       "distance": 32,
-      "decay": 1.4
+      "decay": 1.45
     },
     {
       "id": "lamp-rear-dock",
@@ -3045,10 +3166,10 @@
       "z": 24.25,
       "targetX": 23.5,
       "targetZ": 18,
-      "color": "#ffae52",
-      "intensity": 3,
-      "distance": 32,
-      "decay": 1.4
+      "color": "#ffa03c",
+      "intensity": 145,
+      "distance": 34,
+      "decay": 1.45
     },
     {
       "id": "lamp-pier",
@@ -3058,21 +3179,35 @@
       "z": 20.25,
       "targetX": 34.5,
       "targetZ": 25.5,
-      "color": "#ffae52",
-      "intensity": 3,
+      "color": "#ffa644",
+      "intensity": 145,
+      "distance": 34,
+      "decay": 1.45
+    },
+    {
+      "id": "lamp-pier-north",
+      "kind": "sodium",
+      "x": 37.75,
+      "y": 6,
+      "z": -11.75,
+      "targetX": 34.5,
+      "targetZ": -8,
+      "color": "#ffa644",
+      "intensity": 135,
       "distance": 32,
-      "decay": 1.4
+      "decay": 1.45
     },
     {
       "id": "candle-chapel-sw",
       "kind": "candle",
       "x": -36,
-      "y": 0.85,
+      "y": 0.9,
       "z": -15.2,
       "color": "#ff9e42",
-      "intensity": 2.6,
-      "distance": 3.6,
-      "radius": 3.6,
+      "intensity": 28,
+      "distance": 7.5,
+      "radius": 3.8,
+      "decay": 1.7,
       "flicker": true,
       "buildingId": "chapel"
     },
@@ -3080,12 +3215,13 @@
       "id": "candle-chapel-nw",
       "kind": "candle",
       "x": -36,
-      "y": 0.85,
+      "y": 0.9,
       "z": -25.2,
       "color": "#ff9e42",
-      "intensity": 2.6,
-      "distance": 3.6,
-      "radius": 3.6,
+      "intensity": 28,
+      "distance": 7.5,
+      "radius": 3.8,
+      "decay": 1.7,
       "flicker": true,
       "buildingId": "chapel"
     },
@@ -3093,12 +3229,13 @@
       "id": "candle-chapel-ne",
       "kind": "candle",
       "x": -26.5,
-      "y": 0.85,
+      "y": 0.9,
       "z": -24,
       "color": "#ff9e42",
-      "intensity": 2.6,
-      "distance": 3.6,
-      "radius": 3.6,
+      "intensity": 28,
+      "distance": 7.5,
+      "radius": 3.8,
+      "decay": 1.7,
       "flicker": true,
       "buildingId": "chapel"
     },
@@ -3106,12 +3243,13 @@
       "id": "candle-chapel-se",
       "kind": "candle",
       "x": -24.5,
-      "y": 0.85,
+      "y": 0.9,
       "z": -15.5,
       "color": "#ff9e42",
-      "intensity": 2.6,
-      "distance": 3.6,
-      "radius": 3.6,
+      "intensity": 28,
+      "distance": 7.5,
+      "radius": 3.8,
+      "decay": 1.7,
       "flicker": true,
       "buildingId": "chapel"
     },
@@ -3121,9 +3259,9 @@
       "x": -6,
       "y": 2.8,
       "z": -22.5,
-      "color": "#ff2e38",
-      "intensity": 3.6,
-      "distance": 18,
+      "color": "#ff2828",
+      "intensity": 78,
+      "distance": 20,
       "buildingId": "security-hub"
     },
     {
@@ -3132,9 +3270,9 @@
       "x": -1.5,
       "y": 6.2,
       "z": -21.5,
-      "color": "#ff2e38",
-      "intensity": 2.6,
-      "distance": 14,
+      "color": "#ff3535",
+      "intensity": 58,
+      "distance": 16,
       "buildingId": "security-hub",
       "cutawayLayer": "upperFloor"
     },
@@ -3142,11 +3280,11 @@
       "id": "gh-interior",
       "kind": "interior",
       "x": -34,
-      "y": 2.7,
+      "y": 2.9,
       "z": 22,
-      "color": "#9ec4db",
-      "intensity": 1.9,
-      "distance": 14,
+      "color": "#a8d2eb",
+      "intensity": 48,
+      "distance": 18,
       "buildingId": "gatehouse"
     },
     {
@@ -3163,25 +3301,48 @@
       "buildingId": "gatehouse"
     },
     {
-      "id": "ten-interior-1f",
+      "id": "ten-interior-1f-a",
       "kind": "interior",
-      "x": -32,
-      "y": 2.7,
-      "z": 4,
-      "color": "#e6c192",
-      "intensity": 2.1,
-      "distance": 16,
+      "x": -35,
+      "y": 2.9,
+      "z": 8,
+      "color": "#ffcf96",
+      "intensity": 48,
+      "distance": 18,
       "buildingId": "tenement"
     },
     {
-      "id": "ten-interior-2f",
+      "id": "ten-interior-1f-b",
       "kind": "interior",
-      "x": -32,
+      "x": -30,
+      "y": 2.9,
+      "z": -1,
+      "color": "#ffcf96",
+      "intensity": 48,
+      "distance": 18,
+      "buildingId": "tenement"
+    },
+    {
+      "id": "ten-interior-2f-a",
+      "kind": "interior",
+      "x": -34,
       "y": 6.2,
-      "z": 4,
-      "color": "#d4b387",
-      "intensity": 2,
-      "distance": 16,
+      "z": 7,
+      "color": "#ffcf96",
+      "intensity": 48,
+      "distance": 18,
+      "buildingId": "tenement",
+      "cutawayLayer": "upperFloor"
+    },
+    {
+      "id": "ten-interior-2f-b",
+      "kind": "interior",
+      "x": -28,
+      "y": 6.2,
+      "z": -1,
+      "color": "#ffcf96",
+      "intensity": 48,
+      "distance": 18,
       "buildingId": "tenement",
       "cutawayLayer": "upperFloor"
     },
@@ -3189,61 +3350,58 @@
       "id": "ws-interior",
       "kind": "interior",
       "x": 3,
-      "y": 2.7,
+      "y": 2.9,
       "z": 21.5,
       "color": "#ffbe6b",
-      "intensity": 2.5,
-      "distance": 14,
+      "intensity": 54,
+      "distance": 18,
       "buildingId": "workshop"
     },
     {
-      "id": "wh-interior-1f",
+      "id": "wh-interior-1f-a",
       "kind": "interior",
-      "x": 22,
-      "y": 2.9,
-      "z": 2,
-      "color": "#8ab8d0",
-      "intensity": 2.6,
+      "x": 20,
+      "y": 3,
+      "z": 8,
+      "color": "#9ad0e8",
+      "intensity": 56,
       "distance": 28,
       "buildingId": "main-warehouse"
     },
     {
-      "id": "wh-interior-2f",
+      "id": "wh-interior-1f-b",
       "kind": "interior",
-      "x": 26,
+      "x": 23,
+      "y": 3,
+      "z": -10,
+      "color": "#9ad0e8",
+      "intensity": 56,
+      "distance": 28,
+      "buildingId": "main-warehouse"
+    },
+    {
+      "id": "wh-interior-2f-a",
+      "kind": "interior",
+      "x": 18,
       "y": 6.2,
-      "z": -18,
+      "z": -2,
       "color": "#8ecae6",
-      "intensity": 2.5,
-      "distance": 24,
+      "intensity": 54,
+      "distance": 26,
       "buildingId": "main-warehouse",
       "cutawayLayer": "upperFloor"
     },
     {
-      "id": "lamp-west-alley",
-      "kind": "sodium",
-      "x": -44.15,
-      "y": 6,
-      "z": 2.25,
-      "targetX": -42,
-      "targetZ": 0,
-      "color": "#ffae52",
-      "intensity": 2.6,
-      "distance": 28,
-      "decay": 1.4
-    },
-    {
-      "id": "lamp-bridge-crossing",
-      "kind": "sodium",
-      "x": -13.75,
-      "y": 6,
-      "z": -6.95,
-      "targetX": -14,
-      "targetZ": 0.5,
-      "color": "#ffae52",
-      "intensity": 2.9,
-      "distance": 30,
-      "decay": 1.4
+      "id": "wh-interior-2f-b",
+      "kind": "interior",
+      "x": 28,
+      "y": 6.2,
+      "z": -19,
+      "color": "#8ecae6",
+      "intensity": 54,
+      "distance": 26,
+      "buildingId": "main-warehouse",
+      "cutawayLayer": "upperFloor"
     }
   ],
   "guards": [
