@@ -31,6 +31,7 @@ export interface CombatVfxVisual {
     floor: FloorLevel,
     persistInSnow: boolean,
   ): void;
+  spawnExplosion(x: number, y: number, z: number, radius?: number): void;
   update(
     dt: number,
     getCutawayOpacity?: (x: number, z: number, floor: FloorLevel) => number,
@@ -103,10 +104,41 @@ interface BloodDragDecalEntry {
   life: number;
 }
 
+interface ExplosionCubeEntry {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  vx: number;
+  vy: number;
+  vz: number;
+  age: number;
+  life: number;
+  isSmoke: boolean;
+  baseScale: number;
+  active: boolean;
+}
+
+interface ExplosionFlashEntry {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  age: number;
+  life: number;
+  maxScale: number;
+  active: boolean;
+}
+
+interface ScorchDecalEntry {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+}
+
 const MAX_CASINGS = 16;
 const MAX_SPARKS = 40;
 const MAX_DROPLETS = 28;
 const MAX_BLOOD_DECALS = 24;
+const MAX_EXPLOSION_FLAMES = 32;
+const MAX_EXPLOSION_SMOKE = 20;
+const MAX_EXPLOSION_FLASHES = 4;
+const MAX_SCORCH_DECALS = 16;
 export const MAX_BLOOD_DRAG_DECALS = 180;
 
 export function createCombatVfxVisual(): CombatVfxVisual {
@@ -127,6 +159,11 @@ export function createCombatVfxVisual(): CombatVfxVisual {
   const dropletGeo = new THREE.BoxGeometry(0.065, 0.065, 0.065);
   const decalMainGeo = new THREE.CircleGeometry(1, 10);
   decalMainGeo.rotateX(-Math.PI / 2);
+  const flameCubeGeo = new THREE.BoxGeometry(0.32, 0.32, 0.32);
+  const smokeCubeGeo = new THREE.BoxGeometry(0.46, 0.46, 0.46);
+  const expFlashGeo = new THREE.BoxGeometry(0.95, 0.95, 0.95);
+  const scorchGeo = new THREE.CircleGeometry(1.5, 16);
+  scorchGeo.rotateX(-Math.PI / 2);
 
   // Flash pool (small ring of 4)
   const flashes: FlashEntry[] = [];
@@ -252,6 +289,87 @@ export function createCombatVfxVisual(): CombatVfxVisual {
       d.mat.dispose();
     }
     bloodDragDecals.length = 0;
+  };
+
+  // Pre-allocated retro pixel explosion pools (zero runtime shader hitches)
+  const expFlames: ExplosionCubeEntry[] = [];
+  for (let i = 0; i < MAX_EXPLOSION_FLAMES; i++) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: i % 3 === 0 ? 0xffe066 : i % 3 === 1 ? 0xff6b1a : 0xe02424,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(flameCubeGeo, mat);
+    mesh.visible = false;
+    mesh.renderOrder = 22;
+    root.add(mesh);
+    expFlames.push({
+      mesh,
+      mat,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      age: 0,
+      life: 0.55,
+      isSmoke: false,
+      baseScale: 1,
+      active: false,
+    });
+  }
+  let flameCursor = 0;
+
+  const expSmoke: ExplosionCubeEntry[] = [];
+  for (let i = 0; i < MAX_EXPLOSION_SMOKE; i++) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: i % 2 === 0 ? 0x202730 : 0x2f3842,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(smokeCubeGeo, mat);
+    mesh.visible = false;
+    mesh.renderOrder = 20;
+    root.add(mesh);
+    expSmoke.push({
+      mesh,
+      mat,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      age: 0,
+      life: 1.15,
+      isSmoke: true,
+      baseScale: 1,
+      active: false,
+    });
+  }
+  let smokeCursor = 0;
+
+  const expFlashes: ExplosionFlashEntry[] = [];
+  for (let i = 0; i < MAX_EXPLOSION_FLASHES; i++) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xfff3b0,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const mesh = new THREE.Mesh(expFlashGeo, mat);
+    mesh.visible = false;
+    mesh.renderOrder = 25;
+    root.add(mesh);
+    expFlashes.push({ mesh, mat, age: 0, life: 0.24, maxScale: 2.6, active: false });
+  }
+  let expFlashCursor = 0;
+
+  const scorchDecals: ScorchDecalEntry[] = [];
+  const clearScorchDecals = () => {
+    for (const s of scorchDecals) {
+      root.remove(s.mesh);
+      s.mat.dispose();
+    }
+    scorchDecals.length = 0;
   };
 
   return {
@@ -438,6 +556,100 @@ export function createCombatVfxVisual(): CombatVfxVisual {
       });
     },
 
+    spawnExplosion(x, y, z, radius = 4.0) {
+      const scaleFactor = Math.max(0.7, Math.min(1.6, radius / 4.0));
+
+      // Bright additive core flash cube
+      const fl = expFlashes[expFlashCursor];
+      expFlashCursor = (expFlashCursor + 1) % expFlashes.length;
+      fl.mesh.position.set(x, y + 0.8, z);
+      fl.mesh.rotation.set(Math.random() * 0.4, Math.random() * Math.PI, Math.random() * 0.4);
+      fl.mesh.scale.setScalar(0.8 * scaleFactor);
+      fl.mat.opacity = 0.96;
+      fl.mesh.visible = true;
+      fl.age = 0;
+      fl.life = 0.24;
+      fl.maxScale = 2.6 * scaleFactor;
+      fl.active = true;
+
+      // Transient warm explosion light burst
+      flashLight.position.set(x, y + 1.4, z);
+      flashLight.color.setHex(0xff8a30);
+      flashLight.intensity = 65;
+      flashLightLife = 0.28;
+
+      // 16 chunky retro-pixel flame cubes
+      const flameColors = [0xffe066, 0xff6b1a, 0xe02424];
+      for (let i = 0; i < 16; i++) {
+        const f = expFlames[flameCursor];
+        flameCursor = (flameCursor + 1) % expFlames.length;
+        const a = (i / 16) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+        const spd = (2.2 + Math.random() * 4.4) * scaleFactor;
+        f.mesh.position.set(
+          x + Math.cos(a) * 0.22,
+          y + 0.45 + Math.random() * 0.55,
+          z + Math.sin(a) * 0.22,
+        );
+        f.mesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+        f.mat.color.setHex(flameColors[i % 3]);
+        f.mat.opacity = 0.96;
+        f.vx = Math.cos(a) * spd;
+        f.vy = (3.4 + Math.random() * 4.6) * scaleFactor;
+        f.vz = Math.sin(a) * spd;
+        f.age = 0;
+        f.life = 0.42 + Math.random() * 0.22;
+        f.baseScale = (0.85 + Math.random() * 0.95) * scaleFactor;
+        f.mesh.scale.setScalar(f.baseScale);
+        f.mesh.visible = true;
+        f.active = true;
+      }
+
+      // 10 billowing dark charcoal smoke cubes
+      for (let i = 0; i < 10; i++) {
+        const sm = expSmoke[smokeCursor];
+        smokeCursor = (smokeCursor + 1) % expSmoke.length;
+        const a = Math.random() * Math.PI * 2;
+        const spd = (0.7 + Math.random() * 1.9) * scaleFactor;
+        sm.mesh.position.set(
+          x + Math.cos(a) * 0.35,
+          y + 0.5 + Math.random() * 0.65,
+          z + Math.sin(a) * 0.35,
+        );
+        sm.mesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+        sm.mat.opacity = 0.8;
+        sm.vx = Math.cos(a) * spd;
+        sm.vy = (2.0 + Math.random() * 2.2) * scaleFactor;
+        sm.vz = Math.sin(a) * spd;
+        sm.age = 0;
+        sm.life = 0.9 + Math.random() * 0.35;
+        sm.baseScale = (0.85 + Math.random() * 0.7) * scaleFactor;
+        sm.mesh.scale.setScalar(sm.baseScale);
+        sm.mesh.visible = true;
+        sm.active = true;
+      }
+
+      // Persistent charred floor scorch decal
+      if (scorchDecals.length >= MAX_SCORCH_DECALS) {
+        const oldest = scorchDecals.shift();
+        if (oldest) {
+          root.remove(oldest.mesh);
+          oldest.mat.dispose();
+        }
+      }
+      const sMat = new THREE.MeshBasicMaterial({
+        color: 0x0c1015,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+      });
+      const sMesh = new THREE.Mesh(scorchGeo, sMat);
+      sMesh.position.set(x, y + 0.028, z);
+      sMesh.scale.setScalar(scaleFactor);
+      sMesh.renderOrder = 3;
+      root.add(sMesh);
+      scorchDecals.push({ mesh: sMesh, mat: sMat });
+    },
+
     update(dt, getCutawayOpacity) {
       const safeDt = Math.max(0, Math.min(0.1, dt));
 
@@ -528,6 +740,62 @@ export function createCombatVfxVisual(): CombatVfxVisual {
         d.mat.opacity = (1 - d.age / d.life) * 0.9;
       }
 
+      // Explosion core flash cubes
+      for (const fl of expFlashes) {
+        if (!fl.active) continue;
+        fl.age += safeDt;
+        if (fl.age >= fl.life) {
+          fl.active = false;
+          fl.mesh.visible = false;
+          continue;
+        }
+        const t = fl.age / fl.life;
+        const sc = 0.8 + (fl.maxScale - 0.8) * Math.sin(t * Math.PI * 0.5);
+        fl.mesh.scale.setScalar(sc);
+        fl.mat.opacity = Math.max(0, 1 - t) * 0.95;
+      }
+
+      // Retro pixel flame cubes
+      for (const f of expFlames) {
+        if (!f.active) continue;
+        f.age += safeDt;
+        if (f.age >= f.life) {
+          f.active = false;
+          f.mesh.visible = false;
+          continue;
+        }
+        const t = f.age / f.life;
+        f.vy -= 9.5 * safeDt;
+        f.mesh.position.x += f.vx * safeDt;
+        f.mesh.position.y = Math.max(0.16, f.mesh.position.y + f.vy * safeDt);
+        f.mesh.position.z += f.vz * safeDt;
+        f.mesh.rotation.x += 5.5 * safeDt;
+        f.mesh.rotation.y += 4.2 * safeDt;
+        f.mesh.scale.setScalar(f.baseScale * (1.15 - t * 0.72));
+        f.mat.opacity = Math.max(0, 1 - t * t);
+      }
+
+      // Retro pixel smoke cubes
+      for (const sm of expSmoke) {
+        if (!sm.active) continue;
+        sm.age += safeDt;
+        if (sm.age >= sm.life) {
+          sm.active = false;
+          sm.mesh.visible = false;
+          continue;
+        }
+        const t = sm.age / sm.life;
+        sm.vx *= Math.pow(0.28, safeDt);
+        sm.vz *= Math.pow(0.28, safeDt);
+        sm.mesh.position.x += sm.vx * safeDt;
+        sm.mesh.position.y += sm.vy * safeDt;
+        sm.mesh.position.z += sm.vz * safeDt;
+        sm.mesh.rotation.x += 1.8 * safeDt;
+        sm.mesh.rotation.y += 1.4 * safeDt;
+        sm.mesh.scale.setScalar(sm.baseScale * (0.85 + t * 1.45));
+        sm.mat.opacity = Math.max(0, (1 - t) * 0.78);
+      }
+
       // Sync persistent blood decal cutaway visibility
       if (getCutawayOpacity) {
         for (const decal of bloodDecals) {
@@ -578,21 +846,42 @@ export function createCombatVfxVisual(): CombatVfxVisual {
       }
       clearBloodDecals();
       clearBloodDragDecals();
+      clearScorchDecals();
+      for (const fl of expFlashes) {
+        fl.active = false;
+        fl.mesh.visible = false;
+      }
+      for (const f of expFlames) {
+        f.active = false;
+        f.mesh.visible = false;
+      }
+      for (const sm of expSmoke) {
+        sm.active = false;
+        sm.mesh.visible = false;
+      }
     },
 
     dispose() {
       clearBloodDecals();
       clearBloodDragDecals();
+      clearScorchDecals();
       flashGeo.dispose();
       casingGeo.dispose();
       sparkGeo.dispose();
       dropletGeo.dispose();
       decalMainGeo.dispose();
       dragStreakGeo.dispose();
+      flameCubeGeo.dispose();
+      smokeCubeGeo.dispose();
+      expFlashGeo.dispose();
+      scorchGeo.dispose();
       for (const f of flashes) f.mat.dispose();
       for (const c of casings) c.mat.dispose();
       for (const s of sparks) s.mat.dispose();
       for (const d of droplets) d.mat.dispose();
+      for (const fl of expFlashes) fl.mat.dispose();
+      for (const f of expFlames) f.mat.dispose();
+      for (const sm of expSmoke) sm.mat.dispose();
     },
   };
 }

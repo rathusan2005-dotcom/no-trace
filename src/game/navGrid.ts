@@ -335,6 +335,13 @@ export function buildFloorNavGrid(
     return null;
   };
 
+  // Pre-allocated stamped scratch buffers so every A* search does zero allocations & zero .fill()
+  const gScore = new Float64Array(total);
+  const cameFrom = new Int32Array(total);
+  const closedStamp = new Uint32Array(total);
+  const gStamp = new Uint32Array(total);
+  let searchStamp = 0;
+
   const grid: FloorNavGrid = {
     floor,
     bounds,
@@ -368,14 +375,18 @@ export function buildFloorNavGrid(
         return [pt];
       }
 
-      const gScore = new Float64Array(total);
-      gScore.fill(Infinity);
-      const cameFrom = new Int32Array(total);
-      cameFrom.fill(-1);
-      const closed = new Uint8Array(total);
+      searchStamp += 1;
+      if (searchStamp >= 0xffffffff) {
+        searchStamp = 1;
+        closedStamp.fill(0);
+        gStamp.fill(0);
+      }
+      const stamp = searchStamp;
 
       const open = new MinHeap();
       gScore[startIdx] = 0;
+      gStamp[startIdx] = stamp;
+      cameFrom[startIdx] = -1;
       open.push(
         startIdx,
         hWeight * octileHeuristic(startCell.cx, startCell.cz, goalCell.cx, goalCell.cz),
@@ -385,12 +396,12 @@ export function buildFloorNavGrid(
       while (open.size > 0) {
         const current = open.pop()!;
         const ci = current.idx;
-        if (closed[ci]) continue;
+        if (closedStamp[ci] === stamp) continue;
         if (ci === goalIdx) {
           found = true;
           break;
         }
-        closed[ci] = 1;
+        closedStamp[ci] = stamp;
 
         const cx = ci % cols;
         const cz = (ci - cx) / cols;
@@ -409,11 +420,13 @@ export function buildFloorNavGrid(
           }
 
           const ni = nz * cols + nx;
-          if (closed[ni]) continue;
+          if (closedStamp[ni] === stamp) continue;
 
           const tentativeG = curG + stepCost;
-          if (tentativeG < gScore[ni]) {
+          const prevG = gStamp[ni] === stamp ? gScore[ni] : Infinity;
+          if (tentativeG < prevG) {
             gScore[ni] = tentativeG;
+            gStamp[ni] = stamp;
             cameFrom[ni] = ci;
             const h = hWeight * octileHeuristic(nx, nz, goalCell.cx, goalCell.cz);
             open.push(ni, tentativeG + h);

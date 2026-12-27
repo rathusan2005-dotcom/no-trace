@@ -47,6 +47,7 @@ export interface BuiltCompoundScene {
   setBlackoutOpacity(buildingId: string, opacity: number): void;
   setDoorUnlocked(doorId: string, unlocked: boolean): void;
   setBreachWallOpen(wallId: string, open: boolean): void;
+  setPropBlasted(propId: string, blasted: boolean): void;
   setMercyQuiet(quiet: boolean): void;
   setBreakerSabotaged(propId: string, sabotaged: boolean): void;
   setLightPowered(lightId: string, powered: boolean): void;
@@ -769,9 +770,17 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       candleFlames.push({ obj, baseY, phase: candleFlames.length * 2.13 });
     },
   };
+  const propMeshesById = new Map<string, THREE.Group>();
+  const propBaseColliderActive = new Map<string, boolean>();
   for (const p of compound.props) {
     addContactShadow(p);
-    root.add(buildPropVisual(p, propCtx));
+    const visual = buildPropVisual(p, propCtx);
+    propMeshesById.set(p.id, visual);
+    const col = colliders.find((c) => c.id === `prop-${p.id}`);
+    if (col) {
+      propBaseColliderActive.set(p.id, col.active !== false);
+    }
+    root.add(visual);
   }
 
   // --- NOIR / ALPINE LIGHTING RIG ---
@@ -1243,6 +1252,17 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       }
     },
 
+    setPropBlasted(propId: string, blasted: boolean) {
+      const grp = propMeshesById.get(propId);
+      if (grp) {
+        grp.visible = !blasted;
+      }
+      const col = colliders.find((c) => c.id === `prop-${propId}`);
+      if (col) {
+        col.active = blasted ? false : (propBaseColliderActive.get(propId) ?? true);
+      }
+    },
+
     setMercyQuiet(quiet: boolean) {
       mercyQuiet = quiet;
       if (mercyHead && mercyTorso) {
@@ -1387,6 +1407,13 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
         anim.timer = 0;
         for (const p of anim.pivots) {
           p.rotation.set(0, 0, 0);
+        }
+      }
+      for (const [propId, grp] of propMeshesById.entries()) {
+        grp.visible = true;
+        const col = colliders.find((c) => c.id === `prop-${propId}`);
+        if (col && propBaseColliderActive.has(propId)) {
+          col.active = propBaseColliderActive.get(propId);
         }
       }
     },

@@ -37,6 +37,7 @@ export function createObjectiveVisuals(compound: CompoundData): ObjectiveVisuals
 
   if (compound.objectives && compound.objectives.length > 0) {
     for (const obj of compound.objectives) {
+      if (obj.linkedToolId) continue;
       const deskProp = compound.props.find(
         (p) =>
           p.floor === obj.floor &&

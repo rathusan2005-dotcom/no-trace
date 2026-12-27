@@ -41,6 +41,7 @@ import {
   SNIPER_COOLDOWN_SEC,
   SNIPER_GUARD_HIT_RADIUS,
   SNIPER_MAX_RANGE,
+  type ShootableDrum,
 } from './combat';
 import {
   getCutawayTargets,
@@ -73,6 +74,7 @@ import { createStaminaController } from './stamina';
 import { createAtmosphereSystem } from '../scene/atmosphere';
 import { createBodyVisualManager } from '../scene/bodyMesh';
 import { buildCompoundScene } from '../scene/buildCompound';
+import { isExplosiveDrumProp } from '../scene/propBuilders';
 import { createCombatVfxVisual } from '../scene/combatVfx';
 import {
   createNoirPostProcessing,
@@ -182,6 +184,18 @@ export function createGameEngine(
   const droneCtrl = createDroneController(compound.bounds);
   const checkpointMgr = createCheckpointManager();
   const focusCtrl = createFocusController();
+
+  const explosiveDrums: ShootableDrum[] = compound.props
+    .filter((p) => isExplosiveDrumProp(p))
+    .map((p) => ({
+      id: p.id,
+      x: p.x,
+      y: p.floor === 1 ? 3.5 : 0,
+      z: p.z,
+      floor: (p.floor === 1 ? 1 : 0) as FloorLevel,
+      blasted: false,
+      radius: Math.max(0.48, Math.min(p.width, p.depth) * 0.55),
+    }));
 
   const rebuildNav = () => {
     navGrids = buildCompoundNavGrids(compound, built.colliders);
@@ -393,6 +407,7 @@ export function createGameEngine(
   let playerHunched = Boolean(compound.startsHunched);
   let mercyDone = false;
   let mercyDialoguePlayed = false;
+  let mercySpeechFinished = false;
 
   const keys = new Set<string>();
   let mouseNdcX = 0;
@@ -663,6 +678,7 @@ export function createGameEngine(
   const captureArmoryCheckpoint = () => {
     if (!compound.checkpoint) return;
     const camSnap = cameraManager.getSnapshot();
+    const hasFirstAid = loadoutCtrl.isToolCollected('tool-first-aid');
     checkpointMgr.capture({
       spawn: {
         x: compound.checkpoint.x,
@@ -670,8 +686,8 @@ export function createGameEngine(
         floor: compound.checkpoint.floor,
         yaw: compound.checkpoint.yaw,
       },
-      playerHp: player.hp,
-      hunched: playerHunched,
+      playerHp: hasFirstAid ? MAX_PLAYER_HP : player.hp,
+      hunched: hasFirstAid ? false : playerHunched,
       loadout: loadoutCtrl.getSnapshot(),
       empCharges: empCtrl.charges,
       empMaxCharges: empCtrl.maxCharges,
@@ -685,7 +701,9 @@ export function createGameEngine(
       searchlights: searchlightManager.getSnapshot(),
       disabledTerminalIds: camSnap.disabledTerminalIds,
       sabotagedBreakerIds: breakerManager.getSabotagedIds(),
+      blastedDrumIds: explosiveDrums.filter((d) => d.blasted).map((d) => d.id),
       mercyDone,
+      mercySpeechFinished,
       runStats: runStats.getSnapshot(),
     });
     showToast('CHECKPOINT 1 SAVED · ARMORY', 'info', 2.8);
@@ -704,6 +722,8 @@ export function createGameEngine(
     player.alive = true;
     playerHunched = snap.hunched;
     mercyDone = snap.mercyDone;
+    mercySpeechFinished = Boolean(snap.mercySpeechFinished);
+    mercyDialoguePlayed = mercySpeechFinished || mercyDone;
     built.setMercyQuiet(mercyDone);
 
     droneCtrl.reset();
@@ -721,6 +741,7 @@ export function createGameEngine(
     }
     rebuildNav();
     guardManager.restoreSnapshot(snap.guards);
+    bodyVisuals.reset();
     bodyManager.restoreSnapshot(snap.bodies);
     cameraManager.restoreSnapshot({
       cameras: snap.cameras,
@@ -736,6 +757,17 @@ export function createGameEngine(
         for (const lid of def.lightIds) built.setLightPowered(lid, false);
       }
     }
+    const blastedSet = new Set(snap.blastedDrumIds ?? []);
+    for (const d of explosiveDrums) {
+      d.blasted = blastedSet.has(d.id);
+      built.setPropBlasted(d.id, d.blasted);
+    }
+    keys.clear();
+    holdReset.reset();
+    dialogueCtrl.clearAmbient();
+    dialogueCtrl.clearStory();
+    hud.clearPickupFeed();
+    audio.resetRunState();
     footprintManager.reset();
     combatVfx.reset();
     lureSystem.reset();
@@ -769,6 +801,10 @@ export function createGameEngine(
     playerHunched = Boolean(compound.startsHunched);
     mercyDone = false;
     mercyDialoguePlayed = false;
+    mercySpeechFinished = false;
+    for (const d of explosiveDrums) {
+      d.blasted = false;
+    }
     built.setMercyQuiet(false);
     checkpointMgr.clear();
     droneCtrl.reset();
@@ -915,7 +951,131 @@ export function createGameEngine(
     }
   };
 
+  const detonateExplosiveDrum = (drumId: string) => {
+    const queue = [drumId];
+    const visited = new Set<string>();
+    const blastRadius = 4.2;
+
+    while (queue.length > 0) {
+      const id = queue.shift()!;
+      if (visited.has(id)) continue;
+      visited.add(id);
+
+      const drum = explosiveDrums.find((d) => d.id === id);
+      if (!drum || drum.blasted) continue;
+      drum.blasted = true;
+      built.setPropBlasted(drum.id, true);
+      combatVfx.spawnExplosion(drum.x, drum.y, drum.z, blastRadius);
+      cameraRig.addTrauma(0.55);
+      audio.playSmallExplosion();
+
+      // If this is the Firing Range propane tank, also open the inner fence breach
+      let maskedByRange = false;
+      if (drum.id === 'fr-propane-tank') {
+        const breach = breachManager.breaches.find((b) => b.def.id === 'breach-inner-propane');
+        if (breach && breach.state !== 'open') {
+          breach.state = 'open';
+          built.setBreachWallOpen(breach.def.wallId, true);
+          rebuildNav();
+          if (breach.def.noiseMaskZoneId) {
+            const z = compound.acousticMaskZones?.find(
+              (m) => m.id === breach.def.noiseMaskZoneId,
+            );
+            if (z && Math.hypot(drum.x - z.x, drum.z - z.z) <= z.radius) {
+              maskedByRange = true;
+            }
+          }
+          showToast(
+            maskedByRange
+              ? 'BREACH OPEN · RANGE MASKED BLAST'
+              : 'BREACH EXPLOSION · GUARDS ALERTED',
+            maskedByRange ? 'info' : 'alert',
+            3.0,
+          );
+        }
+      }
+
+      lureSystem.spawnSoundRing(
+        drum.x,
+        drum.y + 0.08,
+        drum.z,
+        drum.floor,
+        maskedByRange ? 6.5 : 16,
+        'gunshot',
+      );
+      if (!maskedByRange) {
+        guardManager.notifyNoise(drum.x, drum.z, drum.floor, 18);
+      }
+
+      // Neutralize guards in blast radius
+      for (const g of guardManager.guards) {
+        if (!g.alive || g.floor !== drum.floor) continue;
+        if (Math.hypot(g.x - drum.x, g.z - drum.z) <= blastRadius) {
+          const neutralized = guardManager.neutralizeGuard(g.id);
+          if (neutralized) {
+            bodyManager.spawnBody(neutralized, '45');
+            combatVfx.spawnBloodSplatter(
+              neutralized.x,
+              neutralized.y + 0.9,
+              neutralized.z,
+              neutralized.x - drum.x,
+              neutralized.z - drum.z,
+              neutralized.floor,
+              neutralized.y,
+              true,
+            );
+            handleGuardNeutralized(neutralized);
+          }
+        }
+      }
+
+      // Break cameras in blast radius
+      for (const cam of cameraManager.cameras) {
+        if (cam.floor !== drum.floor) continue;
+        if (cam.state === 'Broken' || cam.state === 'Disabled') continue;
+        if (Math.hypot(cam.x - drum.x, cam.z - drum.z) <= blastRadius) {
+          cameraManager.shootCamera(cam.id);
+          runStats.recordCameraDestroyed();
+        }
+      }
+
+      // Damage player if standing too close
+      const playableNow = player.alive && !objectiveCtrl.extracted;
+      if (
+        playableNow &&
+        !godMode &&
+        player.floor === drum.floor &&
+        Math.hypot(player.x - drum.x, player.z - drum.z) <= 3.5
+      ) {
+        player.hp = Math.max(0, player.hp - 2);
+        hitFlash = 1.0;
+        audio.playPlayerHit();
+        if (player.hp <= 0) {
+          player.alive = false;
+          aimingLure = false;
+          bodyManager.dropDrag();
+          audio.playPlayerDown();
+        }
+      }
+
+      // Chain-detonate nearby explosive drums
+      for (const other of explosiveDrums) {
+        if (other.blasted || other.floor !== drum.floor) continue;
+        if (Math.hypot(other.x - drum.x, other.z - drum.z) <= blastRadius) {
+          queue.push(other.id);
+        }
+      }
+    }
+  };
+
   resetInfiltration();
+
+  // Pre-compile all WebGL shaders once at startup so first spark/explosion/ring never stalls
+  try {
+    renderer.compile(scene, cameraRig.camera);
+  } catch {
+    // Safe no-op in headless/test contexts
+  }
 
   const releaseLureThrow = () => {
     if (!player.alive || objectiveCtrl.extracted || !lureSystem.canThrow()) return;
@@ -1107,10 +1267,25 @@ export function createGameEngine(
         if (ev && tool) {
           hud.pushPickupFeed(ev);
           weaponHudTimer = 4.0;
+          // Mark any mandatory objective linked to this tool pickup BEFORE checkpoint capture
+          for (const obj of objectiveCtrl.getObjectives()) {
+            if (obj.linkedToolId === tool.id) {
+              objectiveCtrl.markObjectiveSecured(obj.id);
+            }
+          }
           if (tool.kind === 'firstAid') {
             player.hp = MAX_PLAYER_HP;
             playerHunched = false;
             audio.playFirstAidHeal();
+            if (checkpointMgr.hasCheckpoint()) {
+              checkpointMgr.patch((s) => {
+                s.playerHp = MAX_PLAYER_HP;
+                s.hunched = false;
+                if (!s.loadout.collectedToolIds.includes(tool.id)) {
+                  s.loadout.collectedToolIds.push(tool.id);
+                }
+              });
+            }
             showToast('FIRST-AID KIT · FULL HEALTH RESTORED', 'info', 2.8);
           } else if (tool.kind === 'signature9mm') {
             audio.playAmmoPickup();
@@ -1118,6 +1293,9 @@ export function createGameEngine(
             dialogueCtrl.enqueueStory(getArmoryRecoveryLines(player.hp >= MAX_PLAYER_HP));
             if (compound.checkpoint?.triggerToolId === tool.id) {
               captureArmoryCheckpoint();
+            }
+            if (objectiveCtrl.allObjectivesSecured) {
+              showToast(`ALL OBJECTIVES COMPLETE · EXTRACT AT ${compound.extractionLabel ?? 'SNOWCAT'}`, 'info', 3.8);
             }
           } else if (tool.kind === 'gadgetCrate') {
             audio.playAmmoPickup();
@@ -1385,6 +1563,7 @@ export function createGameEngine(
       ammoAttempt.noiseRadius,
       isSniper ? SNIPER_GUARD_HIT_RADIUS : is45 ? GUARD_HIT_RADIUS_45 : GUARD_HIT_RADIUS_9MM,
       isSniper ? SNIPER_COOLDOWN_SEC : undefined,
+      explosiveDrums,
     );
     if (!shot.fired) return;
 
@@ -1422,7 +1601,9 @@ export function createGameEngine(
       player.yaw,
       player.y,
     );
-    if (shot.hitKind === 'cover') {
+    if (shot.hitKind === 'drum' && shot.targetId) {
+      detonateExplosiveDrum(shot.targetId);
+    } else if (shot.hitKind === 'cover') {
       audio.playBulletImpact('wall');
       combatVfx.spawnImpactSparks(shot.toX, shot.toY, shot.toZ, player.yaw, 'wall');
       const hitPropane = breachManager.hitByBullet(shot.toX, shot.toZ, player.floor);
@@ -2447,7 +2628,12 @@ export function createGameEngine(
       rebuildNav();
       audio.playSmallExplosion();
       cameraRig.addTrauma(0.55);
-      combatVfx.spawnImpactSparks(det.x, 1.0, det.z, 0, 'wall');
+      combatVfx.spawnExplosion(det.x, 0, det.z, 4.2);
+      const propDrum = explosiveDrums.find((d) => d.id === 'fr-propane-tank');
+      if (propDrum && !propDrum.blasted) {
+        propDrum.blasted = true;
+        built.setPropBlasted('fr-propane-tank', true);
+      }
       lureSystem.spawnSoundRing(
         det.x,
         0.08,
@@ -2672,6 +2858,7 @@ export function createGameEngine(
           : activeTool === 'loud45'
             ? GUARD_HIT_RADIUS_45
             : GUARD_HIT_RADIUS_9MM,
+        activeTool === 'emp' ? undefined : explosiveDrums,
       );
       const laserMode =
         activeTool === 'emp'
@@ -2892,6 +3079,24 @@ export function createGameEngine(
     }
 
     for (const shot of guardResult.shots) {
+      if (shot.practice) {
+        effectsVisual.spawnTracer(shot);
+        const shooterIdx = guardManager.guards.findIndex((g) => g.id === shot.guardId);
+        const shooter = shooterIdx >= 0 ? guardManager.guards[shooterIdx] : undefined;
+        if (shooterIdx >= 0) guardVisuals[shooterIdx]?.triggerRecoil();
+        const shotYaw =
+          shooter?.yaw ?? Math.atan2(shot.toX - shot.fromX, shot.toZ - shot.fromZ);
+        combatVfx.spawnMuzzleFlash(shot.fromX, shot.fromY, shot.fromZ, shotYaw, true);
+        combatVfx.spawnBrassCasing(
+          shot.fromX,
+          shot.fromY,
+          shot.fromZ,
+          shotYaw,
+          shooter?.y ?? 0,
+        );
+        combatVfx.spawnImpactSparks(shot.toX, shot.toY, shot.toZ, shotYaw, 'wall');
+        continue;
+      }
       if (!shot.melee) {
         audio.playGuardShot();
         effectsVisual.spawnTracer(shot);
@@ -2996,15 +3201,13 @@ export function createGameEngine(
         : null;
 
     const loadoutSnap = loadoutCtrl.getSnapshot();
-    const nearbyMercy =
+    const nearMercyDist =
       playable &&
       !isDragging &&
       !mercyDone &&
       compound.mercyNpc &&
       compound.mercyNpc.floor === player.floor &&
-      Math.hypot(player.x - compound.mercyNpc.x, player.z - compound.mercyNpc.z) <= 2.4
-        ? { id: compound.mercyNpc.id, label: compound.mercyNpc.label }
-        : null;
+      Math.hypot(player.x - compound.mercyNpc.x, player.z - compound.mercyNpc.z) <= 3.0;
     const nearbyTool =
       playable && !isDragging
         ? loadoutCtrl.findInteractableTool(player.x, player.z, player.floor)
@@ -3017,8 +3220,8 @@ export function createGameEngine(
           })
         : null;
 
-    // Trigger Cell 4 dying Ghost whisper & Firing Range no-lighter hint once on proximity
-    if (playable && nearbyMercy && !mercyDialoguePlayed && !dialogueCtrl.isStoryActive() && compound.mercyNpc) {
+    // Trigger Cell 4 dying Ghost whisper on proximity; gate mercy-kill prompt until speech finishes
+    if (nearMercyDist && !mercyDialoguePlayed && !dialogueCtrl.isStoryActive() && compound.mercyNpc) {
       mercyDialoguePlayed = true;
       dialogueCtrl.playAmbient(
         compound.mercyNpc.lines.map((l, i) => ({
@@ -3038,6 +3241,13 @@ export function createGameEngine(
         'mercy-cell-4',
       );
     }
+    if (mercyDialoguePlayed && !mercySpeechFinished && !dialogueCtrl.isAmbientActive()) {
+      mercySpeechFinished = true;
+    }
+    const nearbyMercy =
+      nearMercyDist && mercySpeechFinished && compound.mercyNpc
+        ? { id: compound.mercyNpc.id, label: compound.mercyNpc.label }
+        : null;
     if (
       playable &&
       nearbyBreach &&

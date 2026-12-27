@@ -29,13 +29,16 @@ export interface CheckpointSnapshot {
   searchlights: SearchlightSnapshotEntry[];
   disabledTerminalIds: string[];
   sabotagedBreakerIds: string[];
+  blastedDrumIds?: string[];
   mercyDone: boolean;
+  mercySpeechFinished?: boolean;
   runStats: Omit<RunTelemetry, 'unhiddenBodies'>;
 }
 
 export interface CheckpointManager {
   hasCheckpoint(): boolean;
   capture(snapshot: CheckpointSnapshot): void;
+  patch(mutator: (snap: CheckpointSnapshot) => void): void;
   get(): CheckpointSnapshot | null;
   clear(): void;
 }
@@ -54,6 +57,13 @@ export function createCheckpointManager(): CheckpointManager {
 
     capture(snapshot) {
       saved = cloneSnapshot(snapshot);
+    },
+
+    patch(mutator) {
+      if (!saved) return;
+      const next = cloneSnapshot(saved);
+      mutator(next);
+      saved = next;
     },
 
     get() {

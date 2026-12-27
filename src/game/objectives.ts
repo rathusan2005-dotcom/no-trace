@@ -89,6 +89,7 @@ export interface ObjectiveController {
     playerFloor: FloorLevel,
   ): ObjectiveDef | null;
   pickupObjective(id: string): boolean;
+  markObjectiveSecured(id: string): boolean;
   pickupKey(keyId: string): KeyPickupResult;
   canPickupBriefcase(playerX: number, playerZ: number, playerFloor: FloorLevel): boolean;
   pickupBriefcase(): boolean;
@@ -162,6 +163,7 @@ export function createObjectiveController(compound: CompoundData): ObjectiveCont
   ): ObjectiveDef | null => {
     if (!isOfficeUnlocked()) return null;
     for (const o of objectiveList) {
+      if (o.linkedToolId) continue;
       if (securedObjectiveIds.has(o.id)) continue;
       if (o.floor !== playerFloor) continue;
       const dist = Math.hypot(playerX - o.x, playerZ - o.z);
@@ -328,6 +330,16 @@ export function createObjectiveController(compound: CompoundData): ObjectiveCont
       return true;
     },
 
+    markObjectiveSecured(id: string) {
+      const target = objectiveList.find((o) => o.id === id);
+      if (!target || securedObjectiveIds.has(id)) return false;
+      securedObjectiveIds.add(id);
+      if (getAllObjectivesSecured()) {
+        briefcaseSecured = true;
+      }
+      return true;
+    },
+
     pickupKey(keyId: string): KeyPickupResult {
       const def = (compound.keyPickups ?? []).find((k) => k.id === keyId);
       if (!def || pickedUpKeyIds.has(keyId)) {
@@ -376,7 +388,7 @@ export function createObjectiveController(compound: CompoundData): ObjectiveCont
       if (getAllObjectivesSecured()) return `EXTRACT AT ${extractionLabel}`;
       if (isMultiObjective) {
         const remaining = objectiveList.filter((o) => !securedObjectiveIds.has(o.id));
-        return `INTEL ${securedObjectiveIds.size}/${objectiveList.length} · ${remaining[0].label}`;
+        return `OBJECTIVES ${securedObjectiveIds.size}/${objectiveList.length} · ${remaining[0].label}`;
       }
       if (!isOfficeUnlocked()) return `NEUTRALIZE KEYHOLDER · UNLOCK ${officeLabel}`;
       return `SECURE BRIEFCASE · ${officeLabel}`;

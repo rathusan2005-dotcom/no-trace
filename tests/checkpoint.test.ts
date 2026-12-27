@@ -85,6 +85,20 @@ describe('Checkpoint 1 snapshot manager', () => {
     expect(mgr.get()!.playerHp).toBe(1);
     expect(mgr.get()!.loadout.collectedToolIds).not.toContain('tool-first-aid');
 
+    // Patching updates First-Aid heal/hunched/tool list cleanly without wiping guards/weapons
+    mgr.patch((s) => {
+      s.playerHp = 3;
+      s.hunched = false;
+      if (!s.loadout.collectedToolIds.includes('tool-first-aid')) {
+        s.loadout.collectedToolIds.push('tool-first-aid');
+      }
+    });
+    const patched = mgr.get()!;
+    expect(patched.playerHp).toBe(3);
+    expect(patched.hunched).toBe(false);
+    expect(patched.loadout.collectedToolIds).toContain('tool-first-aid');
+    expect(patched.loadout.hasSilenced9mm).toBe(true);
+
     // Clearing simulates full restart / compound switch
     mgr.clear();
     expect(mgr.hasCheckpoint()).toBe(false);

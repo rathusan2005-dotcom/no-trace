@@ -2,6 +2,22 @@ import * as THREE from 'three';
 import type { CutawayLayer, PropDef, PropKind } from '../types/compound';
 import type { MaterialRegistry } from './materials';
 
+export function isExplosiveDrumProp(
+  p: Pick<PropDef, 'kind' | 'color' | 'explosive'>,
+): boolean {
+  if (p.kind === 'propaneTank') return true;
+  if (p.kind !== 'oilDrum') return false;
+  if (p.explosive === true) return true;
+  if (p.explosive === false) return false;
+  const hex = (p.color || '').replace('#', '');
+  if (hex.length !== 6) return false;
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return false;
+  return r >= 85 && r > g * 1.25 && r > b * 1.25;
+}
+
 export const ALL_PROP_KINDS: readonly PropKind[] = [
   'container',
   'car',
@@ -1091,9 +1107,12 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
     }
 
     case 'oilDrum': {
+      const explosive = isExplosiveDrumProp(p);
       const drumMat = new THREE.MeshStandardMaterial({
-        color: p.color,
-        roughness: 0.58,
+        color: explosive ? (p.explosive ? p.color : '#b52a24') : p.color,
+        emissive: explosive ? 0x3b0b08 : 0x000000,
+        emissiveIntensity: explosive ? 0.25 : 0,
+        roughness: explosive ? 0.45 : 0.58,
         metalness: 0.44,
       });
       const rad = Math.min(p.width, p.depth) * 0.48;
@@ -1103,6 +1122,23 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
       );
       cyl.position.y = p.height / 2;
       reg(cyl, drumMat, 0.7);
+      if (explosive) {
+        const bandMat = new THREE.MeshBasicMaterial({ color: 0xf5c542 });
+        const band = new THREE.Mesh(
+          new THREE.CylinderGeometry(rad + 0.015, rad + 0.015, p.height * 0.14, 12),
+          bandMat,
+        );
+        band.position.y = p.height * 0.56;
+        reg(band, bandMat, 0, 1, false, false);
+
+        const capMat = new THREE.MeshStandardMaterial({ color: 0xe03131, roughness: 0.4, metalness: 0.5 });
+        const cap = new THREE.Mesh(
+          new THREE.CylinderGeometry(rad * 0.22, rad * 0.22, 0.09, 8),
+          capMat,
+        );
+        cap.position.set(rad * 0.35, p.height + 0.04, 0);
+        reg(cap, capMat, 0, 1, false, false);
+      }
       break;
     }
 
@@ -1606,25 +1642,45 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
 
     case 'propaneTank': {
       const tankMat = new THREE.MeshStandardMaterial({
-        color: p.color ?? '#c92a2a',
-        emissive: 0x3b0808,
-        emissiveIntensity: 0.35,
-        roughness: 0.38,
-        metalness: 0.52,
+        color: p.color ?? '#e03131',
+        emissive: 0x6b1010,
+        emissiveIntensity: 0.55,
+        roughness: 0.36,
+        metalness: 0.48,
       });
       const tank = new THREE.Mesh(
-        new THREE.CylinderGeometry(p.width * 0.44, p.width * 0.44, p.height * 0.85, 10),
+        new THREE.CylinderGeometry(p.width * 0.46, p.width * 0.46, p.height * 0.86, 12),
         tankMat,
       );
-      tank.position.y = p.height * 0.42;
+      tank.position.y = p.height * 0.43;
       reg(tank, tankMat, 0.88);
+      const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf5c542 });
+      const stripe = new THREE.Mesh(
+        new THREE.CylinderGeometry(p.width * 0.478, p.width * 0.478, p.height * 0.14, 12),
+        stripeMat,
+      );
+      stripe.position.y = p.height * 0.56;
+      reg(stripe, stripeMat, 0, 1, false, false);
+      const hazardRingMat = new THREE.MeshBasicMaterial({
+        color: 0xff6b2b,
+        transparent: true,
+        opacity: 0.52,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const hazardRing = new THREE.Mesh(
+        new THREE.RingGeometry(p.width * 0.58, p.width * 0.74, 24).rotateX(-Math.PI / 2),
+        hazardRingMat,
+      );
+      hazardRing.position.y = 0.04;
+      group.add(hazardRing);
       const collarMat = new THREE.MeshStandardMaterial({
         color: 0xd9a13a,
         roughness: 0.4,
         metalness: 0.6,
       });
       const collar = new THREE.Mesh(
-        new THREE.CylinderGeometry(p.width * 0.22, p.width * 0.22, p.height * 0.18, 8),
+        new THREE.CylinderGeometry(p.width * 0.24, p.width * 0.24, p.height * 0.18, 8),
         collarMat,
       );
       collar.position.y = p.height * 0.9;

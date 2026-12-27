@@ -186,6 +186,7 @@ export interface PropDef {
   cutawayLayer?: CutawayLayer;
   accentColor?: string;
   noiseMaskRadius?: number;
+  explosive?: boolean;
 }
 
 export interface LightDef {
@@ -238,6 +239,7 @@ export interface GuardSpawnDef {
   keyholderCandidate?: boolean;
   unarmed?: boolean;
   dropsWeapon?: boolean;
+  firingRangeTarget?: { x: number; z: number };
 }
 
 export interface CameraDef {
@@ -314,6 +316,7 @@ export interface ObjectiveDef {
   x: number;
   z: number;
   floor: FloorLevel;
+  linkedToolId?: string;
 }
 
 export interface ExtractionDef {

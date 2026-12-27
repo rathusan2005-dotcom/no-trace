@@ -28,7 +28,17 @@ export interface ShootableCamera {
   state: 'Active' | 'Suspicious' | 'Alarm' | 'Looped' | 'Broken' | 'Disabled';
 }
 
-export type AimHitKind = 'none' | 'cover' | 'guard' | 'camera';
+export interface ShootableDrum {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  floor: FloorLevel;
+  blasted: boolean;
+  radius?: number;
+}
+
+export type AimHitKind = 'none' | 'cover' | 'guard' | 'camera' | 'drum';
 
 export interface AimLaserResult {
   fromX: number;
@@ -66,6 +76,7 @@ export interface CombatController {
     shotNoiseRadius?: number,
     guardHitRadius?: number,
     cooldownOverride?: number,
+    drums?: readonly ShootableDrum[],
   ): PistolFireResult;
 }
 
@@ -109,6 +120,7 @@ export function computeAimLaser(
   cameras: readonly ShootableCamera[],
   maxRange = PISTOL_MAX_RANGE,
   guardHitRadius = GUARD_HIT_RADIUS_9MM,
+  drums?: readonly ShootableDrum[],
 ): AimLaserResult {
   const dx = Math.sin(yaw);
   const dz = Math.cos(yaw);
@@ -190,6 +202,44 @@ export function computeAimLaser(
     }
   }
 
+  if (drums && drums.length > 0) {
+    for (const drum of drums) {
+      if (drum.blasted || drum.floor !== floor) continue;
+      const dRad = drum.radius ?? 0.52;
+      const t = raycastCircle2D(
+        originX,
+        originZ,
+        dx,
+        dz,
+        Math.min(maxRange, bestDist + 0.25),
+        drum.x,
+        drum.z,
+        dRad,
+      );
+      if (t !== null && t <= bestDist + 0.25) {
+        const hitOwnCollider = hitKind === 'cover' && targetId === `prop-${drum.id}`;
+        const blockedBefore =
+          !hitOwnCollider &&
+          castSightRay(
+            originX,
+            originZ,
+            dx,
+            dz,
+            Math.max(0, t - dRad - 0.08),
+            colliders,
+            floor,
+            coverMode,
+          ).hit;
+        if (!blockedBefore && (hitOwnCollider || t < bestDist + 0.25)) {
+          bestDist = t;
+          hitKind = 'drum';
+          targetId = drum.id;
+          hitY = drum.y + 0.65;
+        }
+      }
+    }
+  }
+
   const endDist = Math.max(muzzleOffset, bestDist);
   return {
     fromX,
@@ -236,6 +286,7 @@ export function createCombatController(): CombatController {
       shotNoiseRadius = PISTOL_SHOT_NOISE_RADIUS,
       guardHitRadius = GUARD_HIT_RADIUS_9MM,
       cooldownOverride = PISTOL_COOLDOWN_SEC,
+      drums?: readonly ShootableDrum[],
     ): PistolFireResult {
       const laser = computeAimLaser(
         originX,
@@ -249,6 +300,7 @@ export function createCombatController(): CombatController {
         cameras,
         maxRange,
         guardHitRadius,
+        drums,
       );
 
       if (cooldown > 0) {

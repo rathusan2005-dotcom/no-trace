@@ -3,6 +3,7 @@ import saltgateRaw from '../src/compounds/saltgate-annex.json';
 import { extractCompoundColliders, resolveCircleAABBs } from '../src/game/collision';
 import { createGuardManager } from '../src/game/guards';
 import { buildCompoundNavGrids, buildFloorNavGrid } from '../src/game/navGrid';
+import { createObjectiveController } from '../src/game/objectives';
 import { createSearchlightManager } from '../src/game/searchlights';
 import { computeVisionConeSamples } from '../src/game/visibility';
 import type { CompoundData } from '../src/types/compound';
@@ -56,11 +57,35 @@ describe('saltgate-annex.json integrity, reachability & gameplay invariants', ()
     expect(compound.overheardDialogues?.length).toBeGreaterThanOrEqual(2);
     expect(compound.searchlights?.length).toBe(2);
     expect(compound.acousticMaskZones?.length).toBe(1);
-    expect(compound.objectives?.map((o) => o.id).sort()).toEqual(['obj-dockyard', 'obj-erased']);
+    expect(compound.objectives?.map((o) => o.id).sort()).toEqual([
+      'obj-dockyard',
+      'obj-erased',
+      'obj-signature-9mm',
+    ]);
     expect(compound.mercyNpc).toBeDefined();
     expect(compound.checkpoint?.triggerToolId).toBe('tool-signature-9mm');
     expect(compound.tools?.length).toBe(7);
     expect(compound.breaches?.length).toBe(3);
+
+    // Every breaker lightId must exist in compound.lights
+    const lightIds = new Set(compound.lights.map((l) => l.id));
+    for (const brk of compound.breakers ?? []) {
+      for (const lid of brk.lightIds) {
+        expect(lightIds.has(lid), `breaker ${brk.id} references missing light ${lid}`).toBe(true);
+      }
+    }
+
+    // Two live Firing Range guards practicing on targets
+    const shooters = compound.guards.filter((g) => g.firingRangeTarget !== undefined);
+    expect(shooters.length).toBe(2);
+
+    // Snowcat extraction requires all 3 objectives (including Signature 9MM)
+    const objCtrl = createObjectiveController(compound);
+    objCtrl.markObjectiveSecured('obj-dockyard');
+    objCtrl.markObjectiveSecured('obj-erased');
+    expect(objCtrl.checkExtraction(-3.2, -36.2, 0)).toBe(false);
+    objCtrl.markObjectiveSecured('obj-signature-9mm');
+    expect(objCtrl.checkExtraction(-3.2, -36.2, 0)).toBe(true);
 
     // 3 unarmed Zone 1 orderlies (dropsWeapon: false) + at least 1 Radio Officer
     const unarmed = compound.guards.filter((g) => g.unarmed && g.dropsWeapon === false);
@@ -137,6 +162,7 @@ describe('saltgate-annex.json integrity, reachability & gameplay invariants', ()
     const sl = createSearchlightManager(compound, cols);
     const sp = compound.spawn;
 
+    let practiceShotsSeen = 0;
     for (let i = 0; i < 80; i++) {
       const gRes = gm.update(0.05, {
         x: sp.x,
@@ -147,6 +173,8 @@ describe('saltgate-annex.json integrity, reachability & gameplay invariants', ()
         moving: false,
         alive: true,
       });
+      const hostileShots = gRes.shots.filter((s) => !s.practice);
+      practiceShotsSeen += gRes.shots.filter((s) => s.practice).length;
       const sRes = sl.update(0.05, {
         x: sp.x,
         z: sp.z,
@@ -154,7 +182,7 @@ describe('saltgate-annex.json integrity, reachability & gameplay invariants', ()
         alive: true,
         crouched: false,
       });
-      if (gRes.anySpotted || gRes.shots.length > 0 || sRes.highestDetection > 0) {
+      if (gRes.anySpotted || hostileShots.length > 0 || sRes.highestDetection > 0) {
         const who = gm.guards
           .filter((g) => g.canSeePlayer || g.state !== 'Patrol')
           .map((g) => `${g.id}(${g.x.toFixed(1)},${g.z.toFixed(1)},${g.state})`);
@@ -163,6 +191,7 @@ describe('saltgate-annex.json integrity, reachability & gameplay invariants', ()
         );
       }
     }
+    expect(practiceShotsSeen).toBeGreaterThanOrEqual(1);
   });
 
   it('keeps both Gatehouse Overpass stair landings open on Floor 1 and lets player reach term-gatehouse', () => {

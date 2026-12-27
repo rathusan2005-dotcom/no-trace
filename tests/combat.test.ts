@@ -261,4 +261,54 @@ describe('Silenced pistol combat, aim laser & E silent takedowns', () => {
     const shortHit = computeAimLaser(0, 0, 0, 0, 0, false, [], gm.guards, [], PISTOL_MAX_RANGE);
     expect(shortHit.hitKind).toBe('none');
   });
+
+  it('targets and fires at solid explosive fuel drums instead of registering generic cover', () => {
+    const drumCollider = {
+      id: 'prop-fuel-drum-1',
+      minX: -0.45,
+      maxX: 0.45,
+      minZ: 5.55,
+      maxZ: 6.45,
+      floor: 0 as const,
+      height: 1.08,
+      active: true,
+    };
+    const drums = [
+      { id: 'fuel-drum-1', x: 0, y: 0, z: 6, floor: 0 as const, blasted: false, radius: 0.52 },
+    ];
+    const laser = computeAimLaser(
+      0,
+      0,
+      0,
+      0,
+      0,
+      false,
+      [drumCollider],
+      [],
+      [],
+      PISTOL_MAX_RANGE,
+      GUARD_HIT_RADIUS_9MM,
+      drums,
+    );
+    expect(laser.hitKind).toBe('drum');
+    expect(laser.targetId).toBe('fuel-drum-1');
+
+    // Blasted drum is ignored cleanly
+    drums[0].blasted = true;
+    const afterBlast = computeAimLaser(
+      0,
+      0,
+      0,
+      0,
+      0,
+      false,
+      [],
+      [],
+      [],
+      PISTOL_MAX_RANGE,
+      GUARD_HIT_RADIUS_9MM,
+      drums,
+    );
+    expect(afterBlast.hitKind).toBe('none');
+  });
 });

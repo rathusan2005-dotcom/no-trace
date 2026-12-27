@@ -125,6 +125,7 @@ export interface GuardShotEvent {
   hitPlayer: boolean;
   noiseRadius: number;
   melee?: boolean;
+  practice?: boolean;
 }
 
 export interface GuardStepResult {
@@ -181,6 +182,8 @@ export interface GuardRuntime {
   lastPathGoal: (Vec2 & { floor: FloorLevel }) | null;
   discoveredEvidenceIds: Set<string>;
   footprintCooldown: number;
+  firingRangeTarget?: Vec2;
+  rangePracticeTimer: number;
   // Radio Officer state
   radioCheckInInterval: number;
   radioCheckInTimer: number;
@@ -201,6 +204,8 @@ export interface GuardSnapshotEntry {
   yaw: number;
   state: EscalationState;
   awareness: number;
+  waypointIndex?: number;
+  discoveredEvidenceIds?: string[];
 }
 
 export interface GuardManager {
@@ -369,6 +374,8 @@ function createGuardFromDef(
     lastPathGoal: null,
     discoveredEvidenceIds: new Set<string>(),
     footprintCooldown: 0,
+    firingRangeTarget: def.firingRangeTarget ? { ...def.firingRangeTarget } : undefined,
+    rangePracticeTimer: def.firingRangeTarget ? 0.6 + rng() * 1.1 : 0,
     radioCheckInInterval,
     radioCheckInTimer: role === 'radio' ? radioCheckInInterval * radioStagger : 0,
     radioTransmitPulse: 0,
@@ -1101,8 +1108,33 @@ export function createGuardManager(
         } else {
           if (g.waitTimer > 0) {
             g.waitTimer = Math.max(0, g.waitTimer - safeDt);
-            const scanYaw = g.sweepBaseYaw + Math.sin(g.waitTimer * 1.9) * 0.36;
-            g.yaw = moveTowardsAngle(g.yaw, scanYaw, 3.0 * safeDt);
+            if (g.firingRangeTarget) {
+              const aimYaw = Math.atan2(
+                g.firingRangeTarget.x - g.x,
+                g.firingRangeTarget.z - g.z,
+              );
+              g.yaw = moveTowardsAngle(g.yaw, aimYaw, 5.2 * safeDt);
+              g.rangePracticeTimer -= safeDt;
+              if (g.rangePracticeTimer <= 0) {
+                g.rangePracticeTimer = 1.3 + Math.random() * 0.8;
+                shots.push({
+                  guardId: g.id,
+                  fromX: g.x + Math.sin(g.yaw) * 0.48,
+                  fromY: g.y + 1.12,
+                  fromZ: g.z + Math.cos(g.yaw) * 0.48,
+                  toX: g.firingRangeTarget.x + (Math.random() - 0.5) * 0.25,
+                  toY: g.y + 1.0 + (Math.random() - 0.5) * 0.25,
+                  toZ: g.firingRangeTarget.z,
+                  floor: g.floor,
+                  hitPlayer: false,
+                  noiseRadius: 0,
+                  practice: true,
+                });
+              }
+            } else {
+              const scanYaw = g.sweepBaseYaw + Math.sin(g.waitTimer * 1.9) * 0.36;
+              g.yaw = moveTowardsAngle(g.yaw, scanYaw, 3.0 * safeDt);
+            }
           } else {
             const targetWp = { ...g.waypoints[g.waypointIndex], floor: g.homeFloor };
             if (g.path.length === 0) {
@@ -1376,6 +1408,8 @@ export function createGuardManager(
         yaw: g.yaw,
         state: g.state,
         awareness: g.awareness,
+        waypointIndex: g.waypointIndex,
+        discoveredEvidenceIds: Array.from(g.discoveredEvidenceIds),
       }));
     },
     restoreSnapshot(snap: readonly GuardSnapshotEntry[]) {
@@ -1392,11 +1426,36 @@ export function createGuardManager(
         g.yaw = s.yaw;
         g.state = s.state;
         g.awareness = s.awareness;
+        if (s.waypointIndex !== undefined) {
+          g.waypointIndex = s.waypointIndex;
+        }
+        g.discoveredEvidenceIds.clear();
+        if (s.discoveredEvidenceIds) {
+          for (const eid of s.discoveredEvidenceIds) g.discoveredEvidenceIds.add(eid);
+        }
         g.path = [];
+        g.lastPathGoal = null;
         g.canSeePlayer = false;
         g.aimProgress = 0;
         g.aimTarget = null;
         g.shotTimer = 0;
+        g.waitTimer = 0;
+        g.stateTimer = 0;
+        g.investigateTarget = null;
+        g.lastKnownPos = null;
+        g.alertTimer = 0;
+        g.hasFiredFirstShot = false;
+        g.hitStaggerTimer = 0;
+        g.stuckTimer = 0;
+        g.stuckRepaths = 0;
+        g.repathCooldown = 0;
+        g.footprintCooldown = 0;
+        g.radioTransmitPulse = 0;
+        g.radioMissedReported = false;
+        g.radioAlertCalled = false;
+        g.onRamp = false;
+        g.stuckAnchor = { x: s.x, z: s.z };
+        g.lastAlivePos = { x: s.x, z: s.z, floor: s.floor };
       }
     },
     setKeyholder,
