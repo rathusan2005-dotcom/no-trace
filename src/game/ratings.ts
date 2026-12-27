@@ -131,6 +131,8 @@ export interface RunStatsTracker {
   recordGlobalAlarmTriggered(): void;
   recordEvidenceDiscovered(count?: number): void;
   recordShotFired(): void;
+  getSnapshot(): Omit<RunTelemetry, 'unhiddenBodies'>;
+  restoreSnapshot(snap: Omit<RunTelemetry, 'unhiddenBodies'>): void;
   summarize(unhiddenBodies: number): RunSummary;
   reset(): void;
 }
@@ -187,6 +189,32 @@ export function createRunStatsTracker(): RunStatsTracker {
 
     recordShotFired() {
       shotsFired += 1;
+    },
+
+    getSnapshot() {
+      return {
+        elapsedSeconds,
+        guardsNeutralized,
+        bodiesHidden,
+        camerasDestroyed,
+        camerasDisabledViaTerminal,
+        alertsTriggered,
+        globalAlarmsTriggered,
+        evidenceDiscovered,
+        shotsFired,
+      };
+    },
+
+    restoreSnapshot(snap) {
+      elapsedSeconds = snap.elapsedSeconds;
+      guardsNeutralized = snap.guardsNeutralized;
+      bodiesHidden = snap.bodiesHidden;
+      camerasDestroyed = snap.camerasDestroyed;
+      camerasDisabledViaTerminal = snap.camerasDisabledViaTerminal;
+      alertsTriggered = snap.alertsTriggered;
+      globalAlarmsTriggered = snap.globalAlarmsTriggered;
+      evidenceDiscovered = snap.evidenceDiscovered;
+      shotsFired = snap.shotsFired;
     },
 
     summarize(unhiddenBodies: number) {
