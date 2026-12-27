@@ -7,8 +7,10 @@ import type {
   KeyPickupDef,
   LockedDoorDef,
   LoreItemDef,
+  ObjectiveDef,
   SuppressorPickupDef,
   TerminalLinkDef,
+  ToolPickupDef,
 } from '../types/compound';
 import type { BodyRuntime } from './bodies';
 import type { GuardRuntime } from './guards';
@@ -22,6 +24,9 @@ export type InteractActionKind =
   | 'hideBody'
   | 'dropBody'
   | 'takedown'
+  | 'mercy'
+  | 'pickupTool'
+  | 'breachFence'
   | 'pickupBriefcase'
   | 'disableTerminal'
   | 'pickupKey'
@@ -50,21 +55,40 @@ export interface KeyPickupResult {
   label: string;
 }
 
+export interface ObjectiveSnapshot {
+  keyholderGuardId: string | null;
+  briefcaseSecured: boolean;
+  securedObjectiveIds: string[];
+  extracted: boolean;
+  unlockedDoorIds: string[];
+  pickedUpKeyIds: string[];
+}
+
 export interface ObjectiveController {
   readonly keyholderGuardId: string | null;
   readonly officeUnlocked: boolean;
   readonly briefcaseSecured: boolean;
+  readonly allObjectivesSecured: boolean;
+  readonly securedObjectiveIds: readonly string[];
   readonly extracted: boolean;
   reset(guards: readonly GuardRuntime[], rng?: () => number): string | null;
   onGuardNeutralized(guardId: string): KeyholderUnlockEvent;
   isDoorUnlocked(doorId: string): boolean;
   unlockDoors(doorIds: readonly string[]): string[];
   isKeyPickedUp(keyId: string): boolean;
+  isObjectiveSecured(id: string): boolean;
+  getObjectives(): readonly ObjectiveDef[];
   findInteractableKeyPickup(
     playerX: number,
     playerZ: number,
     playerFloor: FloorLevel,
   ): KeyPickupDef | null;
+  findInteractableObjective(
+    playerX: number,
+    playerZ: number,
+    playerFloor: FloorLevel,
+  ): ObjectiveDef | null;
+  pickupObjective(id: string): boolean;
   pickupKey(keyId: string): KeyPickupResult;
   canPickupBriefcase(playerX: number, playerZ: number, playerFloor: FloorLevel): boolean;
   pickupBriefcase(): boolean;
@@ -77,6 +101,8 @@ export interface ObjectiveController {
   ): TerminalLinkDef | null;
   checkExtraction(playerX: number, playerZ: number, playerFloor: FloorLevel): boolean;
   getObjectiveBanner(): string;
+  getSnapshot(): ObjectiveSnapshot;
+  restoreSnapshot(snap: ObjectiveSnapshot): void;
   resolveInteractPrompt(ctx: {
     playerX: number;
     playerZ: number;
@@ -85,6 +111,9 @@ export interface ObjectiveController {
     availableHidingSpot: HidingSpotDef | null;
     takedownTarget: GuardRuntime | null;
     draggableBody: BodyRuntime | null;
+    nearbyMercy?: { id: string; label: string } | null;
+    nearbyTool?: ToolPickupDef | null;
+    nearbyBreach?: { id: string; label: string; actionable: boolean } | null;
     nearbyAmmoBox?: AmmoBoxDef | null;
     nearbySuppressor?: SuppressorPickupDef | null;
     interactableBreaker?: BreakerDef | null;
@@ -99,6 +128,21 @@ export function createObjectiveController(compound: CompoundData): ObjectiveCont
   let extracted = false;
   const unlockedDoorIds = new Set<string>();
   const pickedUpKeyIds = new Set<string>();
+  const securedObjectiveIds = new Set<string>();
+
+  const objectiveList: ObjectiveDef[] =
+    compound.objectives && compound.objectives.length > 0
+      ? compound.objectives
+      : compound.objective
+        ? [compound.objective]
+        : [];
+
+  const isMultiObjective = Boolean(compound.objectives && compound.objectives.length > 0);
+
+  const getAllObjectivesSecured = (): boolean => {
+    if (objectiveList.length === 0) return briefcaseSecured;
+    return objectiveList.every((o) => securedObjectiveIds.has(o.id));
+  };
 
   const getKeyholderDoors = (): LockedDoorDef[] =>
     (compound.lockedDoors ?? []).filter(
@@ -111,19 +155,28 @@ export function createObjectiveController(compound: CompoundData): ObjectiveCont
     return khDoors.every((d) => unlockedDoorIds.has(d.id));
   };
 
+  const findInteractableObjective = (
+    playerX: number,
+    playerZ: number,
+    playerFloor: FloorLevel,
+  ): ObjectiveDef | null => {
+    if (!isOfficeUnlocked()) return null;
+    for (const o of objectiveList) {
+      if (securedObjectiveIds.has(o.id)) continue;
+      if (o.floor !== playerFloor) continue;
+      const dist = Math.hypot(playerX - o.x, playerZ - o.z);
+      if (dist <= BRIEFCASE_INTERACT_RANGE) return o;
+    }
+    return null;
+  };
+
   const canPickupBriefcase = (
     playerX: number,
     playerZ: number,
     playerFloor: FloorLevel,
   ): boolean => {
-    if (briefcaseSecured || !compound.objective) return false;
-    if (!isOfficeUnlocked()) return false;
-    if (playerFloor !== compound.objective.floor) return false;
-    const dist = Math.hypot(
-      playerX - compound.objective.x,
-      playerZ - compound.objective.z,
-    );
-    return dist <= BRIEFCASE_INTERACT_RANGE;
+    if (briefcaseSecured && !isMultiObjective) return false;
+    return findInteractableObjective(playerX, playerZ, playerFloor) !== null;
   };
 
   const findNearbyLockedDoor = (
@@ -196,6 +249,14 @@ export function createObjectiveController(compound: CompoundData): ObjectiveCont
       return briefcaseSecured;
     },
 
+    get allObjectivesSecured() {
+      return getAllObjectivesSecured();
+    },
+
+    get securedObjectiveIds() {
+      return Array.from(securedObjectiveIds);
+    },
+
     get extracted() {
       return extracted;
     },
@@ -205,6 +266,7 @@ export function createObjectiveController(compound: CompoundData): ObjectiveCont
       extracted = false;
       unlockedDoorIds.clear();
       pickedUpKeyIds.clear();
+      securedObjectiveIds.clear();
 
       const khDoors = getKeyholderDoors();
       if (khDoors.length === 0 || guards.length === 0) {
@@ -244,7 +306,27 @@ export function createObjectiveController(compound: CompoundData): ObjectiveCont
       return pickedUpKeyIds.has(keyId);
     },
 
+    isObjectiveSecured(id: string) {
+      return securedObjectiveIds.has(id);
+    },
+
+    getObjectives() {
+      return objectiveList;
+    },
+
     findInteractableKeyPickup,
+    findInteractableObjective,
+
+    pickupObjective(id: string) {
+      if (!isOfficeUnlocked()) return false;
+      const target = objectiveList.find((o) => o.id === id);
+      if (!target || securedObjectiveIds.has(id)) return false;
+      securedObjectiveIds.add(id);
+      if (getAllObjectivesSecured()) {
+        briefcaseSecured = true;
+      }
+      return true;
+    },
 
     pickupKey(keyId: string): KeyPickupResult {
       const def = (compound.keyPickups ?? []).find((k) => k.id === keyId);
@@ -263,8 +345,12 @@ export function createObjectiveController(compound: CompoundData): ObjectiveCont
     canPickupBriefcase,
 
     pickupBriefcase() {
-      if (briefcaseSecured || !compound.objective || !isOfficeUnlocked()) return false;
-      briefcaseSecured = true;
+      if (!compound.objective || !isOfficeUnlocked()) return false;
+      if (securedObjectiveIds.has(compound.objective.id)) return false;
+      securedObjectiveIds.add(compound.objective.id);
+      if (getAllObjectivesSecured()) {
+        briefcaseSecured = true;
+      }
       return true;
     },
 
@@ -272,7 +358,7 @@ export function createObjectiveController(compound: CompoundData): ObjectiveCont
     findInteractableTerminal,
 
     checkExtraction(playerX: number, playerZ: number, playerFloor: FloorLevel) {
-      if (!briefcaseSecured || extracted || !compound.extraction) return false;
+      if (!getAllObjectivesSecured() || extracted || !compound.extraction) return false;
       if (playerFloor !== 0) return false;
       const dist = Math.hypot(
         playerX - compound.extraction.x,
@@ -287,9 +373,36 @@ export function createObjectiveController(compound: CompoundData): ObjectiveCont
 
     getObjectiveBanner() {
       if (extracted) return 'INFILTRATION COMPLETE';
-      if (briefcaseSecured) return `EXTRACT AT ${extractionLabel}`;
+      if (getAllObjectivesSecured()) return `EXTRACT AT ${extractionLabel}`;
+      if (isMultiObjective) {
+        const remaining = objectiveList.filter((o) => !securedObjectiveIds.has(o.id));
+        return `INTEL ${securedObjectiveIds.size}/${objectiveList.length} · ${remaining[0].label}`;
+      }
       if (!isOfficeUnlocked()) return `NEUTRALIZE KEYHOLDER · UNLOCK ${officeLabel}`;
       return `SECURE BRIEFCASE · ${officeLabel}`;
+    },
+
+    getSnapshot(): ObjectiveSnapshot {
+      return {
+        keyholderGuardId,
+        briefcaseSecured,
+        securedObjectiveIds: Array.from(securedObjectiveIds),
+        extracted,
+        unlockedDoorIds: Array.from(unlockedDoorIds),
+        pickedUpKeyIds: Array.from(pickedUpKeyIds),
+      };
+    },
+
+    restoreSnapshot(snap: ObjectiveSnapshot) {
+      keyholderGuardId = snap.keyholderGuardId;
+      briefcaseSecured = snap.briefcaseSecured;
+      extracted = snap.extracted;
+      securedObjectiveIds.clear();
+      for (const id of snap.securedObjectiveIds) securedObjectiveIds.add(id);
+      unlockedDoorIds.clear();
+      for (const id of snap.unlockedDoorIds) unlockedDoorIds.add(id);
+      pickedUpKeyIds.clear();
+      for (const id of snap.pickedUpKeyIds) pickedUpKeyIds.add(id);
     },
 
     resolveInteractPrompt(ctx): InteractPrompt | null {
@@ -321,12 +434,49 @@ export function createObjectiveController(compound: CompoundData): ObjectiveCont
         };
       }
 
-      // 3. Primary Objective Briefcase
-      if (canPickupBriefcase(ctx.playerX, ctx.playerZ, ctx.playerFloor) && compound.objective) {
+      // 2a. Mercy interaction (Cell 4 dying former Ghost — quiet, non-violent)
+      if (ctx.nearbyMercy) {
+        return {
+          kind: 'mercy',
+          label: ctx.nearbyMercy.label.toUpperCase(),
+          targetId: ctx.nearbyMercy.id,
+          actionable: true,
+        };
+      }
+
+      // 2b. Tool / Weapon / First-Aid pickups
+      if (ctx.nearbyTool) {
+        return {
+          kind: 'pickupTool',
+          label: `TAKE ${ctx.nearbyTool.label.toUpperCase()}`,
+          targetId: ctx.nearbyTool.id,
+          actionable: true,
+        };
+      }
+
+      // 2c. Fence breaches (Wire Cutters / Propane Tank)
+      if (ctx.nearbyBreach && ctx.nearbyBreach.actionable) {
+        return {
+          kind: 'breachFence',
+          label: ctx.nearbyBreach.label,
+          targetId: ctx.nearbyBreach.id,
+          actionable: true,
+        };
+      }
+
+      // 3. Primary Objective(s)
+      const nearbyObj = findInteractableObjective(
+        ctx.playerX,
+        ctx.playerZ,
+        ctx.playerFloor,
+      );
+      if (nearbyObj) {
         return {
           kind: 'pickupBriefcase',
-          label: 'TAKE BRIEFCASE',
-          targetId: compound.objective.id,
+          label: isMultiObjective
+            ? `TAKE ${nearbyObj.label.toUpperCase()}`
+            : 'TAKE BRIEFCASE',
+          targetId: nearbyObj.id,
           actionable: true,
         };
       }
@@ -413,7 +563,16 @@ export function createObjectiveController(compound: CompoundData): ObjectiveCont
         };
       }
 
-      // 7. Informative locked door hint
+      // 7. Non-actionable breach hint or locked door hint
+      if (ctx.nearbyBreach && !ctx.nearbyBreach.actionable) {
+        return {
+          kind: 'breachFence',
+          label: ctx.nearbyBreach.label,
+          targetId: ctx.nearbyBreach.id,
+          actionable: false,
+        };
+      }
+
       const lockedDoor = findNearbyLockedDoor(ctx.playerX, ctx.playerZ, ctx.playerFloor);
       if (lockedDoor) {
         return {

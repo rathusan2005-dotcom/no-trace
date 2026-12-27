@@ -212,4 +212,79 @@ describe('Keyholder, locked 2F office, briefcase & extraction objectives', () =>
     obj.pickupBriefcase();
     expect(obj.getObjectiveBanner()).toContain('HARBOR PIER');
   });
+
+  it('requires all listed objectives[] before extraction unlocks and prioritizes mercy, tool, and breach prompts', () => {
+    const multiObj: CompoundData = {
+      ...dockyard,
+      lockedDoors: [],
+      objective: null,
+      objectives: [
+        { id: 'obj-erased', label: 'ERASED FILE', x: 5, z: 0, floor: 0 },
+        { id: 'obj-dockyard', label: 'DOCKYARD TRANSFER', x: 10, z: 0, floor: 0 },
+      ],
+      extraction: { x: 0, z: -10, radius: 3 },
+      extractionLabel: 'SNOWCAT · RIDGE',
+    };
+
+    const gm = createGuardManager(multiObj);
+    const obj = createObjectiveController(multiObj);
+    expect(obj.reset(gm.guards)).toBeNull();
+    expect(obj.officeUnlocked).toBe(true);
+    expect(obj.allObjectivesSecured).toBe(false);
+
+    // First objective alone does NOT unlock extraction
+    expect(obj.findInteractableObjective(5, 0, 0)?.id).toBe('obj-erased');
+    expect(obj.pickupObjective('obj-erased')).toBe(true);
+    expect(obj.allObjectivesSecured).toBe(false);
+    expect(obj.checkExtraction(0, -10, 0)).toBe(false);
+
+    // Second objective completes set and unlocks extraction
+    expect(obj.pickupObjective('obj-dockyard')).toBe(true);
+    expect(obj.allObjectivesSecured).toBe(true);
+    expect(obj.getObjectiveBanner()).toContain('SNOWCAT');
+    expect(obj.checkExtraction(0, -10, 0)).toBe(true);
+
+    // Prompt priority: takedown > mercy > pickupTool > breachFence > pickupBriefcase
+    const mercyPrompt = obj.resolveInteractPrompt({
+      playerX: 0,
+      playerZ: 0,
+      playerFloor: 0,
+      draggedBodyId: null,
+      availableHidingSpot: null,
+      takedownTarget: null,
+      draggableBody: null,
+      nearbyMercy: { id: 'mercy-1', label: 'Mercy' },
+      nearbyTool: { id: 't1', kind: 'wireCutters', label: 'Wire Cutters', x: 0, z: 0, floor: 0 },
+      nearbyBreach: { id: 'b1', label: 'CUT FENCE', actionable: true },
+      isTerminalDisabled: () => false,
+    });
+    expect(mercyPrompt?.kind).toBe('mercy');
+
+    const toolPrompt = obj.resolveInteractPrompt({
+      playerX: 0,
+      playerZ: 0,
+      playerFloor: 0,
+      draggedBodyId: null,
+      availableHidingSpot: null,
+      takedownTarget: null,
+      draggableBody: null,
+      nearbyTool: { id: 't1', kind: 'wireCutters', label: 'Wire Cutters', x: 0, z: 0, floor: 0 },
+      nearbyBreach: { id: 'b1', label: 'CUT FENCE', actionable: true },
+      isTerminalDisabled: () => false,
+    });
+    expect(toolPrompt?.kind).toBe('pickupTool');
+
+    const breachPrompt = obj.resolveInteractPrompt({
+      playerX: 0,
+      playerZ: 0,
+      playerFloor: 0,
+      draggedBodyId: null,
+      availableHidingSpot: null,
+      takedownTarget: null,
+      draggableBody: null,
+      nearbyBreach: { id: 'b1', label: 'CUT FENCE', actionable: true },
+      isTerminalDisabled: () => false,
+    });
+    expect(breachPrompt?.kind).toBe('breachFence');
+  });
 });
