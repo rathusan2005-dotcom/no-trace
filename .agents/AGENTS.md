@@ -21,3 +21,8 @@ A 2.5D tactical stealth game set in tight, modern guarded compounds where the hi
 ## Docs
 - Domain vocabulary: `GLOSSARY.md`
 - Key decisions: `docs/adr/0001-*.md`, `0002-*.md`, `0003-*.md`
+
+## Changelog & Folio Auto-Sync
+- Format every entry in `.agents/CHANGELOG.md` strictly as:
+  `### 🕵️ No Trace vX.Y.Z — Title — *YYYY-MM-DD*` or `### 🕵️ No Trace vX.Y.Z BETA N — Title — *YYYY-MM-DD*` (integer `N` only; no trailing tags after the date).
+- Whenever a release or beta updates `.agents/CHANGELOG.md`, run `cd ~/Documents/GitHub/folio && npm run publish:journal` so the entry syncs into Folio and deploys to Vercel.
