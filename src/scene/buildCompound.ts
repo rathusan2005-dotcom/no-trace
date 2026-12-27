@@ -259,19 +259,40 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   };
 
   // --- GROUND & DATA-DRIVEN GROUND ZONES ---
-  const groundW = compound.bounds.maxX - compound.bounds.minX + 26;
-  const groundD = compound.bounds.maxZ - compound.bounds.minZ + 26;
+  const boundsW = compound.bounds.maxX - compound.bounds.minX;
+  const boundsD = compound.bounds.maxZ - compound.bounds.minZ;
+  const outerGroundW = boundsW + 32;
+  const outerGroundD = boundsD + 32;
   const centerX = (compound.bounds.minX + compound.bounds.maxX) / 2;
   const centerZ = (compound.bounds.minZ + compound.bounds.maxZ) / 2;
 
+  // Darker perimeter surround outside the playable compound bounds
+  const outerMat = materials.createSurfaceMaterial('asphaltWet', {
+    color: 0x465868,
+    repeatX: 11,
+    repeatY: 10,
+    roughness: 1.0,
+    metalness: 0.12,
+  });
+  const outerGround = new THREE.Mesh(
+    new THREE.PlaneGeometry(outerGroundW, outerGroundD),
+    outerMat,
+  );
+  outerGround.name = 'ground-exterior-surround';
+  outerGround.rotation.x = -Math.PI / 2;
+  outerGround.position.set(centerX, -0.008, centerZ);
+  outerGround.receiveShadow = true;
+  root.add(outerGround);
+
+  // Playable compound ground slightly darker (~5%) than before
   const groundMat = materials.createSurfaceMaterial('asphaltWet', {
-    color: 0xb6c8d4,
+    color: 0xa8bac8,
     repeatX: 9,
     repeatY: 8,
     roughness: 1.0,
     metalness: 0.16,
   });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(groundW, groundD), groundMat);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(boundsW, boundsD), groundMat);
   ground.name = 'ground-asphalt';
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(centerX, 0, centerZ);
@@ -651,10 +672,10 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
 
   // --- NOIR LIGHTING RIG (04, 05, 06, 07, 08 INSPO) ---
   // Restrained deep slate-teal fill so warm sodium/crimson/candle pools carve dramatic silhouettes
-  const hemi = new THREE.HemisphereLight(0x4b84a4, 0x152734, 0.58);
+  const hemi = new THREE.HemisphereLight(0x4b84a4, 0x152734, 0.68);
   root.add(hemi);
 
-  const moonKey = new THREE.DirectionalLight(0x84b8da, 0.62);
+  const moonKey = new THREE.DirectionalLight(0x84b8da, 0.7);
   const halfSpan =
     Math.max(
       compound.bounds.maxX - compound.bounds.minX,

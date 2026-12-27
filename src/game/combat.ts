@@ -8,6 +8,10 @@ export const PISTOL_SHOT_NOISE_RADIUS = 4.2;
 export const PISTOL_IMPACT_NOISE_RADIUS = 2.5;
 export const TAKEDOWN_RANGE = 1.55;
 
+export const EMP_DART_MAX_RANGE = 16.0;
+export const EMP_DART_COOLDOWN_SEC = 0.45;
+export const EMP_SHOT_NOISE_RADIUS = 1.6;
+
 const GUARD_HIT_RADIUS = 0.45;
 const CAMERA_HIT_RADIUS = 0.55;
 
@@ -17,7 +21,7 @@ export interface ShootableCamera {
   y: number;
   z: number;
   floor: FloorLevel;
-  state: 'Active' | 'Suspicious' | 'Alarm' | 'Broken' | 'Disabled';
+  state: 'Active' | 'Suspicious' | 'Alarm' | 'Looped' | 'Broken' | 'Disabled';
 }
 
 export type AimHitKind = 'none' | 'cover' | 'guard' | 'camera';
@@ -145,7 +149,7 @@ export function computeAimLaser(
 
   for (const cam of cameras) {
     if (cam.floor !== floor) continue;
-    if (cam.state === 'Broken' || cam.state === 'Disabled') continue;
+    if (cam.state === 'Looped' || cam.state === 'Broken' || cam.state === 'Disabled') continue;
     // Allow aiming slightly past a wall-mounted camera's backing wall if unobstructed up to camera face
     const t = raycastCircle2D(
       originX,
@@ -250,6 +254,97 @@ export function createCombatController(): CombatController {
         fired: true,
         shotNoiseRadius: PISTOL_SHOT_NOISE_RADIUS,
         impactNoiseRadius: laser.hitKind === 'cover' ? PISTOL_IMPACT_NOISE_RADIUS : 0,
+      };
+    },
+  };
+}
+
+export interface EmpDartController {
+  readonly charges: number;
+  readonly maxCharges: number;
+  canFire(): boolean;
+  update(dt: number): void;
+  reset(charges?: number): void;
+  fire(
+    originX: number,
+    originY: number,
+    originZ: number,
+    yaw: number,
+    floor: FloorLevel,
+    crouched: boolean,
+    colliders: readonly AABBCollider[],
+    guards: readonly GuardRuntime[],
+    cameras: readonly ShootableCamera[],
+  ): PistolFireResult;
+}
+
+export function createEmpDartController(initialCharges = 1): EmpDartController {
+  let maxCharges = Math.max(0, Math.floor(initialCharges));
+  let charges = maxCharges;
+  let cooldown = 0;
+
+  return {
+    get charges() {
+      return charges;
+    },
+    get maxCharges() {
+      return maxCharges;
+    },
+    canFire() {
+      return charges > 0 && cooldown <= 0;
+    },
+    update(dt: number) {
+      if (cooldown > 0) {
+        cooldown = Math.max(0, cooldown - Math.max(0, dt));
+      }
+    },
+    reset(nextCharges?: number) {
+      if (nextCharges !== undefined) {
+        maxCharges = Math.max(0, Math.floor(nextCharges));
+      }
+      charges = maxCharges;
+      cooldown = 0;
+    },
+    fire(
+      originX,
+      originY,
+      originZ,
+      yaw,
+      floor,
+      crouched,
+      colliders,
+      guards,
+      cameras,
+    ): PistolFireResult {
+      const laser = computeAimLaser(
+        originX,
+        originY,
+        originZ,
+        yaw,
+        floor,
+        crouched,
+        colliders,
+        guards,
+        cameras,
+        EMP_DART_MAX_RANGE,
+      );
+
+      if (charges <= 0 || cooldown > 0) {
+        return {
+          ...laser,
+          fired: false,
+          shotNoiseRadius: 0,
+          impactNoiseRadius: 0,
+        };
+      }
+
+      charges -= 1;
+      cooldown = EMP_DART_COOLDOWN_SEC;
+      return {
+        ...laser,
+        fired: true,
+        shotNoiseRadius: EMP_SHOT_NOISE_RADIUS,
+        impactNoiseRadius: 0,
       };
     },
   };

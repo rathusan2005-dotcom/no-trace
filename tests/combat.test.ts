@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   computeAimLaser,
   createCombatController,
+  createEmpDartController,
+  EMP_DART_COOLDOWN_SEC,
   findTakedownCandidate,
   PISTOL_COOLDOWN_SEC,
   PISTOL_SHOT_NOISE_RADIUS,
@@ -139,5 +141,38 @@ describe('Silenced pistol combat, aim laser & E silent takedowns', () => {
     gm.dispatchGuard(g.id, 0, 5, true);
     expect(g.state).toBe('Alert');
     expect(findTakedownCandidate(0, 4.9, 0, gm.guards, [])).toBeNull();
+  });
+
+  it('tracks EMP Dart single unreplenishable charge, skips permanently looped cameras, and resets', () => {
+    const emp = createEmpDartController();
+    expect(emp.charges).toBe(1);
+    expect(emp.maxCharges).toBe(1);
+
+    const activeCameras = [
+      { id: 'cam-1', x: 0, y: 3.05, z: 7, floor: 0 as const, state: 'Active' as const },
+    ];
+    const loopedCameras = [
+      { id: 'cam-1', x: 0, y: 3.05, z: 7, floor: 0 as const, state: 'Looped' as const },
+    ];
+
+    // Already looped camera is skipped by aim laser
+    const loopedAim = computeAimLaser(0, 0, 0, 0, 0, false, [], [], loopedCameras);
+    expect(loopedAim.hitKind).toBe('none');
+
+    // Active camera is targeted and consumes the single charge
+    const shot1 = emp.fire(0, 0, 0, 0, 0, false, [], [], activeCameras);
+    expect(shot1.fired).toBe(true);
+    expect(shot1.hitKind).toBe('camera');
+    expect(shot1.targetId).toBe('cam-1');
+    expect(emp.charges).toBe(0);
+    expect(emp.canFire()).toBe(false);
+
+    emp.update(EMP_DART_COOLDOWN_SEC + 0.05);
+    expect(emp.canFire()).toBe(false);
+    expect(emp.fire(0, 0, 0, 0, 0, false, [], [], activeCameras).fired).toBe(false);
+
+    emp.reset();
+    expect(emp.charges).toBe(1);
+    expect(emp.canFire()).toBe(true);
   });
 });

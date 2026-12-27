@@ -17,6 +17,14 @@ export interface AffectedGuardHint {
   z: number;
 }
 
+export interface ThrowPreviewLike {
+  arcPoints: readonly { x: number; y: number; z: number }[];
+  targetX: number;
+  targetY: number;
+  targetZ: number;
+  radius: number;
+}
+
 export interface StealthEffectsVisual {
   readonly root: THREE.Group;
   spawnTracer(shot: GuardShotEvent): void;
@@ -28,8 +36,20 @@ export interface StealthEffectsVisual {
     toY: number,
     toZ: number,
   ): void;
-  setAimLaser(laser: AimLaserResult | null): void;
-  setLurePreview(preview: LurePreview | null, affectedGuard: AffectedGuardHint | null): void;
+  spawnEmpTracer(
+    fromX: number,
+    fromY: number,
+    fromZ: number,
+    toX: number,
+    toY: number,
+    toZ: number,
+  ): void;
+  setAimLaser(laser: AimLaserResult | null, mode?: 'pistol' | 'emp'): void;
+  setLurePreview(
+    preview: LurePreview | ThrowPreviewLike | null,
+    affectedGuard: AffectedGuardHint | null,
+    kind?: 'lure' | 'smoke',
+  ): void;
   update(
     projectiles: readonly ActiveLureProjectile[],
     rings: readonly ActiveSoundRing[],
@@ -215,7 +235,31 @@ export function createStealthEffectsVisual(): StealthEffectsVisual {
     tracers.push({ line, mat, geo, elapsed: 0, duration: 0.11 });
   };
 
-  const setAimLaser = (laser: AimLaserResult | null) => {
+  const spawnEmpTracer = (
+    fromX: number,
+    fromY: number,
+    fromZ: number,
+    toX: number,
+    toY: number,
+    toZ: number,
+  ) => {
+    const geo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(fromX, fromY, fromZ),
+      new THREE.Vector3(toX, toY, toZ),
+    ]);
+    const mat = new THREE.LineBasicMaterial({
+      color: 0x4ef2ff,
+      transparent: true,
+      opacity: 0.98,
+      depthWrite: false,
+    });
+    const line = new THREE.Line(geo, mat);
+    line.renderOrder = 19;
+    root.add(line);
+    tracers.push({ line, mat, geo, elapsed: 0, duration: 0.19 });
+  };
+
+  const setAimLaser = (laser: AimLaserResult | null, mode: 'pistol' | 'emp' = 'pistol') => {
     if (!laser) {
       laserLine.visible = false;
       laserDot.visible = false;
@@ -229,6 +273,20 @@ export function createStealthEffectsVisual(): StealthEffectsVisual {
     laserPositions[4] = laser.toY;
     laserPositions[5] = laser.toZ;
     laserPosAttr.needsUpdate = true;
+
+    if (mode === 'emp') {
+      const lockedCam = laser.hitKind === 'camera';
+      laserMat.color.setHex(lockedCam ? 0x78f8ff : 0x4ef2ff);
+      laserMat.opacity = lockedCam ? 0.85 : 0.44;
+      laserDot.visible = laser.hitKind !== 'none';
+      if (laserDot.visible) {
+        laserDot.position.set(laser.toX, laser.toY, laser.toZ);
+        laserDotMat.color.setHex(lockedCam ? 0x78f8ff : 0x4ef2ff);
+        laserDot.scale.setScalar(lockedCam ? 1.45 : 0.78);
+        laserDotMat.opacity = lockedCam ? 0.98 : 0.75;
+      }
+      return;
+    }
 
     const lockedTarget = laser.hitKind === 'guard' || laser.hitKind === 'camera';
     laserMat.color.setHex(lockedTarget ? 0xff3b45 : 0xff8a65);
@@ -245,14 +303,21 @@ export function createStealthEffectsVisual(): StealthEffectsVisual {
   };
 
   const setLurePreview = (
-    preview: LurePreview | null,
+    preview: LurePreview | ThrowPreviewLike | null,
     affectedGuard: AffectedGuardHint | null,
+    kind: 'lure' | 'smoke' = 'lure',
   ) => {
     if (!preview) {
       previewGroup.visible = false;
       return;
     }
     previewGroup.visible = true;
+
+    const isSmoke = kind === 'smoke';
+    arcMat.color.setHex(isSmoke ? 0xcfe4ee : 0x9ceeff);
+    reticleMat.color.setHex(isSmoke ? 0xcfe4ee : 0xffc864);
+    previewRingMat.color.setHex(isSmoke ? 0xcfe4ee : 0x7be0ef);
+    previewRingMat.opacity = isSmoke ? 0.68 : 0.45;
 
     const count = Math.min(PREVIEW_ARC_POINTS, preview.arcPoints.length);
     for (let i = 0; i < count; i++) {
@@ -268,8 +333,9 @@ export function createStealthEffectsVisual(): StealthEffectsVisual {
     reticleOuter.position.set(preview.targetX, landY, preview.targetZ);
     reticleDot.position.set(preview.targetX, landY + 0.004, preview.targetZ);
 
+    const ringRadius = 'soundRadius' in preview ? preview.soundRadius : preview.radius;
     previewSoundRing.position.set(preview.targetX, landY - 0.005, preview.targetZ);
-    previewSoundRing.scale.setScalar(preview.soundRadius);
+    previewSoundRing.scale.setScalar(ringRadius);
     previewSoundRing.computeLineDistances();
 
     if (affectedGuard) {
@@ -306,6 +372,7 @@ export function createStealthEffectsVisual(): StealthEffectsVisual {
     root,
     spawnTracer,
     spawnPlayerTracer,
+    spawnEmpTracer,
     setAimLaser,
     setLurePreview,
 
@@ -346,7 +413,9 @@ export function createStealthEffectsVisual(): StealthEffectsVisual {
               ? 0xff5a45
               : r.kind === 'footstep'
                 ? 0x9ec4d6
-                : 0x7be0ef;
+                : r.kind === 'emp'
+                  ? 0x4ef2ff
+                  : 0x7be0ef;
           const mat = new THREE.MeshBasicMaterial({
             color,
             transparent: true,

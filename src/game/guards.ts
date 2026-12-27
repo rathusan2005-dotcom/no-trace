@@ -7,11 +7,15 @@ import type {
   GuardSpawnDef,
   Vec2,
 } from '../types/compound';
-import { extractCompoundColliders, resolveCircleAABBs } from './collision';
+import { extractCompoundColliders, resolveCircleAABBs, sampleElevation } from './collision';
 import { canSeeAcrossDarkness } from './darkness';
-import type { CompoundNavGrids } from './navGrid';
+import type { CompoundNavGrids, NavWaypoint } from './navGrid';
 import { buildCompoundNavGrids } from './navGrid';
-import { hasLineOfSight, isPointInVisionCone } from './visibility';
+import {
+  hasLineOfSight,
+  isPointInVisionCone,
+  type SmokeOccluder,
+} from './visibility';
 
 export const GUARD_RADIUS = 0.42;
 export const GUARD_FOV_RAD = (72 * Math.PI) / 180;
@@ -37,6 +41,38 @@ export const FOOTSTEP_HEAR_RADIUS = 3.1;
 export const SPRINT_HEAR_RADIUS = 6.2;
 
 export const EVIDENCE_ALERT_RADIUS = 9.0;
+
+export const RADIO_DEFAULT_CHECKIN_SEC = 24.0;
+export const RADIO_PULSE_DURATION_SEC = 1.4;
+export const RADIO_ALERT_CALL_RADIUS = 16.0;
+
+export type RadioEvent =
+  | {
+      kind: 'checkIn';
+      guardId: string;
+      guardName: string;
+      x: number;
+      y: number;
+      z: number;
+      floor: FloorLevel;
+    }
+  | {
+      kind: 'missedCheckIn';
+      guardId: string;
+      guardName: string;
+      responderId: string;
+      x: number;
+      z: number;
+      floor: FloorLevel;
+    }
+  | {
+      kind: 'alertCallout';
+      guardId: string;
+      responderId: string;
+      x: number;
+      z: number;
+      floor: FloorLevel;
+    };
 
 export interface EvidenceItem {
   id: string;
@@ -87,6 +123,7 @@ export interface GuardShotEvent {
 
 export interface GuardStepResult {
   shots: GuardShotEvent[];
+  radioEvents: RadioEvent[];
   highestState: EscalationState;
   anySpotted: boolean;
 }
@@ -103,13 +140,15 @@ export interface GuardRuntime {
   y: number;
   z: number;
   floor: FloorLevel;
+  homeFloor: FloorLevel;
+  onRamp: boolean;
   yaw: number;
   buildingId?: string;
   state: EscalationState;
   awareness: number;
   canSeePlayer: boolean;
-  lastKnownPos: Vec2 | null;
-  investigateTarget: Vec2 | null;
+  lastKnownPos: (Vec2 & { floor: FloorLevel }) | null;
+  investigateTarget: (Vec2 & { floor: FloorLevel }) | null;
   aimProgress: number;
   aimTarget: Vec2 | null;
   fovRad: number;
@@ -119,7 +158,7 @@ export interface GuardRuntime {
   patrolWaitSec: number;
   initialYaw: number;
   // Internal navigation & state timers
-  path: Vec2[];
+  path: NavWaypoint[];
   stateTimer: number;
   waitTimer: number;
   sweepBaseYaw: number;
@@ -131,8 +170,15 @@ export interface GuardRuntime {
   stuckAnchor: Vec2;
   stuckRepaths: number;
   repathCooldown: number;
-  lastPathGoal: Vec2 | null;
+  lastPathGoal: (Vec2 & { floor: FloorLevel }) | null;
   discoveredEvidenceIds: Set<string>;
+  // Radio Officer state
+  radioCheckInInterval: number;
+  radioCheckInTimer: number;
+  radioTransmitPulse: number;
+  radioMissedReported: boolean;
+  radioAlertCalled: boolean;
+  lastAlivePos: Vec2 & { floor: FloorLevel };
 }
 
 export interface GuardManager {
@@ -142,9 +188,18 @@ export interface GuardManager {
   getSecurityGuard(): GuardRuntime | null;
   damageGuard(guardId: string, shooterX: number, shooterZ: number): GuardDamageResult;
   neutralizeGuard(guardId: string): GuardRuntime | null;
-  dispatchGuard(guardId: string, x: number, z: number, escalateToAlert?: boolean): boolean;
+  dispatchGuard(
+    guardId: string,
+    x: number,
+    z: number,
+    escalateToAlert?: boolean,
+    floor?: FloorLevel,
+  ): boolean;
   triggerGlobalAlarm(x: number, z: number, floor: FloorLevel): string[];
-  checkEvidenceSightings(items: readonly EvidenceItem[]): GuardEvidenceDiscovery[];
+  checkEvidenceSightings(
+    items: readonly EvidenceItem[],
+    smokeClouds?: readonly SmokeOccluder[],
+  ): GuardEvidenceDiscovery[];
   findLureTargetGuard(x: number, z: number, floor: FloorLevel, radius: number): GuardRuntime | null;
   notifyLure(x: number, z: number, floor: FloorLevel, radius: number): string | null;
   notifyNoise(
@@ -154,7 +209,11 @@ export interface GuardManager {
     radius: number,
     excludeGuardId?: string,
   ): string[];
-  update(dt: number, player: PlayerPerceptionInput): GuardStepResult;
+  update(
+    dt: number,
+    player: PlayerPerceptionInput,
+    smokeClouds?: readonly SmokeOccluder[],
+  ): GuardStepResult;
 }
 
 const STATE_RANK: Record<EscalationState, number> = {
@@ -190,6 +249,7 @@ function createGuardFromDef(
   def: GuardSpawnDef,
   compound: CompoundData,
   rng: () => number = Math.random,
+  radioIdx = 0,
 ): GuardRuntime {
   const role: GuardRole = def.role ?? 'patrol';
   let chosenWaypoints: Vec2[] = def.waypoints;
@@ -220,6 +280,9 @@ function createGuardFromDef(
     initialYaw = Math.atan2(next.x - spawnX, next.z - spawnZ);
   }
 
+  const radioCheckInInterval = def.radioCheckInSec ?? RADIO_DEFAULT_CHECKIN_SEC;
+  const radioStagger = Math.min(1, 0.72 + (radioIdx % 3) * 0.14);
+
   return {
     id: def.id,
     name: def.name ?? def.id,
@@ -232,6 +295,8 @@ function createGuardFromDef(
     y: floorElevationY(compound, def.floor),
     z: spawnZ,
     floor: def.floor,
+    homeFloor: def.floor,
+    onRamp: false,
     yaw: initialYaw,
     buildingId: def.buildingId,
     state: 'Patrol',
@@ -261,7 +326,23 @@ function createGuardFromDef(
     repathCooldown: 0,
     lastPathGoal: null,
     discoveredEvidenceIds: new Set<string>(),
+    radioCheckInInterval,
+    radioCheckInTimer: role === 'radio' ? radioCheckInInterval * radioStagger : 0,
+    radioTransmitPulse: 0,
+    radioMissedReported: false,
+    radioAlertCalled: false,
+    lastAlivePos: { x: spawnX, z: spawnZ, floor: def.floor },
   };
+}
+
+function waypointPathLength(start: Vec2, pts: readonly NavWaypoint[]): number {
+  let total = 0;
+  let prev = start;
+  for (const p of pts) {
+    total += Math.hypot(p.x - prev.x, p.z - prev.z);
+    prev = p;
+  }
+  return total;
 }
 
 export function createGuardManager(
@@ -274,28 +355,39 @@ export function createGuardManager(
 
   const guards: GuardRuntime[] = [];
 
+  const isInsideAnyRamp = (x: number, z: number): boolean => {
+    for (const r of compound.ramps) {
+      if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   const reset = (rng: () => number = Math.random) => {
     guards.length = 0;
+    let radioIdx = 0;
     for (const def of compound.guards) {
-      guards.push(createGuardFromDef(def, compound, rng));
+      const idx = (def.role ?? 'patrol') === 'radio' ? radioIdx++ : 0;
+      guards.push(createGuardFromDef(def, compound, rng, idx));
     }
   };
 
   reset();
 
-  const requestPath = (g: GuardRuntime, goal: Vec2, force = false) => {
+  const requestPath = (g: GuardRuntime, goal: Vec2 & { floor: FloorLevel }, force = false) => {
     if (
       !force &&
       g.repathCooldown > 0 &&
       g.lastPathGoal &&
+      g.lastPathGoal.floor === goal.floor &&
       Math.hypot(goal.x - g.lastPathGoal.x, goal.z - g.lastPathGoal.z) < 0.75
     ) {
       return;
     }
-    const grid = grids[g.floor];
-    const path = grid.findPath({ x: g.x, z: g.z }, goal);
+    const path = grids.findCrossFloorPath({ x: g.x, z: g.z, floor: g.floor }, goal);
     g.path = path ?? [];
-    g.lastPathGoal = { x: goal.x, z: goal.z };
+    g.lastPathGoal = { x: goal.x, z: goal.z, floor: goal.floor };
     g.repathCooldown = 0.35;
     g.stuckTimer = 0;
     g.stuckAnchor = { x: g.x, z: g.z };
@@ -315,6 +407,7 @@ export function createGuardManager(
       g.investigateTarget = null;
       g.hasFiredFirstShot = false;
       g.shotTimer = 0;
+      g.radioAlertCalled = false;
       g.path = [];
       g.lastPathGoal = null;
       g.waitTimer = 0.2;
@@ -353,7 +446,7 @@ export function createGuardManager(
       const target = g.path[0];
       const dist = Math.hypot(target.x - g.x, target.z - g.z);
       const reachThreshold = Math.max(0.28, speed * dt * 1.15);
-      if (dist <= reachThreshold) {
+      if (dist <= reachThreshold && (g.floor === target.floor || Boolean(target.rampId))) {
         g.path.shift();
       } else {
         break;
@@ -385,6 +478,20 @@ export function createGuardManager(
       );
       g.x = resolved.x;
       g.z = resolved.z;
+
+      if (nextPt.rampId || g.onRamp || isInsideAnyRamp(g.x, g.z)) {
+        const elev = sampleElevation(
+          g.x,
+          g.z,
+          g.y,
+          g.floor,
+          compound.ramps,
+          compound.slabs,
+        );
+        g.y = elev.y;
+        g.floor = elev.floor;
+        g.onRamp = elev.onRamp;
+      }
     }
 
     // Stuck detector: ensure steady progress toward waypoint
@@ -426,7 +533,7 @@ export function createGuardManager(
       const testPath = grid.findPath({ x: g.x, z: g.z }, { x, z });
       if (!testPath) continue;
 
-      g.investigateTarget = { x, z };
+      g.investigateTarget = { x, z, floor };
       g.awareness = Math.max(g.awareness, AWARENESS_STAGE1);
       if (g.state === 'Patrol') {
         enterState(g, 'Suspicious');
@@ -479,7 +586,7 @@ export function createGuardManager(
     const bestGuard = findLureTargetGuard(x, z, floor, radius);
     if (!bestGuard) return null;
 
-    bestGuard.investigateTarget = { x, z };
+    bestGuard.investigateTarget = { x, z, floor };
     bestGuard.awareness = Math.max(bestGuard.awareness, AWARENESS_STAGE1);
     if (bestGuard.state === 'Patrol') {
       enterState(bestGuard, 'Suspicious');
@@ -540,8 +647,8 @@ export function createGuardManager(
 
     // Survived first shot while heightened: stagger briefly and snap Alert toward shooter
     g.hitStaggerTimer = 0.24;
-    g.lastKnownPos = { x: shooterX, z: shooterZ };
-    g.investigateTarget = { x: shooterX, z: shooterZ };
+    g.lastKnownPos = { x: shooterX, z: shooterZ, floor: g.floor };
+    g.investigateTarget = { x: shooterX, z: shooterZ, floor: g.floor };
     g.yaw = Math.atan2(shooterX - g.x, shooterZ - g.z);
     enterState(g, 'Alert');
     return { hit: true, neutralized: false, guard: g };
@@ -552,11 +659,13 @@ export function createGuardManager(
     x: number,
     z: number,
     escalateToAlert = false,
+    floor?: FloorLevel,
   ): boolean => {
     const g = guards.find((item) => item.id === guardId);
     if (!g || !g.alive) return false;
 
-    const target = { x, z };
+    const targetFloor: FloorLevel = floor ?? g.floor;
+    const target = { x, z, floor: targetFloor };
     g.investigateTarget = target;
     g.lastKnownPos = target;
     g.awareness = Math.max(
@@ -586,25 +695,25 @@ export function createGuardManager(
     const alertedIds: string[] = [];
     for (const g of guards) {
       if (!g.alive) continue;
-      if (g.floor === floor) {
-        const grid = grids[g.floor];
-        const path = grid.findPath({ x: g.x, z: g.z }, { x, z });
-        g.lastKnownPos = { x, z };
-        g.investigateTarget = { x, z };
+      const crossPath = grids.findCrossFloorPath(
+        { x: g.x, z: g.z, floor: g.floor },
+        { x, z, floor },
+      );
+      if (crossPath) {
+        g.lastKnownPos = { x, z, floor };
+        g.investigateTarget = { x, z, floor };
         g.awareness = AWARENESS_STAGE2;
         if (g.state !== 'Alert') {
           enterState(g, 'Alert');
         } else {
           g.alertTimer = ALERT_SEARCH_SEC;
         }
-        if (path) {
-          g.path = path;
-          g.lastPathGoal = { x, z };
-        }
+        g.path = crossPath;
+        g.lastPathGoal = { x, z, floor };
       } else {
-        // Guards on other floors heighten to active Alert sweep on their floor
-        g.lastKnownPos = { x: g.x, z: g.z };
-        g.investigateTarget = { x: g.x, z: g.z };
+        // Fallback: heighten to active Alert sweep on guard's current floor
+        g.lastKnownPos = { x: g.x, z: g.z, floor: g.floor };
+        g.investigateTarget = { x: g.x, z: g.z, floor: g.floor };
         g.awareness = AWARENESS_STAGE2;
         if (g.state !== 'Alert') {
           enterState(g, 'Alert');
@@ -619,6 +728,7 @@ export function createGuardManager(
 
   const checkEvidenceSightings = (
     items: readonly EvidenceItem[],
+    smokeClouds?: readonly SmokeOccluder[],
   ): GuardEvidenceDiscovery[] => {
     const discoveries: GuardEvidenceDiscovery[] = [];
     if (items.length === 0) return discoveries;
@@ -651,6 +761,7 @@ export function createGuardManager(
             resolvedColliders,
             g.floor,
             lowCoverBlocks,
+            smokeClouds,
           ) ||
           !canSeeAcrossDarkness(g.x, g.z, item.x, item.z, g.floor, compound)
         ) {
@@ -667,8 +778,8 @@ export function createGuardManager(
           floor: item.floor,
         });
 
-        g.investigateTarget = { x: item.x, z: item.z };
-        g.lastKnownPos = { x: item.x, z: item.z };
+        g.investigateTarget = { x: item.x, z: item.z, floor: item.floor };
+        g.lastKnownPos = { x: item.x, z: item.z, floor: item.floor };
         g.awareness = Math.max(g.awareness, AWARENESS_STAGE1 + 25);
         if (g.state !== 'Alert') {
           g.waitTimer = 0;
@@ -682,13 +793,103 @@ export function createGuardManager(
     return discoveries;
   };
 
-  const update = (dt: number, player: PlayerPerceptionInput): GuardStepResult => {
+  const findBestRadioResponder = (
+    excludeId: string,
+    target: Vec2 & { floor: FloorLevel },
+    maxDist?: number,
+  ): GuardRuntime | null => {
+    let bestGuard: GuardRuntime | null = null;
+    let bestLen = Infinity;
+
+    const searchPool = (includeSecurity: boolean) => {
+      for (const cand of guards) {
+        if (!cand.alive || cand.id === excludeId) continue;
+        if (cand.state === 'Alert') continue;
+        if (!includeSecurity && cand.role === 'security') continue;
+        if (maxDist !== undefined) {
+          const d = Math.hypot(cand.x - target.x, cand.z - target.z);
+          if (d > maxDist) continue;
+        }
+        const path = grids.findCrossFloorPath(
+          { x: cand.x, z: cand.z, floor: cand.floor },
+          target,
+        );
+        if (!path) continue;
+        const len = waypointPathLength({ x: cand.x, z: cand.z }, path);
+        if (len < bestLen) {
+          bestLen = len;
+          bestGuard = cand;
+        }
+      }
+    };
+
+    searchPool(false);
+    if (!bestGuard) {
+      searchPool(true);
+    }
+    return bestGuard;
+  };
+
+  const update = (
+    dt: number,
+    player: PlayerPerceptionInput,
+    smokeClouds?: readonly SmokeOccluder[],
+  ): GuardStepResult => {
     const safeDt = Math.max(0, dt);
     const shots: GuardShotEvent[] = [];
+    const radioEvents: RadioEvent[] = [];
     let highestState: EscalationState = 'Patrol';
     let anySpotted = false;
 
     for (const g of guards) {
+      // Radio Officer periodic check-in / missed check-in monitoring
+      if (g.role === 'radio') {
+        if (g.radioTransmitPulse > 0) {
+          g.radioTransmitPulse = Math.max(0, g.radioTransmitPulse - safeDt);
+        }
+        if (g.alive) {
+          g.lastAlivePos = { x: g.x, z: g.z, floor: g.floor };
+          g.radioCheckInTimer -= safeDt;
+          if (g.radioCheckInTimer <= 0) {
+            g.radioCheckInTimer = g.radioCheckInInterval;
+            g.radioTransmitPulse = RADIO_PULSE_DURATION_SEC;
+            radioEvents.push({
+              kind: 'checkIn',
+              guardId: g.id,
+              guardName: g.name,
+              x: g.x,
+              y: g.y,
+              z: g.z,
+              floor: g.floor,
+            });
+          }
+        } else if (!g.radioMissedReported) {
+          g.radioCheckInTimer -= safeDt;
+          if (g.radioCheckInTimer <= 0) {
+            g.radioMissedReported = true;
+            const responder = findBestRadioResponder(g.id, g.lastAlivePos);
+            if (responder) {
+              dispatchGuard(
+                responder.id,
+                g.lastAlivePos.x,
+                g.lastAlivePos.z,
+                false,
+                g.lastAlivePos.floor,
+              );
+              radioEvents.push({
+                kind: 'missedCheckIn',
+                guardId: g.id,
+                guardName: g.name,
+                responderId: responder.id,
+                x: g.lastAlivePos.x,
+                z: g.lastAlivePos.z,
+                floor: g.lastAlivePos.floor,
+              });
+            }
+          }
+        }
+      }
+
       if (!g.alive) continue;
       if (g.repathCooldown > 0) {
         g.repathCooldown = Math.max(0, g.repathCooldown - safeDt);
@@ -704,9 +905,14 @@ export function createGuardManager(
       // --- 1. PERCEPTION (Vision + Close Standing Footsteps + Physical Bump) ---
       let canSee = false;
       let distToPlayer = Infinity;
+      const samePlane =
+        player.alive &&
+        (player.floor === g.floor ||
+          (Math.abs(player.y - g.y) <= 1.65 &&
+            (g.onRamp || isInsideAnyRamp(player.x, player.z))));
       const sameFloor = player.alive && player.floor === g.floor;
 
-      if (sameFloor) {
+      if (samePlane) {
         distToPlayer = Math.hypot(player.x - g.x, player.z - g.z);
         const sightDist = g.state === 'Alert' ? GUARD_FIRE_RANGE : g.sightRange;
         if (
@@ -727,6 +933,7 @@ export function createGuardManager(
             resolvedColliders,
             g.floor,
             player.crouched,
+            smokeClouds,
           ) &&
           canSeeAcrossDarkness(g.x, g.z, player.x, player.z, g.floor, compound)
         ) {
@@ -737,8 +944,8 @@ export function createGuardManager(
       g.canSeePlayer = canSee;
       if (canSee) {
         anySpotted = true;
-        g.lastKnownPos = { x: player.x, z: player.z };
-        g.investigateTarget = { x: player.x, z: player.z };
+        g.lastKnownPos = { x: player.x, z: player.z, floor: player.floor };
+        g.investigateTarget = { x: player.x, z: player.z, floor: player.floor };
 
         // Awareness climbs faster when close and standing, slower when far and crouched
         const distFactor = clamp(1.8 - (distToPlayer / g.sightRange) * 1.15, 0.58, 1.85);
@@ -751,8 +958,8 @@ export function createGuardManager(
         );
       } else if (sameFloor && distToPlayer < BUMP_RADIUS) {
         // Physical bump behind guard: instant turn & suspicion
-        g.lastKnownPos = { x: player.x, z: player.z };
-        g.investigateTarget = { x: player.x, z: player.z };
+        g.lastKnownPos = { x: player.x, z: player.z, floor: player.floor };
+        g.investigateTarget = { x: player.x, z: player.z, floor: player.floor };
         g.awareness = Math.max(g.awareness, 55);
         if (g.state === 'Patrol') {
           enterState(g, 'Suspicious');
@@ -765,8 +972,8 @@ export function createGuardManager(
         hasLineOfSight(g.x, g.z, player.x, player.z, resolvedColliders, g.floor, false)
       ) {
         // Close standing footsteps (3.1m) or louder sprint footsteps (6.2m) alert guard to turn & investigate
-        g.lastKnownPos = { x: player.x, z: player.z };
-        g.investigateTarget = { x: player.x, z: player.z };
+        g.lastKnownPos = { x: player.x, z: player.z, floor: player.floor };
+        g.investigateTarget = { x: player.x, z: player.z, floor: player.floor };
         const footRate = player.sprinting ? 140 : 85;
         g.awareness = clamp(g.awareness + footRate * safeDt, 0, AWARENESS_STAGE2 - 1);
         if (g.state === 'Patrol' && g.awareness >= (player.sprinting ? 20 : 26)) {
@@ -786,13 +993,37 @@ export function createGuardManager(
         enterState(g, 'Alert');
       }
 
+      // Radio Officer calls in nearest backup once when entering Alert
+      if (g.role === 'radio' && g.state === 'Alert' && !g.radioAlertCalled && g.lastKnownPos) {
+        g.radioAlertCalled = true;
+        g.radioTransmitPulse = 1.2;
+        const backup = findBestRadioResponder(g.id, g.lastKnownPos, RADIO_ALERT_CALL_RADIUS);
+        if (backup) {
+          dispatchGuard(
+            backup.id,
+            g.lastKnownPos.x,
+            g.lastKnownPos.z,
+            false,
+            g.lastKnownPos.floor,
+          );
+          radioEvents.push({
+            kind: 'alertCallout',
+            guardId: g.id,
+            responderId: backup.id,
+            x: g.lastKnownPos.x,
+            z: g.lastKnownPos.z,
+            floor: g.lastKnownPos.floor,
+          });
+        }
+      }
+
       if (g.state === 'Patrol') {
         if (g.awareness >= AWARENESS_STAGE1 && g.investigateTarget) {
           enterState(g, 'Suspicious');
         } else if (g.waypoints.length === 1) {
-          // Stationary post: stay on waypoint and gently scan around initialYaw
-          const post = g.waypoints[0];
-          if (Math.hypot(post.x - g.x, post.z - g.z) > 0.45) {
+          // Stationary post: stay on waypoint (on homeFloor) and gently scan around initialYaw
+          const post = { ...g.waypoints[0], floor: g.homeFloor };
+          if (g.floor !== g.homeFloor || Math.hypot(post.x - g.x, post.z - g.z) > 0.45) {
             if (g.path.length === 0) requestPath(g, post);
             steerAlongPath(g, GUARD_SPEED_PATROL, 4.5, safeDt);
           } else {
@@ -805,7 +1036,7 @@ export function createGuardManager(
             const scanYaw = g.sweepBaseYaw + Math.sin(g.waitTimer * 1.9) * 0.36;
             g.yaw = moveTowardsAngle(g.yaw, scanYaw, 3.0 * safeDt);
           } else {
-            const targetWp = g.waypoints[g.waypointIndex];
+            const targetWp = { ...g.waypoints[g.waypointIndex], floor: g.homeFloor };
             if (g.path.length === 0) {
               requestPath(g, targetWp, true);
             }
@@ -910,7 +1141,7 @@ export function createGuardManager(
             g.aimProgress = 0;
             g.hasFiredFirstShot = true;
 
-            // Verify LOS at fire instant so ducking behind cover cleanly avoids the shot
+            // Verify LOS at fire instant so ducking behind cover or smoke cleanly avoids the shot
             const stillVisible = hasLineOfSight(
               g.x,
               g.z,
@@ -919,6 +1150,7 @@ export function createGuardManager(
               resolvedColliders,
               g.floor,
               player.crouched,
+              smokeClouds,
             );
             if (stillVisible) {
               shots.push({
@@ -976,13 +1208,13 @@ export function createGuardManager(
       }
     }
 
-    // --- 3. SOFT GUARD-TO-GUARD SEPARATION (same floor) ---
+    // --- 3. SOFT GUARD-TO-GUARD SEPARATION (same floor, skip guards on ramps) ---
     const minSep = GUARD_RADIUS * 2.25;
     const minSepSq = minSep * minSep;
     for (let i = 0; i < guards.length; i++) {
-      if (!guards[i].alive) continue;
+      if (!guards[i].alive || guards[i].onRamp) continue;
       for (let j = i + 1; j < guards.length; j++) {
-        if (!guards[j].alive) continue;
+        if (!guards[j].alive || guards[j].onRamp) continue;
         const a = guards[i];
         const b = guards[j];
         if (a.floor !== b.floor) continue;
@@ -1019,7 +1251,7 @@ export function createGuardManager(
       }
     }
 
-    return { shots, highestState, anySpotted };
+    return { shots, radioEvents, highestState, anySpotted };
   };
 
   return {

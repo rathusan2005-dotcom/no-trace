@@ -48,11 +48,12 @@ export const NoirGradeShader = {
   uniforms: {
     tDiffuse: { value: null },
     uVignetteStrength: { value: 0.27 },
-    uContrast: { value: 1.04 },
+    uContrast: { value: 1.07 },
     uSaturation: { value: 1.16 },
-    uGrainStrength: { value: 0.012 },
+    uGrainStrength: { value: 0.0085 },
+    uTime: { value: 0 },
     uShadowTint: { value: new THREE.Vector3(0.82, 0.97, 1.08) },
-    uShadowFloor: { value: new THREE.Vector3(0.011, 0.02, 0.032) },
+    uShadowFloor: { value: new THREE.Vector3(0.0068, 0.0125, 0.021) },
     uPixelSize: { value: 2.6 },
     uRetroDither: { value: 0.5 },
     uColorSteps: { value: 28.0 },
@@ -70,6 +71,7 @@ export const NoirGradeShader = {
     uniform float uContrast;
     uniform float uSaturation;
     uniform float uGrainStrength;
+    uniform float uTime;
     uniform vec3 uShadowTint;
     uniform vec3 uShadowFloor;
     uniform float uPixelSize;
@@ -132,8 +134,10 @@ export const NoirGradeShader = {
       vec3 quantized = floor(max(vec3(0.0), col) * steps + bayer * uRetroDither * ditherGate + 0.5) / steps;
       col = mix(col, quantized, 0.38 * uRetroDither * ditherGate);
 
-      // Subtle tactile film grit
-      float grain = (hash12(vUv * 1280.0) - 0.5) * uGrainStrength;
+      // Lightweight live pixel-snapped film grain (~18 FPS step)
+      float grainFrame = floor(uTime * 18.0);
+      vec2 grainCoord = floor(gl_FragCoord.xy / max(1.0, uPixelSize)) + vec2(grainFrame * 17.3, grainFrame * 31.7);
+      float grain = (hash12(grainCoord) - 0.5) * uGrainStrength;
       col = max(vec3(0.0), col + grain);
 
       // Restrained noir radial vignette
@@ -148,7 +152,7 @@ export const NoirGradeShader = {
 };
 
 export interface NoirPostProcessor {
-  render(): void;
+  render(elapsedTime?: number): void;
   setSize(width: number, height: number): void;
   setVisualMode(mode: VisualStyleMode): void;
   getVisualMode(): VisualStyleMode;
@@ -215,7 +219,10 @@ export function createNoirPostProcessing(
   applyMode(activeMode);
 
   return {
-    render() {
+    render(elapsedTime?: number) {
+      if (elapsedTime !== undefined) {
+        gradePass.uniforms.uTime.value = elapsedTime;
+      }
       composer.render();
     },
     setSize(nextW: number, nextH: number) {

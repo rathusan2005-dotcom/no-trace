@@ -147,6 +147,9 @@ describe('smugglers-haven.json integrity, reachability & gameplay invariants', (
 
   it('supports valid walkable patrolVariants across all 13 guards and patrols cleanly for 12s', () => {
     expect(compound.guards.length).toBe(13);
+    expect(compound.guards.filter((g) => g.role === 'radio').length).toBe(2);
+    expect(compound.loadout?.empDarts).toBe(1);
+    expect(compound.loadout?.smokeCanisters).toBe(2);
     const grids = buildCompoundNavGrids(compound);
 
     for (const g of compound.guards) {

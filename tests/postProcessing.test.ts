@@ -20,6 +20,9 @@ describe('noir post-processing configuration', () => {
     expect(NoirGradeShader.uniforms.uContrast).toBeDefined();
     expect(NoirGradeShader.uniforms.uSaturation).toBeDefined();
     expect(NoirGradeShader.uniforms.uGrainStrength).toBeDefined();
+    expect(NoirGradeShader.uniforms.uTime).toBeDefined();
     expect(NoirGradeShader.uniforms.uShadowTint).toBeDefined();
+    expect(NoirGradeShader.uniforms.uShadowFloor).toBeDefined();
+    expect(NoirGradeShader.uniforms.uShadowFloor.value.x).toBeLessThan(0.01);
   });
 });

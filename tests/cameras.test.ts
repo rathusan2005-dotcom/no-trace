@@ -5,6 +5,7 @@ import {
   createCameraManager,
 } from '../src/game/cameras';
 import type { BodyRuntime } from '../src/game/bodies';
+import type { SmokeOccluder } from '../src/game/visibility';
 import type { CompoundData } from '../src/types/compound';
 
 function makeCameraCompound(): CompoundData {
@@ -122,5 +123,60 @@ describe('Security Cameras: sweeping, tracking, dual sirens, shooting & terminal
     expect(cm.cameras[0].state).toBe('Disabled');
     expect(cm.isTerminalDisabled('term-1')).toBe(true);
     expect(cm.getBrokenCameraEvidence().length).toBe(0);
+  });
+
+  it('EMP permanently loops a camera with zero Evidence and ignores player/bodies', () => {
+    const cm = createCameraManager(makeCameraCompound());
+    const cam = cm.cameras[0];
+
+    expect(cm.loopCamera('cam-1')).toBe(true);
+    expect(cam.state).toBe('Looped');
+    expect(cm.getBrokenCameraEvidence().length).toBe(0);
+    // Already looped -> rejects redundant loop
+    expect(cm.loopCamera('cam-1')).toBe(false);
+
+    // Player stands directly in front over long duration -> stays permanently Looped, zero detection
+    for (let i = 0; i < 40; i++) {
+      const during = cm.update(
+        1.0,
+        { x: 0, z: 4, floor: 0, crouched: false, alive: true },
+        [],
+      );
+      expect(during.globalAlarmTriggered).toBe(false);
+    }
+    expect(cam.awareness).toBe(0);
+    expect(cam.state).toBe('Looped');
+    expect(cm.getBrokenCameraEvidence().length).toBe(0);
+  });
+
+  it('blinds active cameras to players and unhidden bodies behind smoke clouds', () => {
+    const cm = createCameraManager(makeCameraCompound());
+    const smoke: SmokeOccluder[] = [
+      { x: 0, z: 2.5, radius: 2.0, floor: 0, active: true },
+    ];
+    const body: BodyRuntime = {
+      guardId: 'g1',
+      name: 'Guard 1',
+      x: 0,
+      y: 0,
+      z: 5.5,
+      floor: 0,
+      yaw: 0,
+      hidden: false,
+      hiddenInSpotId: null,
+      beingDragged: false,
+      fallProgress: 1,
+      fallImpactTriggered: true,
+    };
+
+    const res = cm.update(
+      0.5,
+      { x: 0, z: 5.5, floor: 0, crouched: false, alive: true },
+      [body],
+      smoke,
+    );
+    expect(res.globalAlarmTriggered).toBe(false);
+    expect(res.localBodyAlarms.length).toBe(0);
+    expect(cm.cameras[0].awareness).toBe(0);
   });
 });

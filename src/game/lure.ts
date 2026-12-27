@@ -41,7 +41,7 @@ export interface ActiveLureProjectile {
   z: number;
 }
 
-export type SoundRingKind = 'lure' | 'gunshot' | 'footstep';
+export type SoundRingKind = 'lure' | 'gunshot' | 'footstep' | 'emp';
 
 export interface ActiveSoundRing {
   id: number;
@@ -196,7 +196,9 @@ export function createLureSystem(): LureSystem {
         ? 0.55
         : kind === 'footstep'
           ? 0.48
-          : LURE_RING_DURATION_SEC;
+          : kind === 'emp'
+            ? 0.45
+            : LURE_RING_DURATION_SEC;
     rings.push({
       id: nextId++,
       x,

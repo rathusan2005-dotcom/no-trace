@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { GuardRuntime } from '../game/guards';
-import { computeVisionConeSamples } from '../game/visibility';
+import { computeVisionConeSamples, type SmokeOccluder } from '../game/visibility';
 import type { AABBCollider, EscalationState } from '../types/compound';
 
 export interface GuardVisual {
@@ -16,6 +16,7 @@ export interface GuardVisual {
     playerZ?: number,
     highlightKeyholder?: boolean,
     allowInstinct?: boolean,
+    smokeClouds?: readonly SmokeOccluder[],
   ): void;
   dispose(): void;
 }
@@ -61,6 +62,7 @@ interface StatusMarkerTextures {
   exclaim: THREE.CanvasTexture | null;
   cameraRole: THREE.CanvasTexture | null;
   keyRole: THREE.CanvasTexture | null;
+  radioRole: THREE.CanvasTexture | null;
 }
 
 let cachedMarkers: StatusMarkerTextures | null = null;
@@ -68,7 +70,7 @@ let cachedMarkers: StatusMarkerTextures | null = null;
 function getStatusMarkerTextures(): StatusMarkerTextures {
   if (cachedMarkers) return cachedMarkers;
   if (typeof document === 'undefined') {
-    cachedMarkers = { question: null, exclaim: null, cameraRole: null, keyRole: null };
+    cachedMarkers = { question: null, exclaim: null, cameraRole: null, keyRole: null, radioRole: null };
     return cachedMarkers;
   }
 
@@ -170,11 +172,45 @@ function getStatusMarkerTextures(): StatusMarkerTextures {
     return tex;
   };
 
+  const makeRadioBadge = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 96;
+    canvas.height = 96;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.clearRect(0, 0, 96, 96);
+      ctx.beginPath();
+      ctx.arc(48, 48, 35, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(10, 28, 22, 0.94)';
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#47d996';
+      ctx.stroke();
+
+      // Radio handset + antenna + broadcast arcs
+      ctx.fillStyle = '#9ef5cb';
+      ctx.fillRect(36, 40, 20, 28);
+      ctx.fillRect(42, 24, 5, 18);
+      ctx.strokeStyle = '#47d996';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(54, 34, 9, -Math.PI * 0.4, Math.PI * 0.35);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(54, 34, 15, -Math.PI * 0.42, Math.PI * 0.38);
+      ctx.stroke();
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  };
+
   cachedMarkers = {
     question: makeBadge('?', 'rgba(18, 22, 28, 0.9)', '#ffaa33', '#ffd27a'),
     exclaim: makeBadge('!', 'rgba(42, 10, 14, 0.94)', '#ff3540', '#ff6b72'),
     cameraRole: makeCameraBadge(),
     keyRole: makeKeyBadge(),
+    radioRole: makeRadioBadge(),
   };
   return cachedMarkers;
 }
@@ -325,6 +361,37 @@ export function createGuardVisual(guardId: string): GuardVisual {
   addInkOutline(rifle, trackedMaterials);
   shadowMeshes.push(rifle);
   bodyRoot.add(rifle);
+
+  // --- RADIO OFFICER BACKPACK, WHIP ANTENNA & PULSE RING ---
+  const radioPackGroup = new THREE.Group();
+  radioPackGroup.visible = false;
+  const radioPackMat = registerMat(
+    new THREE.MeshStandardMaterial({ color: 0x1d2b26, roughness: 0.62, metalness: 0.38 }),
+  );
+  const radioPack = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.44, 0.18), radioPackMat);
+  radioPack.position.set(0, 1.06, -0.26);
+  addInkOutline(radioPack, trackedMaterials);
+  const antenna = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.85, 0.04), rifleMat);
+  antenna.position.set(-0.1, 1.62, -0.26);
+  const radioLedMat = registerMat(new THREE.MeshBasicMaterial({ color: 0x47d996 }));
+  const radioLed = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.08), radioLedMat);
+  radioLed.position.set(-0.1, 2.06, -0.26);
+  radioPackGroup.add(radioPack, antenna, radioLed);
+  bodyRoot.add(radioPackGroup);
+
+  const radioPulseGeo = new THREE.RingGeometry(0.38, 0.5, 28);
+  radioPulseGeo.rotateX(-Math.PI / 2);
+  const radioPulseMat = new THREE.MeshBasicMaterial({
+    color: 0x47d996,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const radioPulseRing = new THREE.Mesh(radioPulseGeo, radioPulseMat);
+  radioPulseRing.visible = false;
+  radioPulseRing.renderOrder = 22;
+  root.add(radioPulseRing);
 
   // --- FLOATING STATUS MARKER (? / !) ---
   const markers = getStatusMarkerTextures();
@@ -504,6 +571,7 @@ export function createGuardVisual(guardId: string): GuardVisual {
       playerZ = 0,
       highlightKeyholder = false,
       allowInstinct = true,
+      smokeClouds = undefined,
     ) {
       if (!guard.alive) {
         root.visible = false;
@@ -525,10 +593,27 @@ export function createGuardVisual(guardId: string): GuardVisual {
 
       pulsePhase += Math.max(0, dt) * 6;
 
-      // Update role badge (Camera Operator or Keyholder)
-      const hasRoleBadge = guard.isKeyholder || guard.role === 'security';
+      // Radio Officer equipment & expanding emerald radio-wave pulse
+      const isRadio = guard.role === 'radio';
+      radioPackGroup.visible = isRadio && showReal;
+      if (isRadio && guard.radioTransmitPulse > 0 && showReal) {
+        const t = 1 - Math.max(0, Math.min(1, guard.radioTransmitPulse / 1.4));
+        radioPulseRing.visible = true;
+        radioPulseRing.position.set(guard.x, guard.y + 2.05, guard.z);
+        radioPulseRing.scale.setScalar(0.6 + t * 2.8);
+        radioPulseMat.opacity = (1 - t) * 0.82 * clampedCut;
+      } else {
+        radioPulseRing.visible = false;
+      }
+
+      // Update role badge (Keyholder takes top priority, then Camera Operator, then Radio Officer)
+      const hasRoleBadge = guard.isKeyholder || guard.role === 'security' || isRadio;
       if (hasRoleBadge && (showReal || showInstinct || isSpecialIntro)) {
-        const tex = guard.isKeyholder ? markers.keyRole : markers.cameraRole;
+        const tex = guard.isKeyholder
+          ? markers.keyRole
+          : guard.role === 'security'
+            ? markers.cameraRole
+            : markers.radioRole;
         if (tex && roleMat.map !== tex) {
           roleMat.map = tex;
           roleMat.needsUpdate = true;
@@ -625,7 +710,7 @@ export function createGuardVisual(guardId: string): GuardVisual {
         markerSprite.visible = false;
       }
 
-      // Rebuild clipped vision cone fan in world space
+      // Rebuild clipped vision cone fan in world space (clipped by cover and smoke clouds)
       const samples = computeVisionConeSamples(
         guard.x,
         guard.z,
@@ -636,6 +721,7 @@ export function createGuardVisual(guardId: string): GuardVisual {
         colliders,
         guard.floor,
         'full',
+        smokeClouds,
       );
       const coneY = guard.y + 0.045;
 
@@ -717,6 +803,8 @@ export function createGuardVisual(guardId: string): GuardVisual {
       instinctRingGeo.dispose();
       instinctRingMat.dispose();
       instinctChevGeo.dispose();
+      radioPulseGeo.dispose();
+      radioPulseMat.dispose();
     },
   };
 }

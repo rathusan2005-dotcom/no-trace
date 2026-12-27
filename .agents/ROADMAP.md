@@ -22,15 +22,48 @@
   - Per-building auto-cutaway (only the entered building peels open; neighboring buildings stay noir rooftops) + local walk-under fade on `always` elevated bridges
   - Multiple interconnected routes to the same objective (Chapel-gated Security Hub + North Catwalk, Tenement 2F → Makeshift Plank Bridge → Container Checkpoint, Workshop Rear Dock Key flank)
   - Randomized guard patrol routes (`patrolVariants`) & Keyholder candidate pool between runs (keeping camera placement & Security Hub operator consistent)
-- [ ] **BETA 7 — Deeper Stealth Sandbox (New Enemy, Gadgets & Cross-Floor AI)**
+- [x] **v2.0.0 BETA 1 — Chunky Retro 3D Overhaul, Performance & Smuggler's Haven Polish**
+  - `RenderPixelatedPass` at `2.6×` (`RETRO`) + `CLEAN INK` (`1.0×`, `V` toggle), nearest-neighbor textures, mid-tone Bayer 4×4 dithering, non-black Prussian-slate shadow floor, amber-orange sodium lamps
+  - 60 FPS pass (`MAX_SHADOW_SODIUM_LIGHTS = 2`, `512²` SpotLight shadows, `moonKey` `1536²`, DPR `1.25`, half-res bloom, texture repeat cache)
+  - Smuggler's Haven density pass: `196` props (`29` kinds incl. `rug`, `paperScatter`, `oilStain`), `13` guards, `6` cameras, earlier `6.0m` doorway + 3D camera-ray occlusion cutaway, stairwell under-slab fix
+- [x] **v2.0.0 BETA 2 — Deeper Stealth Sandbox (New Enemy, Gadgets & Cross-Floor AI)**
   - **Radio Officer enemy archetype:** periodic radio check-ins; if neutralized and misses a check-in, another guard dispatches to their last known spot
-  - **EMP / Loop Dart gadget:** temporarily freezes/loops a single camera (~12s) with zero broken-camera `Evidence`
+  - **EMP / Loop Dart gadget:** permanently loops a single camera (1 unreplenishable charge per Compound) with zero broken-camera `Evidence`
   - **Smoke Canister gadget:** emergency line-of-sight break for crossing open yards/bridges or hiding a body drag
   - **Cross-floor AI ramp traversal:** guards chasing/dispatching cleanly between floors and bridges
+- [ ] **v2.0.0 BETA 3 — "Alive World" Feel & Reactivity Pass**
+  - Real car headlight `SpotLight`s (non-shadow-casting for 60 FPS) + volumetric beam cones spilling onto asphalt, walls & props
+  - Ambient generators humming/vibrating (optional nearby footstep noise masking) & flickering fluorescent/sodium lights
+  - Combat juice: muzzle flash, recoil, brass casing glint, wall impact sparks, directional blood splatters/pools (optional `Evidence` on unhidden kills)
+  - Subtle ambient camera sway that steadies in Focus — paired with a limited **Concentration / Focus** meter (replaces infinite Focus; drains faster in active combat)
+  - Locker/dumpster doors swinging open when hiding bodies, camera spark/smoke fizzle when shot, crouched body-drag posture, breaker box / power switch sabotage
+- [ ] **v2.0.0 BETA 4 — Dialogue, Lore, *Escapists*-Style Cutscenes & M1–M2 Story** (`docs/story/no-trace-story-bible.md`)
+  - Dialogue engine with plain floating world-space text beside speakers + pitch-shifted Web Audio garble synth *(shared with Thangam Protocol)*
+  - Proximity-activated overheard guard dialogues (M1 `Dockyard` guards, M2 `Chapel` whispers)
+  - Interactable lore props (`[E]` to read): newspapers, pinned posters/manifests, security briefs, `-80°C` crates, Chapel note
+  - *Escapists*-style intro & outro mini-cutscene sequences (camera focus + timed text + audio beats)
+  - **Mission 2 betrayal beat:** extraction van silhouette/rain, slow garble, plastic-bag crinkle + CRT static transition, `STATUS: GHOST` → red stamped **`ERASED.`**
+  - Minimalist campaign dossier / mission select shell (progression + `localStorage` best rating/time per mission)
+- [ ] **v2.0.0 BETA 5 — Loot, Ammo & Loadout System**
+  - Weapon slots (pick between silenced / unsilenced weapons), limited ammo & lootable ammo boxes/guard drops
+  - `startsUnarmed` flag + loud unsilenced gunshot alert radius + suppressor pickup/improvise hook (ready for Mission 3)
 
-## Post-Jan 12 Backlog
-- [ ] **Girlfriend Mode ("Thangam Protocol")** — secret easy-mode surprise (hidden trigger/URL param): significantly easier, auto-aim, recruits some guards to her team with funny text bubbles (e.g. *"omg are you queen naadia? initiating the thangam protocol"*), keeps body dragging fully intact, plus cute/funny extras
-- [ ] Story & multi-map lore (minimalist noir dossier briefings, persistent alert ripples across maps)
+## Campaign Expansion (`v3.0.0` Arc — `docs/story/no-trace-story-bible.md`)
+- [ ] **v3.0.0 BETA 1 — Mission 3: *Saltgate Annex* ("Start From Nothing")**
+  - New **Alpine snow black-site** compound (snowy ground & drifts, barbed wire fences, sweeping searchlights, warm amber interior spill against icy blue snow)
+  - Blowing snow particle swap, cold breath puffs, fading snow footprints & crimson blood trails from dragged bodies
+  - Unarmed spawn (silent takedowns only) → lootable limited-ammo unsilenced guard guns → deeper silenced pistol / improvised suppressor scavenge
+  - Recover `ERASED` burn notice + `DOCKYARD 04 — DETAINEE HOLDING` transfer order → mountain perimeter escape
+- [ ] **v3.0.0 BETA 2 — Mission 4: *The Dockyard — Occupied* (Map Revisit & Rescue)**
+  - Transformed `dockyard.json` variant (OIS black containers, heavier amber floods, extra barbed wire, hardened tamper-alarm cameras, dead-man's-switch agents)
+  - Hostage/researcher rescue objective in locked 2F Office (escort or clear-to-extract) → south-gate escape
+- [ ] **v3.0.0 BETA 3 — Mission 5: *OIS Headquarters* ("Zero Trace" Finale)**
+  - New 2 AM glass-and-concrete corporate tower compound (fluorescent teals, amber desk lamps, crimson server rooms, tall rain windows)
+  - Hardened layered security (biometric check-ins, hardened cameras, 3 patrol layers)
+  - Unarmed Voss office finale (`[E] Takedown` or single silenced shot → silence → `EVIDENCE: 0.` / `CONTRACT: CLOSED.`)
+
+## Side-Drops & Backlog
+- [ ] **Girlfriend Mode ("Thangam Protocol")** — *(easiest right after `v2.0.0 BETA 4`!)* secret easy-mode surprise (hidden trigger/URL param): significantly easier, auto-aim, recruits some guards to her team with funny text bubbles (e.g. *"omg are you queen naadia? initiating the thangam protocol"* — reuses campaign dialogue/garble system), keeps body dragging fully intact, plus cute/funny extras
 - [ ] More enemy types (Armored Heavy, Flashlight Patrol, K9)
 - [ ] More gadgets (Door Chime, Lockpick/Cloner)
 - [ ] Expanded animations (pistol recoil, locker/dumpster door swing, camera spark/fizzle, crouch-drag posture, corner lean/peek)

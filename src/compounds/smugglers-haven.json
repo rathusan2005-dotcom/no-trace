@@ -5037,7 +5037,8 @@
     {
       "id": "guard-bridge-lookout",
       "name": "Bridge Lookout",
-      "role": "patrol",
+      "role": "radio",
+      "radioCheckInSec": 26,
       "x": -2,
       "z": 0.5,
       "floor": 1,
@@ -5150,7 +5151,8 @@
     {
       "id": "guard-wh-ground",
       "name": "Warehouse Floor",
-      "role": "patrol",
+      "role": "radio",
+      "radioCheckInSec": 24,
       "x": 17.5,
       "z": 2,
       "floor": 0,
@@ -5735,5 +5737,9 @@
     "x": 35.5,
     "z": 27.5,
     "radius": 3.2
+  },
+  "loadout": {
+    "empDarts": 1,
+    "smokeCanisters": 2
   }
 }

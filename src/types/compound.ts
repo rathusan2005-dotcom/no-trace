@@ -198,12 +198,13 @@ export interface BuildingCutawayDef {
 
 export type EscalationState = 'Patrol' | 'Suspicious' | 'Investigating' | 'Alert';
 
-export type GuardRole = 'patrol' | 'security';
+export type GuardRole = 'patrol' | 'security' | 'radio';
 
 export interface GuardSpawnDef {
   id: string;
   name?: string;
   role?: GuardRole;
+  radioCheckInSec?: number;
   x: number;
   z: number;
   floor: FloorLevel;
@@ -309,4 +310,5 @@ export interface CompoundData {
   extractionLabel?: string;
   objective: ObjectiveDef | null;
   extraction: ExtractionDef | null;
+  loadout?: { empDarts?: number; smokeCanisters?: number };
 }

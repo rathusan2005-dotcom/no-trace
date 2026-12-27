@@ -30,6 +30,12 @@ export interface HudState {
   focusBlend: number;
   godMode?: boolean;
   visualMode?: VisualStyleMode;
+  activeTool?: 'pistol' | 'emp' | 'smoke';
+  empCharges?: number;
+  empMaxCharges?: number;
+  smokeCharges?: number;
+  smokeMaxCharges?: number;
+  smokeReady?: boolean;
   lureReady: boolean;
   aimingLure: boolean;
   hitFlash: number;
@@ -45,6 +51,7 @@ export interface HudCallbacks {
   compounds?: readonly { id: string; name: string }[];
   onSelectCompound?: (compoundId: string) => void;
   onCycleVisualMode?: () => void;
+  onSelectTool?: (tool: 'pistol' | 'emp' | 'smoke') => void;
   onToggleMute?: () => void;
 }
 
@@ -163,7 +170,21 @@ export function createHud(
     </div>
     <div class="hud-bottom">
       <div class="hud-aim-hint" data-role="aim-hint" aria-hidden="true">
-        RELEASE <kbd>Q</kbd> THROW · <kbd>ESC</kbd> / <kbd>RMB</kbd> CANCEL
+        RELEASE <kbd>Q</kbd> THROW LURE · <kbd>ESC</kbd> / <kbd>RMB</kbd> CANCEL
+      </div>
+      <div class="hud-loadout" data-role="loadout">
+        <button type="button" class="hud-loadout-pill hud-loadout-pill--active" data-tool="pistol">
+          <kbd>1</kbd><span>PISTOL</span>
+        </button>
+        <button type="button" class="hud-loadout-pill" data-tool="emp">
+          <kbd>2/X</kbd><span data-role="emp-label">EMP · 1</span>
+        </button>
+        <button type="button" class="hud-loadout-pill" data-tool="smoke">
+          <kbd>3/Z</kbd><span data-role="smoke-label">SMOKE · 2</span>
+        </button>
+        <div class="hud-loadout-pill" data-role="lure-pill">
+          <kbd>Q</kbd><span>LURE</span>
+        </div>
       </div>
     </div>
   `;
@@ -205,6 +226,12 @@ export function createHud(
   const mapSelectEl = hud.querySelector<HTMLSelectElement>('[data-role="map-select"]');
   const styleBtnEl = hud.querySelector<HTMLButtonElement>('[data-role="style-btn"]');
   const dossierSwitchEl = hud.querySelector<HTMLButtonElement>('[data-role="dossier-switch"]');
+  const pistolPillEl = hud.querySelector<HTMLButtonElement>('[data-tool="pistol"]')!;
+  const empPillEl = hud.querySelector<HTMLButtonElement>('[data-tool="emp"]')!;
+  const empLabelEl = hud.querySelector<HTMLElement>('[data-role="emp-label"]')!;
+  const smokePillEl = hud.querySelector<HTMLButtonElement>('[data-tool="smoke"]')!;
+  const smokeLabelEl = hud.querySelector<HTMLElement>('[data-role="smoke-label"]')!;
+  const lurePillEl = hud.querySelector<HTMLElement>('[data-role="lure-pill"]')!;
 
   if (mapSelectEl && callbacks.onSelectCompound) {
     mapSelectEl.addEventListener('change', () => {
@@ -217,6 +244,20 @@ export function createHud(
     styleBtnEl.addEventListener('click', () => {
       styleBtnEl.blur();
       callbacks.onCycleVisualMode?.();
+    });
+  }
+  if (callbacks.onSelectTool) {
+    pistolPillEl.addEventListener('click', () => {
+      pistolPillEl.blur();
+      callbacks.onSelectTool?.('pistol');
+    });
+    empPillEl.addEventListener('click', () => {
+      empPillEl.blur();
+      callbacks.onSelectTool?.('emp');
+    });
+    smokePillEl.addEventListener('click', () => {
+      smokePillEl.blur();
+      callbacks.onSelectTool?.('smoke');
     });
   }
   if (dossierSwitchEl && nextEntry && callbacks.onSelectCompound) {
@@ -237,7 +278,8 @@ export function createHud(
   let lastHealthVisible: boolean | null = null;
   let lastAlive: boolean | null = null;
   let lastExtracted: boolean | null = null;
-  let lastAimingLure: boolean | null = null;
+  let lastAimHintMode = '';
+  let lastLoadoutKey = '';
   let lastGodVisible: boolean | null = null;
   let lastVisualMode = '';
   let lastStaminaVisible: boolean | null = null;
@@ -395,10 +437,44 @@ export function createHud(
         lastToastKey = toastKey;
       }
 
-      if (state.aimingLure !== lastAimingLure) {
-        aimHintEl.classList.toggle('hud-aim-hint--visible', state.aimingLure);
-        aimHintEl.setAttribute('aria-hidden', state.aimingLure ? 'false' : 'true');
-        lastAimingLure = state.aimingLure;
+      const activeTool = state.activeTool ?? 'pistol';
+      const empCharges = state.empCharges ?? 0;
+      const smokeCharges = state.smokeCharges ?? 0;
+      const smokeReady = state.smokeReady ?? smokeCharges > 0;
+      const aimHintMode = state.aimingLure
+        ? 'lure'
+        : activeTool === 'smoke' && state.alive && !state.extracted
+          ? 'smoke'
+          : '';
+      if (aimHintMode !== lastAimHintMode) {
+        aimHintEl.classList.toggle('hud-aim-hint--visible', aimHintMode !== '');
+        aimHintEl.setAttribute('aria-hidden', aimHintMode !== '' ? 'false' : 'true');
+        if (aimHintMode === 'smoke') {
+          aimHintEl.innerHTML =
+            'CLICK <kbd>LMB</kbd> THROW SMOKE · <kbd>ESC</kbd> / <kbd>RMB</kbd> CANCEL';
+        } else if (aimHintMode === 'lure') {
+          aimHintEl.innerHTML =
+            'RELEASE <kbd>Q</kbd> THROW LURE · <kbd>ESC</kbd> / <kbd>RMB</kbd> CANCEL';
+        }
+        lastAimHintMode = aimHintMode;
+      }
+
+      const loadoutKey = `${activeTool}:${empCharges}:${smokeCharges}:${smokeReady}:${state.lureReady}:${state.aimingLure}`;
+      if (loadoutKey !== lastLoadoutKey) {
+        pistolPillEl.classList.toggle('hud-loadout-pill--active', activeTool === 'pistol');
+        empPillEl.classList.toggle('hud-loadout-pill--active', activeTool === 'emp');
+        empPillEl.classList.toggle('hud-loadout-pill--emp', activeTool === 'emp');
+        empPillEl.classList.toggle('hud-loadout-pill--empty', empCharges <= 0);
+        empLabelEl.textContent = `EMP · ${empCharges}`;
+
+        smokePillEl.classList.toggle('hud-loadout-pill--active', activeTool === 'smoke');
+        smokePillEl.classList.toggle('hud-loadout-pill--smoke', activeTool === 'smoke');
+        smokePillEl.classList.toggle('hud-loadout-pill--empty', smokeCharges <= 0);
+        smokeLabelEl.textContent = `SMOKE · ${smokeCharges}`;
+
+        lurePillEl.classList.toggle('hud-loadout-pill--active', state.aimingLure);
+        lurePillEl.classList.toggle('hud-loadout-pill--empty', !state.lureReady);
+        lastLoadoutKey = loadoutKey;
       }
 
       const staminaVisible =

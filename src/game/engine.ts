@@ -10,6 +10,8 @@ import { resolveCircleAABBs, sampleElevation } from './collision';
 import {
   computeAimLaser,
   createCombatController,
+  createEmpDartController,
+  EMP_DART_MAX_RANGE,
   findTakedownCandidate,
 } from './combat';
 import {
@@ -29,6 +31,7 @@ import { computeLurePreview, createLureSystem } from './lure';
 import { buildCompoundNavGrids } from './navGrid';
 import { createObjectiveController, type InteractPrompt } from './objectives';
 import { createRunStatsTracker, type RunSummary } from './ratings';
+import { computeSmokePreview, createSmokeSystem } from './smoke';
 import { createStaminaController } from './stamina';
 import { createAtmosphereSystem } from '../scene/atmosphere';
 import { createBodyVisualManager } from '../scene/bodyMesh';
@@ -48,6 +51,7 @@ import { createGuardVisual, type GuardVisual } from '../scene/guardMesh';
 import { createStealthEffectsVisual } from '../scene/lureMesh';
 import { createObjectiveVisuals } from '../scene/objectiveMesh';
 import { createPlayerMesh } from '../scene/playerMesh';
+import { createSmokeVisualManager } from '../scene/smokeMesh';
 import type { CompoundData, EscalationState, FloorLevel } from '../types/compound';
 import { createHud } from '../ui/hud';
 
@@ -94,7 +98,7 @@ export function createGameEngine(
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x060b11);
+  scene.background = new THREE.Color(0x04070c);
 
   const built = buildCompoundScene(compound);
   scene.add(built.root);
@@ -105,6 +109,8 @@ export function createGameEngine(
   const navGrids = buildCompoundNavGrids(compound, built.colliders);
   const guardManager = createGuardManager(compound, built.colliders, navGrids);
   const combatCtrl = createCombatController();
+  const empCtrl = createEmpDartController(compound.loadout?.empDarts ?? 1);
+  const smokeSystem = createSmokeSystem(compound.loadout?.smokeCanisters ?? 2);
   const bodyManager = createBodyManager(compound.hidingSpots);
   const cameraManager = createCameraManager(compound, built.colliders);
   const objectiveCtrl = createObjectiveController(compound);
@@ -155,6 +161,9 @@ export function createGameEngine(
   const effectsVisual = createStealthEffectsVisual();
   scene.add(effectsVisual.root);
 
+  const smokeVisuals = createSmokeVisualManager();
+  scene.add(smokeVisuals.root);
+
   const VISUAL_MODES: readonly VisualStyleMode[] = ['retro', 'cleanInk'];
   let visualMode: VisualStyleMode = 'retro';
   const cycleVisualMode = () => {
@@ -169,6 +178,31 @@ export function createGameEngine(
     compounds: options.compounds,
     onSelectCompound: options.onSelectCompound,
     onCycleVisualMode: cycleVisualMode,
+    onSelectTool: (tool) => {
+      if (tool === 'emp') {
+        if (empCtrl.charges > 0) {
+          activeTool = 'emp';
+          aimingLure = false;
+          showToast(`EMP DART READY · ${empCtrl.charges} LEFT`, 'info', 1.5);
+        } else {
+          showToast('NO EMP DARTS REMAINING', 'warn', 1.6);
+        }
+      } else if (tool === 'smoke') {
+        if (smokeSystem.charges > 0) {
+          activeTool = 'smoke';
+          aimingLure = false;
+          showToast(
+            `SMOKE READY · ${smokeSystem.charges} LEFT (LMB TO THROW)`,
+            'info',
+            1.6,
+          );
+        } else {
+          showToast('NO SMOKE CANISTERS REMAINING', 'warn', 1.6);
+        }
+      } else {
+        activeTool = 'pistol';
+      }
+    },
     onToggleMute: () => {
       const nextMuted = audio.toggleMute();
       showToast(nextMuted ? 'AUDIO MUTED' : 'AUDIO ENABLED', 'info', 1.4);
@@ -193,6 +227,7 @@ export function createGameEngine(
   let hasMouseInput = false;
   let focusBlend = 0;
   let hitFlash = 0;
+  let activeTool: 'pistol' | 'emp' | 'smoke' = 'pistol';
   let aimingLure = false;
   let sprintRippleTimer = 0;
   let footstepTimer = 0.08;
@@ -329,6 +364,7 @@ export function createGameEngine(
     player.alive = true;
     focusBlend = 0;
     hitFlash = 0;
+    activeTool = 'pistol';
     aimingLure = false;
     sprintRippleTimer = 0;
     footstepTimer = 0.08;
@@ -345,12 +381,15 @@ export function createGameEngine(
 
     guardManager.reset();
     combatCtrl.reset();
+    empCtrl.reset(compound.loadout?.empDarts ?? 1);
+    smokeSystem.reset(compound.loadout?.smokeCanisters ?? 2);
     bodyManager.reset();
     cameraManager.reset();
     lureSystem.reset();
     staminaCtrl.reset();
     runStats.reset();
     effectsVisual.reset();
+    smokeVisuals.reset();
     bodyVisuals.reset();
     holdReset.reset();
     audio.resetRunState();
@@ -430,6 +469,94 @@ export function createGameEngine(
       compound.bounds,
     );
     audio.playLureThrow();
+  };
+
+  const releaseSmokeThrow = () => {
+    if (!player.alive || objectiveCtrl.extracted || !smokeSystem.canThrow()) return;
+    const { aimX, aimZ } = getLureAimCoords();
+    if (
+      smokeSystem.throwSmoke(
+        player.x,
+        player.z,
+        player.y,
+        player.floor,
+        aimX,
+        aimZ,
+        built.colliders,
+        compound.bounds,
+      )
+    ) {
+      audio.playSmokeThrow();
+      if (smokeSystem.charges <= 0 && activeTool === 'smoke') {
+        activeTool = 'pistol';
+      }
+    }
+  };
+
+  const fireEmpDart = () => {
+    if (
+      !player.alive ||
+      objectiveCtrl.extracted ||
+      cameraRig.isIntroActive() ||
+      aimingLure
+    ) {
+      return;
+    }
+    if (empCtrl.charges <= 0) {
+      showToast('NO EMP DARTS REMAINING', 'warn', 1.6);
+      activeTool = 'pistol';
+      return;
+    }
+    if (bodyManager.draggedBodyId !== null) {
+      bodyManager.dropDrag();
+    }
+
+    const shot = empCtrl.fire(
+      player.x,
+      player.y,
+      player.z,
+      player.yaw,
+      player.floor,
+      player.crouched,
+      built.colliders,
+      guardManager.guards,
+      cameraManager.cameras,
+    );
+    if (!shot.fired) return;
+
+    audio.playEmpDartFire();
+    effectsVisual.spawnEmpTracer(
+      shot.fromX,
+      shot.fromY,
+      shot.fromZ,
+      shot.toX,
+      shot.toY,
+      shot.toZ,
+    );
+    guardManager.notifyNoise(player.x, player.z, player.floor, shot.shotNoiseRadius);
+
+    if (shot.hitKind === 'camera' && shot.targetId) {
+      const looped = cameraManager.loopCamera(shot.targetId);
+      if (looped) {
+        audio.playEmpCameraLoop();
+        lureSystem.spawnSoundRing(
+          shot.toX,
+          player.y,
+          shot.toZ,
+          player.floor,
+          2.6,
+          'emp',
+        );
+        showToast('CAMERA LOOPED · PERMANENT (ZERO EVIDENCE)', 'info', 2.8);
+      }
+    } else {
+      audio.playBulletImpact('wall');
+      showToast('EMP DART · NO CAMERA HIT', 'warn', 1.8);
+    }
+
+    if (empCtrl.charges <= 0) {
+      activeTool = 'pistol';
+    }
   };
 
   const executeInteract = () => {
@@ -516,6 +643,8 @@ export function createGameEngine(
         break;
       }
       case 'dragBody': {
+        aimingLure = false;
+        if (activeTool === 'smoke') activeTool = 'pistol';
         bodyManager.startDrag(currentPrompt.targetId);
         break;
       }
@@ -529,7 +658,8 @@ export function createGameEngine(
       !player.alive ||
       objectiveCtrl.extracted ||
       cameraRig.isIntroActive() ||
-      aimingLure
+      aimingLure ||
+      activeTool === 'smoke'
     ) {
       return;
     }
@@ -680,12 +810,34 @@ export function createGameEngine(
       return;
     }
 
-    if (code === 'Escape' && aimingLure) {
+    if (code === 'Escape' && (aimingLure || activeTool === 'smoke')) {
       aimingLure = false;
+      if (activeTool === 'smoke') activeTool = 'pistol';
       return;
     }
 
     if (player.alive && !objectiveCtrl.extracted && !cameraRig.isIntroActive()) {
+      if (code === 'Digit1' && !e.repeat) {
+        activeTool = 'pistol';
+        return;
+      }
+      if (code === 'Digit2' && !e.repeat) {
+        if (activeTool === 'emp') {
+          activeTool = 'pistol';
+        } else if (empCtrl.charges > 0) {
+          activeTool = 'emp';
+          aimingLure = false;
+          showToast(`EMP DART READY · ${empCtrl.charges} LEFT`, 'info', 1.6);
+        } else {
+          showToast('NO EMP DARTS REMAINING', 'warn', 1.6);
+        }
+        return;
+      }
+      if (code === 'KeyX' && !e.repeat) {
+        fireEmpDart();
+        return;
+      }
+
       if (code === 'KeyC' && !e.repeat) {
         player.crouched = !player.crouched;
       }
@@ -701,7 +853,26 @@ export function createGameEngine(
         lureSystem.canThrow() &&
         bodyManager.draggedBodyId === null
       ) {
+        if (activeTool === 'smoke') activeTool = 'pistol';
         aimingLure = true;
+      }
+
+      // Press 3 or Z to select Smoke Canister (continuously shows arc; LMB throws)
+      if ((code === 'Digit3' || code === 'KeyZ') && !e.repeat) {
+        if (activeTool === 'smoke') {
+          activeTool = 'pistol';
+        } else if (smokeSystem.charges > 0) {
+          aimingLure = false;
+          activeTool = 'smoke';
+          showToast(
+            `SMOKE READY · ${smokeSystem.charges} LEFT (LMB TO THROW)`,
+            'info',
+            1.6,
+          );
+        } else {
+          showToast('NO SMOKE CANISTERS REMAINING', 'warn', 1.6);
+        }
+        return;
       }
     }
 
@@ -726,7 +897,9 @@ export function createGameEngine(
     const target = e.target as HTMLElement | null;
     if (
       target &&
-      target.closest('.hud-map-select, .hud-style-btn, .hud-dossier-switch')
+      target.closest(
+        '.hud-map-select, .hud-style-btn, .hud-dossier-switch, .hud-loadout-pill',
+      )
     ) {
       return;
     }
@@ -737,19 +910,28 @@ export function createGameEngine(
       return;
     }
 
-    // Right-click cancels an active Hold-Q lure aim without throwing
-    if (e.button === 2 && aimingLure) {
+    // Right-click cancels active Hold-Q lure or selected Smoke mode
+    if (e.button === 2 && (aimingLure || activeTool === 'smoke')) {
       aimingLure = false;
+      if (activeTool === 'smoke') activeTool = 'pistol';
       return;
     }
 
     if (e.button === 0) {
-      fireSilencedPistol();
+      if (activeTool === 'smoke') {
+        if (smokeSystem.canThrow() && bodyManager.draggedBodyId === null) {
+          releaseSmokeThrow();
+        }
+      } else if (activeTool === 'emp') {
+        fireEmpDart();
+      } else {
+        fireSilencedPistol();
+      }
     }
   };
 
   const onContextMenu = (e: MouseEvent) => {
-    if (aimingLure || keys.has('KeyQ')) {
+    if (aimingLure || activeTool === 'smoke' || keys.has('KeyQ')) {
       e.preventDefault();
     }
   };
@@ -862,6 +1044,13 @@ export function createGameEngine(
         globalAlarmActive: false,
         focusBlend: 0,
         godMode,
+        visualMode,
+        activeTool,
+        empCharges: empCtrl.charges,
+        empMaxCharges: empCtrl.maxCharges,
+        smokeCharges: smokeSystem.charges,
+        smokeMaxCharges: smokeSystem.maxCharges,
+        smokeReady: smokeSystem.canThrow(),
         lureReady: true,
         aimingLure: false,
         hitFlash: 0,
@@ -897,6 +1086,7 @@ export function createGameEngine(
     }
 
     combatCtrl.update(simDt);
+    empCtrl.update(simDt);
 
     // Advance smooth guard fall animations & trigger floor-impact thud
     const fallenBodies = bodyManager.updateFalls(simDt);
@@ -1000,6 +1190,7 @@ export function createGameEngine(
     // Check extraction once briefcase is secured
     if (playable && objectiveCtrl.checkExtraction(player.x, player.z, player.floor)) {
       aimingLure = false;
+      if (activeTool === 'smoke') activeTool = 'pistol';
       const unhiddenBodies = bodyManager.bodies.filter((b) => !b.hidden).length;
       runSummary = runStats.summarize(unhiddenBodies);
       audio.playExtraction(runSummary.audioTone);
@@ -1085,7 +1276,14 @@ export function createGameEngine(
       }
     }
 
-    if (playable && !aimingLure) {
+    const showSmokeArc =
+      activeTool === 'smoke' &&
+      playable &&
+      !aimingLure &&
+      !isDragging &&
+      smokeSystem.canThrow();
+
+    if (playable && !aimingLure && activeTool !== 'smoke') {
       const laser = computeAimLaser(
         player.x,
         player.y,
@@ -1096,13 +1294,14 @@ export function createGameEngine(
         built.colliders,
         guardManager.guards,
         cameraManager.cameras,
+        activeTool === 'emp' ? EMP_DART_MAX_RANGE : undefined,
       );
-      effectsVisual.setAimLaser(laser);
+      effectsVisual.setAimLaser(laser, activeTool);
     } else {
       effectsVisual.setAimLaser(null);
     }
 
-    // 6. Hold-Q Lure Aim Preview + update active Lures
+    // 6. Hold-Q Lure / Selected Smoke Aim Preview + update active throws & clouds
     if (aimingLure && playable && lureSystem.canThrow()) {
       const { aimX, aimZ } = getLureAimCoords();
       const preview = computeLurePreview(
@@ -1126,6 +1325,30 @@ export function createGameEngine(
         targetGuard
           ? { x: targetGuard.x, y: targetGuard.y, z: targetGuard.z }
           : null,
+        'lure',
+      );
+    } else if (showSmokeArc) {
+      const { aimX, aimZ } = getLureAimCoords();
+      const preview = computeSmokePreview(
+        player.x,
+        player.z,
+        player.y,
+        player.floor,
+        aimX,
+        aimZ,
+        built.colliders,
+        compound.bounds,
+      );
+      effectsVisual.setLurePreview(
+        {
+          arcPoints: preview.arcPoints,
+          targetX: preview.targetX,
+          targetY: preview.targetY,
+          targetZ: preview.targetZ,
+          radius: preview.smokeRadius,
+        },
+        null,
+        'smoke',
       );
     } else {
       effectsVisual.setLurePreview(null, null);
@@ -1144,6 +1367,21 @@ export function createGameEngine(
       audio.playLureImpact(surf);
     }
 
+    const smokeDeploys = smokeSystem.update(simDt);
+    for (const deploy of smokeDeploys) {
+      audio.playSmokeDeploy();
+      lureSystem.spawnSoundRing(
+        deploy.x,
+        deploy.y,
+        deploy.z,
+        deploy.floor,
+        deploy.noiseRadius,
+        'footstep',
+      );
+      guardManager.notifyNoise(deploy.x, deploy.z, deploy.floor, deploy.noiseRadius);
+    }
+    const smokeOccluders = smokeSystem.getOccluders();
+
     // 7. Update Security Cameras & Dual Sirens
     const camStep = cameraManager.update(
       simDt,
@@ -1155,6 +1393,7 @@ export function createGameEngine(
         alive: playable && !godMode,
       },
       bodyManager.bodies,
+      smokeOccluders,
     );
 
     if (camStep.globalAlarmTriggered && camStep.globalAlarmTarget) {
@@ -1188,7 +1427,13 @@ export function createGameEngine(
     for (const disp of camStep.securityDispatches) {
       const sec = guardManager.getSecurityGuard();
       if (sec) {
-        guardManager.dispatchGuard(sec.id, disp.x, disp.z, disp.reason === 'player');
+        guardManager.dispatchGuard(
+          sec.id,
+          disp.x,
+          disp.z,
+          disp.reason === 'player',
+          disp.floor,
+        );
       }
     }
 
@@ -1201,7 +1446,10 @@ export function createGameEngine(
         ...bodyManager.getVisibleEvidence(),
         ...cameraManager.getBrokenCameraEvidence(),
       ];
-      const discoveries = guardManager.checkEvidenceSightings(evidenceItems);
+      const discoveries = guardManager.checkEvidenceSightings(
+        evidenceItems,
+        smokeOccluders,
+      );
       if (discoveries.length > 0) {
         runStats.recordEvidenceDiscovered(discoveries.length);
         const first = discoveries[0];
@@ -1216,19 +1464,36 @@ export function createGameEngine(
     }
 
     const prevAlert = compoundAlert;
-    const guardResult = guardManager.update(simDt, {
-      x: player.x,
-      y: player.y,
-      z: player.z,
-      floor: player.floor,
-      crouched: player.crouched,
-      moving: playerMoving,
-      sprinting: isSprinting && playerMoving,
-      alive: playable && !godMode,
-    });
+    const guardResult = guardManager.update(
+      simDt,
+      {
+        x: player.x,
+        y: player.y,
+        z: player.z,
+        floor: player.floor,
+        crouched: player.crouched,
+        moving: playerMoving,
+        sprinting: isSprinting && playerMoving,
+        alive: playable && !godMode,
+      },
+      smokeOccluders,
+    );
     compoundAlert = guardResult.highestState;
     if (prevAlert !== 'Alert' && compoundAlert === 'Alert') {
       runStats.recordAlertTriggered();
+    }
+
+    for (const evt of guardResult.radioEvents) {
+      if (evt.kind === 'checkIn') {
+        const d = Math.hypot(evt.x - player.x, evt.z - player.z);
+        audio.playRadioCheckIn(d);
+      } else if (evt.kind === 'missedCheckIn') {
+        audio.playRadioMissedDispatch();
+        showToast('RADIO CHECK-IN MISSED · GUARD DISPATCHED', 'warn', 3.6);
+      } else if (evt.kind === 'alertCallout') {
+        audio.playRadioCheckIn(0);
+        showToast('RADIO OFFICER CALLED BACKUP', 'warn', 3.0);
+      }
     }
 
     for (const shot of guardResult.shots) {
@@ -1249,6 +1514,7 @@ export function createGameEngine(
         if (player.hp <= 0) {
           player.alive = false;
           aimingLure = false;
+          if (activeTool === 'smoke') activeTool = 'pistol';
           bodyManager.dropDrag();
           audio.playPlayerDown();
         }
@@ -1351,13 +1617,21 @@ export function createGameEngine(
         player.z,
         false,
         !inDark || darkVis > 0.25,
+        smokeOccluders,
       );
     }
 
     for (let i = 0; i < cameraManager.cameras.length; i++) {
       const cam = cameraManager.cameras[i];
       const cut = getCutawayOpacityAt(cam.x, cam.z, cam.floor);
-      cameraVisuals[i]?.update(cam, built.colliders, effectiveFocus, cut, dt);
+      cameraVisuals[i]?.update(
+        cam,
+        built.colliders,
+        effectiveFocus,
+        cut,
+        dt,
+        smokeOccluders,
+      );
     }
 
     bodyVisuals.update(
@@ -1420,6 +1694,13 @@ export function createGameEngine(
       simDt,
     );
 
+    smokeVisuals.update(
+      smokeSystem.projectiles,
+      smokeSystem.clouds,
+      getCutawayOpacityAt,
+      simDt,
+    );
+
     cameraRig.update(player.x, player.y, player.z, dt, leadX, leadZ);
 
     let currentLocationName = 'EXTERIOR';
@@ -1462,6 +1743,12 @@ export function createGameEngine(
       focusBlend,
       godMode,
       visualMode,
+      activeTool,
+      empCharges: empCtrl.charges,
+      empMaxCharges: empCtrl.maxCharges,
+      smokeCharges: smokeSystem.charges,
+      smokeMaxCharges: smokeSystem.maxCharges,
+      smokeReady: smokeSystem.canThrow(),
       lureReady: lureSystem.canThrow(),
       aimingLure,
       hitFlash,
@@ -1478,7 +1765,7 @@ export function createGameEngine(
     const dt = lastTime === 0 ? 1 / 60 : Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
     step(dt);
-    postProcessing.render();
+    postProcessing.render(elapsedTime);
   };
 
   return {
@@ -1512,6 +1799,7 @@ export function createGameEngine(
       bodyVisuals.dispose();
       objectiveVisuals.dispose();
       effectsVisual.dispose();
+      smokeVisuals.dispose();
       hud.destroy();
       renderer.dispose();
       renderer.domElement.remove();

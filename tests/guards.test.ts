@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import dockyardRaw from '../src/compounds/dockyard.json';
 import {
   AWARENESS_STAGE1,
   createGuardManager,
   FIRST_SHOT_TELEGRAPH_SEC,
 } from '../src/game/guards';
+import type { SmokeOccluder } from '../src/game/visibility';
 import type { CompoundData } from '../src/types/compound';
+
+const dockyard = dockyardRaw as unknown as CompoundData;
 
 function makeTestCompound(): CompoundData {
   return {
@@ -397,5 +401,160 @@ describe('Guard AI 2-stage detection, low cover, footsteps, lure & Alert cooldow
     expect(mgr.guards[0].z).toBeCloseTo(-2, 3);
     expect(mgr.guards[0].waypoints[1]).toEqual({ x: 8, z: 6 });
     expect(mgr.guards[1].x).toBeCloseTo(0, 3);
+  });
+
+  it('blocks guard sight, evidence discovery, and Alert gunfire through active smoke clouds', () => {
+    const compound = makeTestCompound();
+    const mgr = createGuardManager(compound);
+    const g1 = mgr.guards[0];
+    const smoke: SmokeOccluder[] = [
+      { x: 0, z: 2.5, radius: 2.2, floor: 0, active: true },
+    ];
+    const standing = {
+      x: 0,
+      y: 0,
+      z: 6,
+      floor: 0 as const,
+      crouched: false,
+      moving: false,
+      alive: true,
+    };
+
+    // With smoke in front, g1 cannot see player or body
+    for (let i = 0; i < 20; i++) mgr.update(0.05, standing, smoke);
+    expect(g1.canSeePlayer).toBe(false);
+    expect(g1.state).toBe('Patrol');
+
+    const bodyDisc = mgr.checkEvidenceSightings(
+      [{ id: 'body:g2', kind: 'body', x: 0, z: 5.5, floor: 0 }],
+      smoke,
+    );
+    expect(bodyDisc.length).toBe(0);
+
+    // Clear smoke -> escalate to Alert, then re-drop smoke -> suppresses shots
+    for (let i = 0; i < 30; i++) mgr.update(0.05, standing);
+    expect(g1.state).toBe('Alert');
+
+    let shotsThroughSmoke = 0;
+    for (let i = 0; i < 20; i++) {
+      shotsThroughSmoke += mgr.update(0.05, standing, smoke).shots.length;
+    }
+    expect(shotsThroughSmoke).toBe(0);
+  });
+
+  it('runs Radio Officer periodic check-ins and dispatches closest reachable guard on missed check-in', () => {
+    const c: CompoundData = {
+      id: 'radio-test',
+      name: 'Radio Test',
+      bounds: { minX: -15, maxX: 15, minZ: -15, maxZ: 15 },
+      spawn: { x: -12, z: -12, floor: 0, yaw: 0 },
+      buildings: [],
+      walls: [],
+      slabs: [],
+      ramps: [],
+      props: [],
+      lights: [],
+      guards: [
+        {
+          id: 'g-radio',
+          name: 'Radio Officer',
+          role: 'radio',
+          radioCheckInSec: 10,
+          x: 0,
+          z: 0,
+          floor: 0,
+          yaw: 0,
+          waypoints: [{ x: 0, z: 0 }],
+        },
+        {
+          id: 'g-responder',
+          name: 'Responder',
+          role: 'patrol',
+          x: 6,
+          z: 0,
+          floor: 0,
+          yaw: 0,
+          waypoints: [{ x: 6, z: 0 }],
+        },
+      ],
+      cameras: [],
+      hidingSpots: [],
+      terminalLinks: [],
+      objective: null,
+      extraction: null,
+    };
+
+    const mgr = createGuardManager(c);
+    const farPlayer = {
+      x: -12,
+      y: 0,
+      z: -12,
+      floor: 0 as const,
+      crouched: true,
+      moving: false,
+      alive: true,
+    };
+
+    // Alive Radio Officer emits periodic checkIn
+    let sawCheckIn = false;
+    for (let i = 0; i < 220; i++) {
+      const res = mgr.update(0.05, farPlayer);
+      if (res.radioEvents.some((e) => e.kind === 'checkIn' && e.guardId === 'g-radio')) {
+        sawCheckIn = true;
+        break;
+      }
+    }
+    expect(sawCheckIn).toBe(true);
+
+    // Neutralize Radio Officer -> next missed check-in dispatches g-responder as Investigating (not Alert)
+    mgr.neutralizeGuard('g-radio');
+    let missedEvt = null;
+    for (let i = 0; i < 240; i++) {
+      const res = mgr.update(0.05, farPlayer);
+      const found = res.radioEvents.find((e) => e.kind === 'missedCheckIn');
+      if (found) {
+        missedEvt = found;
+        break;
+      }
+    }
+    expect(missedEvt).not.toBeNull();
+    expect(missedEvt!.responderId).toBe('g-responder');
+    expect(mgr.guards[1].state).toBe('Investigating');
+  });
+
+  it('traverses Dockyard interior ramp cleanly from Floor 0 -> Floor 1 and returns to homeFloor', () => {
+    const mgr = createGuardManager(dockyard);
+    const bay = mgr.guards.find((g) => g.id === 'guard-bay-patrol')!;
+    expect(bay.floor).toBe(0);
+    expect(bay.homeFloor).toBe(0);
+
+    // Dispatch bay guard up to Warehouse 2F mezzanine
+    const dispatched = mgr.dispatchGuard(bay.id, 6.5, -14.7, false, 1);
+    expect(dispatched).toBe(true);
+
+    const idlePlayer = {
+      x: dockyard.spawn.x,
+      y: 0,
+      z: dockyard.spawn.z,
+      floor: 0 as const,
+      crouched: true,
+      moving: false,
+      alive: true,
+    };
+
+    let reachedFloor1 = false;
+    let returnedFloor0 = false;
+    for (let i = 0; i < 650; i++) {
+      mgr.update(0.05, idlePlayer);
+      if (bay.floor === 1 && bay.y > 3.0) {
+        reachedFloor1 = true;
+      }
+      if (reachedFloor1 && bay.state === 'Patrol' && bay.floor === 0 && bay.y < 0.2) {
+        returnedFloor0 = true;
+        break;
+      }
+    }
+    expect(reachedFloor1).toBe(true);
+    expect(returnedFloor0).toBe(true);
   });
 });

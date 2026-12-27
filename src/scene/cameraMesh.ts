@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CameraRuntime } from '../game/cameras';
 import { CAMERA_LOCAL_SIREN_RADIUS } from '../game/cameras';
-import { computeVisionConeSamples } from '../game/visibility';
+import { computeVisionConeSamples, type SmokeOccluder } from '../game/visibility';
 import type { AABBCollider, CompoundData } from '../types/compound';
 
 export interface CameraVisual {
@@ -13,6 +13,7 @@ export interface CameraVisual {
     focusBlend: number,
     cutawayOpacity: number,
     dt: number,
+    smokeClouds?: readonly SmokeOccluder[],
   ): void;
   dispose(): void;
 }
@@ -27,6 +28,7 @@ const CONE_SEGMENTS = 36;
 const COLOR_ACTIVE = new THREE.Color(0x5ec2d4);
 const COLOR_SUSPICIOUS = new THREE.Color(0xffaa33);
 const COLOR_ALARM = new THREE.Color(0xff2e38);
+const COLOR_LOOPED = new THREE.Color(0x4ef2ff);
 
 const CAM_CONE_VERT = /* glsl */ `
   attribute float aDistFrac;
@@ -84,6 +86,35 @@ function getAlarmIconTexture(): THREE.CanvasTexture | null {
   return cachedAlarmIcon;
 }
 
+let cachedLoopIcon: THREE.CanvasTexture | null = null;
+function getLoopIconTexture(): THREE.CanvasTexture | null {
+  if (cachedLoopIcon) return cachedLoopIcon;
+  if (typeof document === 'undefined') return null;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 96;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, 96, 96);
+    ctx.beginPath();
+    ctx.arc(48, 48, 35, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(8, 28, 36, 0.94)';
+    ctx.fill();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#4ef2ff';
+    ctx.stroke();
+
+    // Pause / Loop bars glyph
+    ctx.fillStyle = '#9cf8ff';
+    ctx.fillRect(34, 31, 10, 34);
+    ctx.fillRect(52, 31, 10, 34);
+  }
+  cachedLoopIcon = new THREE.CanvasTexture(canvas);
+  cachedLoopIcon.colorSpace = THREE.SRGBColorSpace;
+  return cachedLoopIcon;
+}
+
 export function createCameraVisual(camDef: CameraRuntime): CameraVisual {
   const root = new THREE.Group();
   root.name = `camera-visual-${camDef.id}`;
@@ -136,8 +167,9 @@ export function createCameraVisual(camDef: CameraRuntime): CameraVisual {
     sparks.push(s);
   }
 
-  // Flashing alarm icon sprite above camera
+  // Flashing alarm / loop icon sprite above camera
   const alarmTex = getAlarmIconTexture();
+  const loopTex = getLoopIconTexture();
   const iconMat = new THREE.SpriteMaterial({
     map: alarmTex,
     transparent: true,
@@ -226,7 +258,7 @@ export function createCameraVisual(camDef: CameraRuntime): CameraVisual {
     cameraId: camDef.id,
     root,
 
-    update(cam, colliders, focusBlend, cutawayOpacity, dt) {
+    update(cam, colliders, focusBlend, cutawayOpacity, dt, smokeClouds) {
       const clampedCut = Math.max(0, Math.min(1, cutawayOpacity));
       root.visible = clampedCut > 0.03;
       if (!root.visible) return;
@@ -237,6 +269,7 @@ export function createCameraVisual(camDef: CameraRuntime): CameraVisual {
       headPivot.rotation.x = cam.state === 'Broken' ? 0.55 : 0.22;
 
       const isOffline = cam.state === 'Broken' || cam.state === 'Disabled';
+      const isLooped = cam.state === 'Looped';
       coneMesh.visible = !isOffline;
       edgeLine.visible = !isOffline;
 
@@ -259,11 +292,22 @@ export function createCameraVisual(camDef: CameraRuntime): CameraVisual {
         ledMat.color.setHex(0x1e2a32);
       }
 
-      // Local or global alarm icon + pulsing red sound ring
+      // Local or global alarm icon + pulsing red ring, OR steady cyan loop badge when permanently EMP'd
       const isAlarmVisual = cam.state === 'Alarm' || cam.localAlarmPulseTimer > 0;
-      iconSprite.visible = isAlarmVisual && !isOffline;
+      iconSprite.visible = (isAlarmVisual || isLooped) && !isOffline;
       pulseRing.visible = isAlarmVisual && !isOffline;
-      if (isAlarmVisual && !isOffline) {
+      if (isLooped) {
+        if (loopTex && iconMat.map !== loopTex) {
+          iconMat.map = loopTex;
+          iconMat.needsUpdate = true;
+        }
+        iconMat.opacity = 0.9 * clampedCut;
+        iconSprite.scale.set(0.72, 0.72, 1);
+      } else if (isAlarmVisual && !isOffline) {
+        if (alarmTex && iconMat.map !== alarmTex) {
+          iconMat.map = alarmTex;
+          iconMat.needsUpdate = true;
+        }
         const flash = 0.55 + 0.45 * Math.sin(animTime * 14);
         iconMat.opacity = flash * clampedCut;
         const s = 0.74 + 0.14 * Math.sin(animTime * 10);
@@ -280,8 +324,10 @@ export function createCameraVisual(camDef: CameraRuntime): CameraVisual {
 
       if (isOffline) return;
 
-      // Blue -> Amber -> Red matching guards
-      if (cam.state === 'Alarm' || cam.localAlarmPulseTimer > 0) {
+      // Cyan (Looped) / Blue -> Amber -> Red matching guards
+      if (isLooped) {
+        targetColor.copy(COLOR_LOOPED);
+      } else if (cam.state === 'Alarm' || cam.localAlarmPulseTimer > 0) {
         targetColor.copy(COLOR_ALARM);
       } else if (cam.state === 'Suspicious' || cam.awareness > 12) {
         const t = Math.min(1, cam.awareness / 85);
@@ -294,14 +340,15 @@ export function createCameraVisual(camDef: CameraRuntime): CameraVisual {
       ledMat.color.copy(coneColor);
       edgeMat.color.copy(coneColor);
 
-      const alertBoost =
-        cam.state === 'Alarm' || cam.localAlarmPulseTimer > 0
+      const alertBoost = isLooped
+        ? 0
+        : cam.state === 'Alarm' || cam.localAlarmPulseTimer > 0
           ? 1
           : cam.state === 'Suspicious'
             ? 0.55
             : Math.min(0.4, cam.awareness / 100);
 
-      // Rebuild floor-projected vision cone
+      // Rebuild floor-projected vision cone (clipped by cover and smoke clouds)
       const samples = computeVisionConeSamples(
         cam.x,
         cam.z,
@@ -312,6 +359,7 @@ export function createCameraVisual(camDef: CameraRuntime): CameraVisual {
         colliders,
         cam.floor,
         'full',
+        smokeClouds,
       );
       const coneY = cam.floor === 1 ? 3.55 : 0.05;
 
@@ -348,9 +396,13 @@ export function createCameraVisual(camDef: CameraRuntime): CameraVisual {
 
       coneMat.uniforms.uFocus.value = focusBlend;
       coneMat.uniforms.uAlertBoost.value = alertBoost;
-      coneMat.uniforms.uCutaway.value = clampedCut;
+      coneMat.uniforms.uCutaway.value = isLooped
+        ? clampedCut * 0.35
+        : clampedCut;
 
-      const normalEdge = 0.14 + alertBoost * 0.48;
+      const normalEdge = isLooped
+        ? 0.38
+        : 0.14 + alertBoost * 0.48;
       edgeMat.opacity = (normalEdge + (0.85 - normalEdge) * focusBlend) * clampedCut;
     },
 

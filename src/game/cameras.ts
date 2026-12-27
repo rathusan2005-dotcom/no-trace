@@ -8,7 +8,7 @@ import type {
 import type { BodyRuntime } from './bodies';
 import { extractCompoundColliders } from './collision';
 import type { EvidenceItem } from './guards';
-import { hasLineOfSight, isPointInVisionCone } from './visibility';
+import { hasLineOfSight, isPointInVisionCone, type SmokeOccluder } from './visibility';
 
 export const CAMERA_DEFAULT_RANGE = 11.5;
 export const CAMERA_DEFAULT_FOV_RAD = (56 * Math.PI) / 180;
@@ -20,7 +20,7 @@ export const CAMERA_ALARM_COOLDOWN_SEC = 6.0;
 export const CAMERA_CALLOUT_INTERVAL_SEC = 3.0;
 export const CAMERA_LOCAL_SIREN_RADIUS = 12.0;
 
-export type CameraState = 'Active' | 'Suspicious' | 'Alarm' | 'Broken' | 'Disabled';
+export type CameraState = 'Active' | 'Suspicious' | 'Alarm' | 'Looped' | 'Broken' | 'Disabled';
 
 export interface CameraPlayerInput {
   x: number;
@@ -89,8 +89,10 @@ export interface CameraManager {
     dt: number,
     player: CameraPlayerInput,
     visibleBodies: readonly BodyRuntime[],
+    smokeClouds?: readonly SmokeOccluder[],
   ): CameraStepResult;
   shootCamera(cameraId: string): CameraDispatchEvent | null;
+  loopCamera(cameraId: string): boolean;
   disableTerminal(terminalId: string): number;
   isTerminalDisabled(terminalId: string): boolean;
   getBrokenCameraEvidence(): EvidenceItem[];
@@ -180,7 +182,7 @@ export function createCameraManager(
 
     reset,
 
-    update(dt, player, visibleBodies): CameraStepResult {
+    update(dt, player, visibleBodies, smokeClouds): CameraStepResult {
       const safeDt = Math.max(0, dt);
       let globalAlarmTriggered = false;
       let globalAlarmTarget: (Vec2 & { floor: FloorLevel }) | null = null;
@@ -192,7 +194,7 @@ export function createCameraManager(
           cam.localAlarmPulseTimer = Math.max(0, cam.localAlarmPulseTimer - safeDt);
         }
 
-        if (cam.state === 'Broken' || cam.state === 'Disabled') {
+        if (cam.state === 'Broken' || cam.state === 'Disabled' || cam.state === 'Looped') {
           cam.trackingPlayer = false;
           continue;
         }
@@ -220,6 +222,7 @@ export function createCameraManager(
               resolvedColliders,
               cam.floor,
               player.crouched,
+              smokeClouds,
             )
           ) {
             seesPlayer = true;
@@ -334,6 +337,7 @@ export function createCameraManager(
               resolvedColliders,
               cam.floor,
               true,
+              smokeClouds,
             )
           ) {
             cam.flaggedBodyIds.add(body.guardId);
@@ -368,6 +372,20 @@ export function createCameraManager(
         localBodyAlarms,
         securityDispatches,
       };
+    },
+
+    loopCamera(cameraId: string): boolean {
+      const cam = cameras.find((c) => c.id === cameraId);
+      if (!cam || cam.state === 'Broken' || cam.state === 'Disabled' || cam.state === 'Looped') {
+        return false;
+      }
+      cam.state = 'Looped';
+      cam.awareness = 0;
+      cam.alarmTimer = 0;
+      cam.calloutTimer = 0;
+      cam.localAlarmPulseTimer = 0;
+      cam.trackingPlayer = false;
+      return true;
     },
 
     shootCamera(cameraId: string): CameraDispatchEvent | null {

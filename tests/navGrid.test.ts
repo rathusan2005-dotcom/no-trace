@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import dockyardRaw from '../src/compounds/dockyard.json';
+import smugglersRaw from '../src/compounds/smugglers-haven.json';
 import { buildCompoundNavGrids } from '../src/game/navGrid';
 import type { CompoundData } from '../src/types/compound';
 
 const dockyard = dockyardRaw as unknown as CompoundData;
+const smugglers = smugglersRaw as unknown as CompoundData;
 
 function pathLength(start: { x: number; z: number }, pts: { x: number; z: number }[]): number {
   let total = 0;
@@ -77,5 +79,53 @@ describe('navGrid per-floor 2D A* pathfinding', () => {
       const lenD = pathLength(a, dijkstra!);
       expect(Math.abs(lenA - lenD)).toBeLessThan(0.6);
     }
+  });
+
+  it('finds cross-floor ramp portal paths on The Dockyard (0 -> 1 and 1 -> 0)', () => {
+    expect(grids.ramps.length).toBe(1);
+    const up = grids.findCrossFloorPath(
+      { x: 8.5, z: 9.5, floor: 0 },
+      { x: 12.6, z: -14.7, floor: 1 },
+    );
+    expect(up).not.toBeNull();
+    expect(up!.some((wp) => wp.rampId === 'wh-interior-ramp')).toBe(true);
+    expect(up![up!.length - 1].floor).toBe(1);
+
+    const down = grids.findCrossFloorPath(
+      { x: 12.6, z: -14.7, floor: 1 },
+      { x: 8.5, z: 9.5, floor: 0 },
+    );
+    expect(down).not.toBeNull();
+    expect(down!.some((wp) => wp.rampId === 'wh-interior-ramp')).toBe(true);
+    expect(down![down!.length - 1].floor).toBe(0);
+  });
+
+  it('finds cross-floor ramp portal paths on Smugglers Haven across all 3 ramps', () => {
+    const sGrids = buildCompoundNavGrids(smugglers);
+    expect(sGrids.ramps.length).toBe(3);
+
+    // Tenement 0 -> Tenement 2F via tenement-ramp
+    const tenUp = sGrids.findCrossFloorPath(
+      { x: -34, z: 7.5, floor: 0 },
+      { x: -35.5, z: 7, floor: 1 },
+    );
+    expect(tenUp).not.toBeNull();
+    expect(tenUp!.some((wp) => wp.rampId === 'tenement-ramp')).toBe(true);
+
+    // Security Hub 0 -> hub-ramp -> North Catwalk -> Main Warehouse 2F
+    const hubToWh = sGrids.findCrossFloorPath(
+      { x: -5.5, z: -22.2, floor: 0 },
+      { x: 18, z: -20.5, floor: 1 },
+    );
+    expect(hubToWh).not.toBeNull();
+    expect(hubToWh!.some((wp) => wp.rampId === 'hub-ramp')).toBe(true);
+
+    // Main Warehouse 0 -> Main Warehouse 2F via warehouse-ramp
+    const whUp = sGrids.findCrossFloorPath(
+      { x: 17.5, z: 2, floor: 0 },
+      { x: 18, z: -20.5, floor: 1 },
+    );
+    expect(whUp).not.toBeNull();
+    expect(whUp!.some((wp) => wp.rampId === 'warehouse-ramp')).toBe(true);
   });
 });

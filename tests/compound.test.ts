@@ -127,6 +127,9 @@ describe('dockyard.json compound integrity', () => {
 
     expect(dockyard.guards.length).toBe(5);
     expect(dockyard.guards.some((g) => g.role === 'security')).toBe(true);
+    expect(dockyard.guards.filter((g) => g.role === 'radio').length).toBe(1);
+    expect(dockyard.loadout?.empDarts).toBe(1);
+    expect(dockyard.loadout?.smokeCanisters).toBe(2);
     expect(dockyard.cameras.length).toBe(3);
     expect(dockyard.hidingSpots.length).toBeGreaterThanOrEqual(6);
     expect(dockyard.hidingSpots.some((h) => h.floor === 1)).toBe(true);

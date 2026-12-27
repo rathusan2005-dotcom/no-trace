@@ -465,6 +465,74 @@ canvas {
   gap: 12px;
 }
 
+.hud-loadout {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.hud-loadout-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  padding: 5px 9px;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+  backdrop-filter: blur(6px);
+  transition: border-color 120ms ease, color 120ms ease, background 120ms ease, opacity 120ms ease;
+}
+
+button.hud-loadout-pill {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+button.hud-loadout-pill:hover {
+  border-color: rgba(140, 238, 255, 0.55);
+  color: var(--text-primary);
+}
+
+.hud-loadout-pill kbd {
+  display: inline-block;
+  padding: 1px 4px;
+  border: 1px solid rgba(230, 238, 244, 0.24);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.hud-loadout-pill--active {
+  border-color: rgba(255, 158, 61, 0.72);
+  color: #ffe0aa;
+  background: rgba(34, 24, 12, 0.88);
+}
+
+.hud-loadout-pill--emp {
+  border-color: rgba(78, 242, 255, 0.82);
+  color: #9cf8ff;
+  background: rgba(8, 30, 38, 0.9);
+  box-shadow: 0 0 10px rgba(78, 242, 255, 0.22);
+}
+
+.hud-loadout-pill--smoke {
+  border-color: rgba(207, 228, 238, 0.82);
+  color: #e4f1f7;
+  background: rgba(24, 34, 42, 0.9);
+  box-shadow: 0 0 10px rgba(207, 228, 238, 0.18);
+}
+
+.hud-loadout-pill--empty {
+  opacity: 0.36;
+}
+
 .hud-controls {
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);

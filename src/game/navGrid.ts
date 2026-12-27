@@ -28,9 +28,30 @@ export interface FloorNavGrid {
   findPath(start: Vec2, goal: Vec2, options?: { heuristicWeight?: number }): Vec2[] | null;
 }
 
+export interface NavWaypoint {
+  x: number;
+  z: number;
+  floor: FloorLevel;
+  rampId?: string;
+}
+
+export interface RampPortal {
+  rampId: string;
+  lowEntry: Vec2;
+  lowInner: Vec2;
+  highInner: Vec2;
+  highEntry: Vec2;
+  length: number;
+}
+
 export interface CompoundNavGrids {
   0: FloorNavGrid;
   1: FloorNavGrid;
+  ramps: readonly RampPortal[];
+  findCrossFloorPath(
+    start: { x: number; z: number; floor: FloorLevel },
+    goal: { x: number; z: number; floor: FloorLevel },
+  ): NavWaypoint[] | null;
 }
 
 const SQRT2 = Math.SQRT2;
@@ -449,6 +470,31 @@ export function buildFloorNavGrid(
   return grid;
 }
 
+function computePathLength(start: Vec2, pts: readonly Vec2[]): number {
+  let total = 0;
+  let prev = start;
+  for (const p of pts) {
+    total += Math.hypot(p.x - prev.x, p.z - prev.z);
+    prev = p;
+  }
+  return total;
+}
+
+function appendDedupedWaypoint(out: NavWaypoint[], wp: NavWaypoint): void {
+  const prev = out[out.length - 1];
+  if (
+    prev &&
+    prev.floor === wp.floor &&
+    Math.hypot(prev.x - wp.x, prev.z - wp.z) < 0.05
+  ) {
+    if (wp.rampId && !prev.rampId) {
+      prev.rampId = wp.rampId;
+    }
+    return;
+  }
+  out.push(wp);
+}
+
 export function buildCompoundNavGrids(
   compound: CompoundData,
   colliders?: readonly AABBCollider[],
@@ -456,8 +502,262 @@ export function buildCompoundNavGrids(
   cellSize = 0.5,
 ): CompoundNavGrids {
   const resolved = colliders ?? extractCompoundColliders(compound);
+  const grid0 = buildFloorNavGrid(compound, 0, resolved, agentRadius, cellSize);
+  const grid1 = buildFloorNavGrid(compound, 1, resolved, agentRadius, cellSize);
+  const floorGrids: Record<FloorLevel, FloorNavGrid> = { 0: grid0, 1: grid1 };
+
+  const mouthPad = 0.72;
+  const ramps: RampPortal[] = compound.ramps.map((r) => {
+    const cx = (r.minX + r.maxX) * 0.5;
+    const cz = (r.minZ + r.maxZ) * 0.5;
+    let rawLowEntry: Vec2;
+    let lowInner: Vec2;
+    let highInner: Vec2;
+    let rawHighEntry: Vec2;
+    let length: number;
+
+    if (r.axis === 'z') {
+      length = Math.max(0.5, r.maxZ - r.minZ);
+      if (r.direction === -1) {
+        rawLowEntry = { x: cx, z: r.maxZ + mouthPad };
+        lowInner = { x: cx, z: r.maxZ - 0.15 };
+        highInner = { x: cx, z: r.minZ + 0.15 };
+        rawHighEntry = { x: cx, z: r.minZ - mouthPad };
+      } else {
+        rawLowEntry = { x: cx, z: r.minZ - mouthPad };
+        lowInner = { x: cx, z: r.minZ + 0.15 };
+        highInner = { x: cx, z: r.maxZ - 0.15 };
+        rawHighEntry = { x: cx, z: r.maxZ + mouthPad };
+      }
+    } else {
+      length = Math.max(0.5, r.maxX - r.minX);
+      if (r.direction === -1) {
+        rawLowEntry = { x: r.maxX + mouthPad, z: cz };
+        lowInner = { x: r.maxX - 0.15, z: cz };
+        highInner = { x: r.minX + 0.15, z: cz };
+        rawHighEntry = { x: r.minX - mouthPad, z: cz };
+      } else {
+        rawLowEntry = { x: r.minX - mouthPad, z: cz };
+        lowInner = { x: r.minX + 0.15, z: cz };
+        highInner = { x: r.maxX - 0.15, z: cz };
+        rawHighEntry = { x: r.maxX + mouthPad, z: cz };
+      }
+    }
+
+    const lowCell = grid0.worldToCell(rawLowEntry.x, rawLowEntry.z);
+    const snappedLowCell = grid0.findNearestWalkableCell(lowCell.cx, lowCell.cz, undefined, 4);
+    const lowEntry = grid0.isWalkableWorld(rawLowEntry.x, rawLowEntry.z)
+      ? rawLowEntry
+      : snappedLowCell
+        ? grid0.cellToWorld(snappedLowCell.cx, snappedLowCell.cz)
+        : rawLowEntry;
+
+    const highCell = grid1.worldToCell(rawHighEntry.x, rawHighEntry.z);
+    const snappedHighCell = grid1.findNearestWalkableCell(highCell.cx, highCell.cz, undefined, 4);
+    const highEntry = grid1.isWalkableWorld(rawHighEntry.x, rawHighEntry.z)
+      ? rawHighEntry
+      : snappedHighCell
+        ? grid1.cellToWorld(snappedHighCell.cx, snappedHighCell.cz)
+        : rawHighEntry;
+
+    return {
+      rampId: r.id,
+      lowEntry,
+      lowInner,
+      highInner,
+      highEntry,
+      length,
+    };
+  });
+
+  const findCrossFloorPath = (
+    start: { x: number; z: number; floor: FloorLevel },
+    goal: { x: number; z: number; floor: FloorLevel },
+  ): NavWaypoint[] | null => {
+    const startRampIdx = compound.ramps.findIndex(
+      (r) =>
+        start.x >= r.minX &&
+        start.x <= r.maxX &&
+        start.z >= r.minZ &&
+        start.z <= r.maxZ,
+    );
+
+    // Fast path: same floor and not starting mid-ramp
+    if (start.floor === goal.floor && startRampIdx === -1) {
+      const sameFloor = floorGrids[start.floor].findPath(start, goal);
+      if (sameFloor) {
+        return sameFloor.map((pt) => ({ x: pt.x, z: pt.z, floor: start.floor }));
+      }
+    }
+
+    if (ramps.length === 0) {
+      const fallback =
+        start.floor === goal.floor
+          ? floorGrids[start.floor].findPath(start, goal)
+          : null;
+      return fallback
+        ? fallback.map((pt) => ({ x: pt.x, z: pt.z, floor: start.floor }))
+        : null;
+    }
+
+    // Build small portal graph:
+    // 0 = start, 1 = goal, 2 + 2*i = ramp i low (floor 0), 3 + 2*i = ramp i high (floor 1)
+    interface PortalNode {
+      x: number;
+      z: number;
+      floor: FloorLevel;
+    }
+    interface PortalEdge {
+      to: number;
+      cost: number;
+      waypoints: NavWaypoint[];
+    }
+
+    const nodes: PortalNode[] = [
+      { x: start.x, z: start.z, floor: start.floor },
+      { x: goal.x, z: goal.z, floor: goal.floor },
+    ];
+    for (const p of ramps) {
+      nodes.push({ x: p.lowEntry.x, z: p.lowEntry.z, floor: 0 });
+      nodes.push({ x: p.highEntry.x, z: p.highEntry.z, floor: 1 });
+    }
+
+    const adj: PortalEdge[][] = Array.from({ length: nodes.length }, () => []);
+
+    // Same-floor edges via per-floor A*
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const a = nodes[i];
+        const b = nodes[j];
+        if (a.floor !== b.floor) continue;
+        // Skip direct start->goal if we already failed it above unless starting on a ramp
+        if (i === 0 && j === 1 && startRampIdx === -1) continue;
+        // If starting inside a ramp, connect start directly to that ramp's two mouths below
+        if (i === 0 && startRampIdx !== -1 && (j === 2 + startRampIdx * 2 || j === 3 + startRampIdx * 2)) {
+          continue;
+        }
+        const pathAB = floorGrids[a.floor].findPath(a, b);
+        if (!pathAB) continue;
+        const cost = computePathLength(a, pathAB);
+        adj[i].push({
+          to: j,
+          cost,
+          waypoints: pathAB.map((pt) => ({ x: pt.x, z: pt.z, floor: a.floor })),
+        });
+        const revPath = [...pathAB.slice(0, -1).reverse(), { x: a.x, z: a.z }];
+        adj[j].push({
+          to: i,
+          cost,
+          waypoints: revPath.map((pt) => ({ x: pt.x, z: pt.z, floor: b.floor })),
+        });
+      }
+    }
+
+    // If start is mid-ramp, allow clean direct exit to either end of that ramp
+    if (startRampIdx !== -1) {
+      const p = ramps[startRampIdx];
+      const lowIdx = 2 + startRampIdx * 2;
+      const highIdx = 3 + startRampIdx * 2;
+      adj[0].push({
+        to: lowIdx,
+        cost: Math.hypot(p.lowEntry.x - start.x, p.lowEntry.z - start.z),
+        waypoints: [
+          { x: p.lowInner.x, z: p.lowInner.z, floor: 0, rampId: p.rampId },
+          { x: p.lowEntry.x, z: p.lowEntry.z, floor: 0, rampId: p.rampId },
+        ],
+      });
+      adj[0].push({
+        to: highIdx,
+        cost: Math.hypot(p.highEntry.x - start.x, p.highEntry.z - start.z),
+        waypoints: [
+          { x: p.highInner.x, z: p.highInner.z, floor: 1, rampId: p.rampId },
+          { x: p.highEntry.x, z: p.highEntry.z, floor: 1, rampId: p.rampId },
+        ],
+      });
+    }
+
+    // Cross-floor ramp portal edges
+    for (let i = 0; i < ramps.length; i++) {
+      const p = ramps[i];
+      const lowIdx = 2 + i * 2;
+      const highIdx = 3 + i * 2;
+      const cost = p.length * 1.15;
+      adj[lowIdx].push({
+        to: highIdx,
+        cost,
+        waypoints: [
+          { x: p.lowEntry.x, z: p.lowEntry.z, floor: 0, rampId: p.rampId },
+          { x: p.lowInner.x, z: p.lowInner.z, floor: 0, rampId: p.rampId },
+          { x: p.highInner.x, z: p.highInner.z, floor: 1, rampId: p.rampId },
+          { x: p.highEntry.x, z: p.highEntry.z, floor: 1, rampId: p.rampId },
+        ],
+      });
+      adj[highIdx].push({
+        to: lowIdx,
+        cost,
+        waypoints: [
+          { x: p.highEntry.x, z: p.highEntry.z, floor: 1, rampId: p.rampId },
+          { x: p.highInner.x, z: p.highInner.z, floor: 1, rampId: p.rampId },
+          { x: p.lowInner.x, z: p.lowInner.z, floor: 0, rampId: p.rampId },
+          { x: p.lowEntry.x, z: p.lowEntry.z, floor: 0, rampId: p.rampId },
+        ],
+      });
+    }
+
+    // Dijkstra on small portal graph
+    const dist = new Float64Array(nodes.length);
+    dist.fill(Infinity);
+    const prevNode = new Int32Array(nodes.length);
+    prevNode.fill(-1);
+    const prevEdge = new Array<PortalEdge | null>(nodes.length).fill(null);
+    const visited = new Uint8Array(nodes.length);
+    dist[0] = 0;
+
+    for (let step = 0; step < nodes.length; step++) {
+      let best = -1;
+      let bestD = Infinity;
+      for (let k = 0; k < nodes.length; k++) {
+        if (!visited[k] && dist[k] < bestD) {
+          bestD = dist[k];
+          best = k;
+        }
+      }
+      if (best === -1 || best === 1) break;
+      visited[best] = 1;
+      for (const edge of adj[best]) {
+        const nextD = bestD + edge.cost;
+        if (nextD < dist[edge.to]) {
+          dist[edge.to] = nextD;
+          prevNode[edge.to] = best;
+          prevEdge[edge.to] = edge;
+        }
+      }
+    }
+
+    if (!Number.isFinite(dist[1])) return null;
+
+    const edgeChain: PortalEdge[] = [];
+    let cur = 1;
+    while (cur !== 0 && prevNode[cur] !== -1) {
+      const edge = prevEdge[cur];
+      if (edge) edgeChain.push(edge);
+      cur = prevNode[cur];
+    }
+    edgeChain.reverse();
+
+    const result: NavWaypoint[] = [];
+    for (const edge of edgeChain) {
+      for (const wp of edge.waypoints) {
+        appendDedupedWaypoint(result, wp);
+      }
+    }
+    return result;
+  };
+
   return {
-    0: buildFloorNavGrid(compound, 0, resolved, agentRadius, cellSize),
-    1: buildFloorNavGrid(compound, 1, resolved, agentRadius, cellSize),
+    0: grid0,
+    1: grid1,
+    ramps,
+    findCrossFloorPath,
   };
 }

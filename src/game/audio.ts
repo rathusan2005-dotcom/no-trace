@@ -37,6 +37,13 @@ export interface GameAudioController {
   playTerminalDisable(): void;
   playKeyUnlock(): void;
   playBriefcasePickup(): void;
+  playRadioCheckIn(distance: number): void;
+  playRadioMissedDispatch(): void;
+  playEmpDartFire(): void;
+  playEmpCameraLoop(): void;
+  playCameraReboot(): void;
+  playSmokeThrow(): void;
+  playSmokeDeploy(): void;
   playPlayerHit(): void;
   playPlayerDown(): void;
   playExtraction(rating: AudioRatingTone): void;
@@ -994,6 +1001,180 @@ export function createGameAudio(): GameAudioController {
         gain: 0.055,
         attack: 0.015,
         lowpass: 1200,
+      });
+    },
+
+    playRadioCheckIn(distance) {
+      if (distance > 18) return;
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      const atten = Math.max(0.12, 1 - distance / 18);
+      // Quiet walkie static squelch + crisp two-pip chirp
+      playNoiseBurst(audio, sfxGain, {
+        duration: 0.16,
+        gain: 0.032 * atten,
+        filterType: 'bandpass',
+        freq: jitter(1850, 0.08),
+        q: 2.2,
+        attack: 0.008,
+      });
+      playTone(audio, sfxGain, {
+        startOffset: 0.02,
+        duration: 0.055,
+        type: 'sine',
+        freqStart: 1040,
+        freqEnd: 1040,
+        gain: 0.04 * atten,
+        attack: 0.004,
+      });
+      playTone(audio, sfxGain, {
+        startOffset: 0.095,
+        duration: 0.06,
+        type: 'sine',
+        freqStart: 1320,
+        freqEnd: 1280,
+        gain: 0.038 * atten,
+        attack: 0.004,
+      });
+    },
+
+    playRadioMissedDispatch() {
+      const audio = canSpawnVoice();
+      if (!audio || !tensionGain) return;
+      // Urgent static burst + double-tone dispatch chime
+      playNoiseBurst(audio, tensionGain, {
+        duration: 0.24,
+        gain: 0.065,
+        filterType: 'bandpass',
+        freq: 1650,
+        freqEnd: 1250,
+        q: 1.8,
+        attack: 0.008,
+      });
+      playTone(audio, tensionGain, {
+        startOffset: 0.06,
+        duration: 0.14,
+        type: 'triangle',
+        freqStart: 587.33,
+        freqEnd: 587.33,
+        gain: 0.085,
+        attack: 0.008,
+        lowpass: 1500,
+      });
+      playTone(audio, tensionGain, {
+        startOffset: 0.22,
+        duration: 0.22,
+        type: 'triangle',
+        freqStart: 440,
+        freqEnd: 415.3,
+        gain: 0.08,
+        attack: 0.008,
+        lowpass: 1400,
+      });
+    },
+
+    playEmpDartFire() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      // Suppressed electric zzip + micro click
+      playTone(audio, sfxGain, {
+        duration: 0.12,
+        type: 'triangle',
+        freqStart: jitter(1800, 0.05),
+        freqEnd: 260,
+        gain: 0.14,
+        attack: 0.002,
+      });
+      playNoiseBurst(audio, sfxGain, {
+        duration: 0.065,
+        gain: 0.09,
+        filterType: 'highpass',
+        freq: 2800,
+        attack: 0.002,
+      });
+    },
+
+    playEmpCameraLoop() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      // Digital scramble downward warble + clean cyan lock tone
+      playTone(audio, sfxGain, {
+        duration: 0.18,
+        type: 'sawtooth',
+        freqStart: 920,
+        freqEnd: 210,
+        gain: 0.08,
+        attack: 0.004,
+        lowpass: 1800,
+      });
+      playTone(audio, sfxGain, {
+        startOffset: 0.14,
+        duration: 0.22,
+        type: 'sine',
+        freqStart: 880,
+        freqEnd: 1174.66,
+        gain: 0.065,
+        attack: 0.008,
+      });
+    },
+
+    playCameraReboot() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      playTone(audio, sfxGain, {
+        duration: 0.1,
+        type: 'sine',
+        freqStart: 520,
+        freqEnd: 640,
+        gain: 0.048,
+        attack: 0.006,
+      });
+      playTone(audio, sfxGain, {
+        startOffset: 0.12,
+        duration: 0.14,
+        type: 'sine',
+        freqStart: 780,
+        freqEnd: 880,
+        gain: 0.052,
+        attack: 0.006,
+      });
+    },
+
+    playSmokeThrow() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      playNoiseBurst(audio, sfxGain, {
+        duration: 0.13,
+        gain: 0.085,
+        filterType: 'bandpass',
+        freq: 680,
+        freqEnd: 310,
+        q: 1.0,
+        attack: 0.018,
+      });
+    },
+
+    playSmokeDeploy() {
+      const audio = canSpawnVoice();
+      if (!audio || !sfxGain) return;
+      // Metallic canister clink + pressurized gas hiss sweep
+      playTone(audio, sfxGain, {
+        duration: 0.085,
+        type: 'sine',
+        freqStart: jitter(1950, 0.05),
+        freqEnd: 1620,
+        gain: 0.085,
+        attack: 0.002,
+      });
+      playNoiseBurst(audio, sfxGain, {
+        startOffset: 0.04,
+        duration: 0.65,
+        gain: 0.13,
+        filterType: 'bandpass',
+        freq: 2200,
+        freqEnd: 740,
+        q: 0.85,
+        attack: 0.05,
       });
     },
 
