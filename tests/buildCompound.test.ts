@@ -1,15 +1,22 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import dockyardRaw from '../src/compounds/dockyard.json';
+import dockyardOccupiedRaw from '../src/compounds/dockyard-occupied.json';
 import smugglersRaw from '../src/compounds/smugglers-haven.json';
 import {
   buildCompoundScene,
   MAX_SHADOW_SODIUM_LIGHTS,
 } from '../src/scene/buildCompound';
+import { createGlobalAlarmBeacons } from '../src/scene/cameraMesh';
+import { createSearchlightVisual } from '../src/scene/searchlightMesh';
+import { createSearchlightManager } from '../src/game/searchlights';
+import saltgateRaw from '../src/compounds/saltgate-annex.json';
 import type { CompoundData } from '../src/types/compound';
 
 const dockyard = dockyardRaw as unknown as CompoundData;
+const dockyardOccupied = dockyardOccupiedRaw as unknown as CompoundData;
 const smugglers = smugglersRaw as unknown as CompoundData;
+const saltgate = saltgateRaw as unknown as CompoundData;
 
 describe('buildCompoundScene geometry & cutaway invariants', () => {
   it('orients west and east perimeter chain-link wire meshes along their full Z depth', () => {
@@ -411,5 +418,87 @@ describe('buildCompoundScene geometry & cutaway invariants', () => {
     built.resetDynamicProps();
     expect(bayLight.intensity).toBeGreaterThan(0);
     built.dispose();
+  });
+
+  it('adds shadowless Prussian-blue rim light after moonKey, compound decals root, and M4 coiled razor-wire', () => {
+    const builtM1 = buildCompoundScene(dockyard);
+    const rim = builtM1.root.getObjectByName('prussian-rim-light') as THREE.DirectionalLight;
+    expect(rim).toBeDefined();
+    expect(rim.castShadow).toBe(false);
+    expect(builtM1.root.getObjectByName('decals-root')).toBeDefined();
+    const firstDir = builtM1.root.children.find(
+      (c): c is THREE.DirectionalLight => c instanceof THREE.DirectionalLight,
+    );
+    expect(firstDir?.name).not.toBe('prussian-rim-light');
+    expect(firstDir?.castShadow).toBe(true);
+    builtM1.dispose();
+
+    const builtM4 = buildCompoundScene(dockyardOccupied);
+    const razorMeshes: THREE.InstancedMesh[] = [];
+    const bracketMeshes: THREE.InstancedMesh[] = [];
+    builtM4.root.traverse((obj) => {
+      if (obj instanceof THREE.InstancedMesh && obj.name.startsWith('fence-razorwire-')) {
+        razorMeshes.push(obj);
+      }
+      if (obj instanceof THREE.InstancedMesh && obj.name.startsWith('fence-brackets-')) {
+        bracketMeshes.push(obj);
+      }
+    });
+    const m4Fences = dockyardOccupied.walls.filter(
+      (w) => w.material === 'chainLink' || w.id.startsWith('fence-'),
+    );
+    expect(razorMeshes.length).toBe(m4Fences.length);
+    expect(bracketMeshes.length).toBe(m4Fences.length);
+    for (const rm of razorMeshes) {
+      expect(rm.castShadow).toBe(false);
+      expect(rm.count).toBeGreaterThanOrEqual(2);
+    }
+    builtM4.dispose();
+  });
+
+  it('keeps alarm beacon PointLights and searchlight SpotLights permanently visible to prevent shader recompiles', async () => {
+    const built = buildCompoundScene(dockyard);
+    await expect(built.whenTexturesReady()).resolves.toBeUndefined();
+    built.dispose();
+
+    const beacons = createGlobalAlarmBeacons(dockyard);
+    expect(beacons.root.visible).toBe(true);
+    const beaconLights: THREE.PointLight[] = [];
+    beacons.root.traverse((o) => {
+      if (o instanceof THREE.PointLight) beaconLights.push(o);
+    });
+    expect(beaconLights.length).toBeGreaterThanOrEqual(1);
+    for (const l of beaconLights) {
+      expect(l.visible).toBe(true);
+      expect(l.intensity).toBe(0);
+    }
+    beacons.update(false, 0.1);
+    expect(beacons.root.visible).toBe(true);
+    for (const l of beaconLights) {
+      expect(l.visible).toBe(true);
+      expect(l.intensity).toBe(0);
+    }
+    beacons.dispose();
+
+    const slMgr = createSearchlightManager(saltgate, []);
+    const slVis = createSearchlightVisual(slMgr.lights);
+    expect(slMgr.lights.length).toBeGreaterThanOrEqual(1);
+    slMgr.lights[0].active = false;
+    slVis.update(slMgr.lights);
+    const spots: THREE.SpotLight[] = [];
+    slVis.root.traverse((o) => {
+      if (o instanceof THREE.SpotLight) {
+        spots.push(o);
+        // Verify no parent of SpotLight was hidden when disabled
+        let cur: THREE.Object3D | null = o;
+        while (cur) {
+          expect(cur.visible).toBe(true);
+          cur = cur.parent;
+        }
+      }
+    });
+    expect(spots.length).toBe(slMgr.lights.length);
+    expect(spots[0].intensity).toBe(0);
+    slVis.dispose();
   });
 });

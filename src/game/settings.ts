@@ -13,6 +13,7 @@ export interface HudVisibilitySettings {
 
 export interface GameSettings {
   visualMode: VisualStyleMode;
+  postFx: boolean;
   musicVolume: number;
   sfxVolume: number;
   hud: HudVisibilitySettings;
@@ -26,6 +27,7 @@ export const HUD_MODE_LABELS: Record<HudVisibilityMode, string> = {
 
 export const DEFAULT_SETTINGS: GameSettings = {
   visualMode: 'retro',
+  postFx: true,
   musicVolume: 0.75,
   sfxVolume: 0.9,
   hud: {
@@ -59,9 +61,15 @@ function normalizeHudMode(value: unknown, fallback: HudVisibilityMode): HudVisib
   return fallback;
 }
 
+function normalizeBoolean(value: unknown, fallback: boolean): boolean {
+  if (typeof value === 'boolean') return value;
+  return fallback;
+}
+
 function cloneDefaults(): GameSettings {
   return {
     visualMode: DEFAULT_SETTINGS.visualMode,
+    postFx: DEFAULT_SETTINGS.postFx,
     musicVolume: DEFAULT_SETTINGS.musicVolume,
     sfxVolume: DEFAULT_SETTINGS.sfxVolume,
     hud: { ...DEFAULT_SETTINGS.hud },
@@ -81,6 +89,7 @@ export function loadSettings(storage: StorageLike | null = defaultStorage()): Ga
       parsed.hud && typeof parsed.hud === 'object' ? parsed.hud : {};
     return {
       visualMode: normalizeVisualMode(parsed.visualMode, DEFAULT_SETTINGS.visualMode),
+      postFx: normalizeBoolean(parsed.postFx, DEFAULT_SETTINGS.postFx),
       musicVolume: clampVolume(parsed.musicVolume, DEFAULT_SETTINGS.musicVolume),
       sfxVolume: clampVolume(parsed.sfxVolume, DEFAULT_SETTINGS.sfxVolume),
       hud: {
@@ -102,6 +111,7 @@ export function saveSettings(
   try {
     const sanitized: GameSettings = {
       visualMode: normalizeVisualMode(settings.visualMode, DEFAULT_SETTINGS.visualMode),
+      postFx: normalizeBoolean(settings.postFx, DEFAULT_SETTINGS.postFx),
       musicVolume: clampVolume(settings.musicVolume, DEFAULT_SETTINGS.musicVolume),
       sfxVolume: clampVolume(settings.sfxVolume, DEFAULT_SETTINGS.sfxVolume),
       hud: {
@@ -118,6 +128,7 @@ export function saveSettings(
 
 export interface SettingsPatch {
   visualMode?: VisualStyleMode;
+  postFx?: boolean;
   musicVolume?: number;
   sfxVolume?: number;
   hud?: Partial<HudVisibilitySettings>;
@@ -133,6 +144,10 @@ export function updateSettings(
       patch.visualMode !== undefined
         ? normalizeVisualMode(patch.visualMode, current.visualMode)
         : current.visualMode,
+    postFx:
+      patch.postFx !== undefined
+        ? normalizeBoolean(patch.postFx, current.postFx)
+        : current.postFx,
     musicVolume:
       patch.musicVolume !== undefined
         ? clampVolume(patch.musicVolume, current.musicVolume)

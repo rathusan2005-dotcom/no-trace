@@ -7,11 +7,68 @@ export interface SearchlightVisual {
   dispose(): void;
 }
 
+const SEARCHLIGHT_GROUND_VERT = /* glsl */ `
+  varying vec2 vLocalXZ;
+  void main() {
+    vLocalXZ = position.xz;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const SEARCHLIGHT_GROUND_FRAG = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  uniform float uRange;
+  uniform float uHalfFov;
+  varying vec2 vLocalXZ;
+  void main() {
+    float dist = length(vLocalXZ);
+    float rFrac = clamp(dist / max(0.001, uRange), 0.0, 1.0);
+    vec2 dir = dist > 0.001 ? vLocalXZ / dist : vec2(0.0, 1.0);
+    float cosAng = clamp(dot(dir, vec2(0.0, 1.0)), -1.0, 1.0);
+    float angFrac = clamp(acos(cosAng) / max(0.001, uHalfFov), 0.0, 1.0);
+
+    // Bright source wash + soft sweeping spotlight pool fading cleanly at rim
+    float pool = exp(-pow((rFrac - 0.50) / 0.38, 2.0)) * 0.68 + pow(1.0 - rFrac, 1.45) * 0.62;
+    float outerFade = smoothstep(1.0, 0.68, rFrac);
+    float sideFade = 1.0 - smoothstep(0.46, 1.0, angFrac);
+    float alpha = pool * outerFade * sideFade * uOpacity;
+    gl_FragColor = vec4(uColor * (1.0 + 0.35 * (1.0 - rFrac)), alpha);
+  }
+`;
+
+const SEARCHLIGHT_CONE_VERT = /* glsl */ `
+  varying vec2 vUv;
+  varying vec3 vNormalView;
+  varying vec3 vViewDir;
+  void main() {
+    vUv = uv;
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    vNormalView = normalize(normalMatrix * normal);
+    vViewDir = normalize(-mvPos.xyz);
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const SEARCHLIGHT_CONE_FRAG = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  varying vec2 vUv;
+  varying vec3 vNormalView;
+  varying vec3 vViewDir;
+  void main() {
+    float axial = smoothstep(0.0, 0.52, vUv.y) * smoothstep(1.0, 0.88, vUv.y);
+    float sourceBoost = 0.55 + 0.85 * pow(vUv.y, 1.5);
+    float fresnel = pow(abs(dot(normalize(vNormalView), normalize(vViewDir))), 1.75);
+    gl_FragColor = vec4(uColor, axial * sourceBoost * fresnel * uOpacity);
+  }
+`;
+
 interface SearchlightEntry {
   id: string;
   pivot: THREE.Group;
-  coneMat: THREE.MeshBasicMaterial;
-  groundMat: THREE.MeshBasicMaterial;
+  coneMat: THREE.ShaderMaterial;
+  groundMat: THREE.ShaderMaterial;
   housingMat: THREE.MeshStandardMaterial;
   beamGroup: THREE.Group;
   spotLight: THREE.SpotLight;
@@ -38,7 +95,7 @@ export function createSearchlightVisual(
     const housingMat = new THREE.MeshStandardMaterial({
       color: 0x1b242d,
       emissive: 0xe6f2ff,
-      emissiveIntensity: 0.75,
+      emissiveIntensity: 0.9,
       roughness: 0.45,
       metalness: 0.6,
     });
@@ -49,10 +106,10 @@ export function createSearchlightVisual(
     const beamGroup = new THREE.Group();
     pivot.add(beamGroup);
 
-    // Ground sweeping projection fan matching fovDeg and range
+    // Ground sweeping projection fan matching fovDeg and range with soft GLSL radial gradient
     const fanGeo = new THREE.CircleGeometry(
       l.def.range,
-      20,
+      28,
       Math.PI / 2 - l.fovRad * 0.5,
       l.fovRad,
     );
@@ -61,13 +118,19 @@ export function createSearchlightVisual(
     fanGeo.rotateY(Math.PI);
     disposableGeos.push(fanGeo);
 
-    const groundMat = new THREE.MeshBasicMaterial({
-      color: 0xe8f4ff,
+    const groundMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(0xe8f4ff) },
+        uOpacity: { value: 0.24 },
+        uRange: { value: l.def.range },
+        uHalfFov: { value: l.fovRad * 0.5 },
+      },
+      vertexShader: SEARCHLIGHT_GROUND_VERT,
+      fragmentShader: SEARCHLIGHT_GROUND_FRAG,
       transparent: true,
-      opacity: 0.16,
-      side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
     });
     const groundFan = new THREE.Mesh(fanGeo, groundMat);
     groundFan.position.y = -(l.def.y - (l.def.floor === 1 ? 3.55 : 0.06));
@@ -75,10 +138,10 @@ export function createSearchlightVisual(
     beamGroup.add(groundFan);
     disposableMats.push(groundMat);
 
-    // Subtle volumetric white searchlight beam cone from housing down to ground
+    // Soft volumetric white searchlight beam cone from housing down to ground
     const coneHeight = l.def.range * 0.85;
     const coneRadius = Math.tan(l.fovRad * 0.42) * coneHeight;
-    const coneGeo = new THREE.ConeGeometry(coneRadius, coneHeight, 16, 1, true);
+    const coneGeo = new THREE.ConeGeometry(coneRadius, coneHeight, 20, 1, true);
     coneGeo.translate(0, -coneHeight * 0.5, 0);
     const dir = new THREE.Vector3(0, -l.def.y, l.def.range * 0.62).normalize();
     coneGeo.applyQuaternion(
@@ -86,10 +149,14 @@ export function createSearchlightVisual(
     );
     disposableGeos.push(coneGeo);
 
-    const coneMat = new THREE.MeshBasicMaterial({
-      color: 0xdff0ff,
+    const coneMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(0xdff0ff) },
+        uOpacity: { value: 0.14 },
+      },
+      vertexShader: SEARCHLIGHT_CONE_VERT,
+      fragmentShader: SEARCHLIGHT_CONE_FRAG,
       transparent: true,
-      opacity: 0.08,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
@@ -98,19 +165,21 @@ export function createSearchlightVisual(
     beamGroup.add(cone);
     disposableMats.push(coneMat);
 
-    // Non-shadow white LED SpotLight to keep 60 FPS
+    // Non-shadow white LED SpotLight attached directly to pivot so toggling beamGroup.visible
+    // never changes NUM_SPOT_LIGHTS or triggers a shader recompile.
     const spotLight = new THREE.SpotLight(
       0xeef6ff,
-      36,
+      40,
       l.def.range + 6,
       Math.min(Math.PI * 0.35, l.fovRad * 0.8),
-      0.65,
+      0.7,
       1.3,
     );
     spotLight.castShadow = false;
+    spotLight.visible = true;
     const targetObj = new THREE.Object3D();
     targetObj.position.set(0, -l.def.y, l.def.range * 0.65);
-    beamGroup.add(spotLight, targetObj);
+    pivot.add(spotLight, targetObj);
     spotLight.target = targetObj;
 
     root.add(pivot);
@@ -134,26 +203,26 @@ export function createSearchlightVisual(
         if (!runtime) continue;
         entry.pivot.rotation.y = runtime.currentYaw;
         entry.beamGroup.visible = runtime.active;
-        entry.spotLight.intensity = runtime.active ? 36 : 0;
-        entry.housingMat.emissiveIntensity = runtime.active ? 0.75 : 0.05;
+        entry.spotLight.intensity = runtime.active ? 40 : 0;
+        entry.housingMat.emissiveIntensity = runtime.active ? 0.9 : 0.05;
 
         if (runtime.active) {
           const det = runtime.detectionProgress;
           if (det > 0.7) {
-            entry.groundMat.color.setHex(0xff5252);
-            entry.coneMat.color.setHex(0xff7878);
-            entry.groundMat.opacity = 0.28 + det * 0.14;
-            entry.coneMat.opacity = 0.13;
+            entry.groundMat.uniforms.uColor.value.setHex(0xff5252);
+            entry.coneMat.uniforms.uColor.value.setHex(0xff7878);
+            entry.groundMat.uniforms.uOpacity.value = 0.34 + det * 0.16;
+            entry.coneMat.uniforms.uOpacity.value = 0.2;
           } else if (det > 0.1) {
-            entry.groundMat.color.setHex(0xffd66b);
-            entry.coneMat.color.setHex(0xffe190);
-            entry.groundMat.opacity = 0.22 + det * 0.12;
-            entry.coneMat.opacity = 0.11;
+            entry.groundMat.uniforms.uColor.value.setHex(0xffd66b);
+            entry.coneMat.uniforms.uColor.value.setHex(0xffe190);
+            entry.groundMat.uniforms.uOpacity.value = 0.28 + det * 0.14;
+            entry.coneMat.uniforms.uOpacity.value = 0.17;
           } else {
-            entry.groundMat.color.setHex(0xe8f4ff);
-            entry.coneMat.color.setHex(0xdff0ff);
-            entry.groundMat.opacity = 0.16;
-            entry.coneMat.opacity = 0.08;
+            entry.groundMat.uniforms.uColor.value.setHex(0xe8f4ff);
+            entry.coneMat.uniforms.uColor.value.setHex(0xdff0ff);
+            entry.groundMat.uniforms.uOpacity.value = 0.24;
+            entry.coneMat.uniforms.uOpacity.value = 0.14;
           }
         }
       }

@@ -36,6 +36,7 @@ describe('settings persistence', () => {
     saveSettings(
       {
         visualMode: 'cleanInk',
+        postFx: false,
         musicVolume: 1.4,
         sfxVolume: -0.2,
         hud: {
@@ -49,6 +50,7 @@ describe('settings persistence', () => {
 
     expect(loadSettings(storage)).toEqual({
       visualMode: 'cleanInk',
+      postFx: false,
       musicVolume: 1,
       sfxVolume: 0,
       hud: {
@@ -68,6 +70,7 @@ describe('settings persistence', () => {
       SETTINGS_STORAGE_KEY,
       JSON.stringify({
         visualMode: 'neon',
+        postFx: 'yes',
         musicVolume: 'loud',
         sfxVolume: 0.45,
         hud: { weapon: 'bogus', objective: 'dynamic' },
@@ -75,6 +78,7 @@ describe('settings persistence', () => {
     );
     expect(loadSettings(storage)).toEqual({
       visualMode: DEFAULT_SETTINGS.visualMode,
+      postFx: DEFAULT_SETTINGS.postFx,
       musicVolume: DEFAULT_SETTINGS.musicVolume,
       sfxVolume: 0.45,
       hud: {
@@ -92,6 +96,7 @@ describe('settings persistence', () => {
 
     expect(updated).toEqual({
       visualMode: 'retro',
+      postFx: true,
       musicVolume: 0.3,
       sfxVolume: 0.9,
       hud: {

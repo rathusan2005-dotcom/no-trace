@@ -12,6 +12,7 @@ import type {
   SlabDef,
   WallDef,
 } from '../types/compound';
+import { buildCompoundDecals } from './decals';
 import { createMaterialRegistry } from './materials';
 import { buildPropVisual } from './propBuilders';
 
@@ -55,6 +56,7 @@ export interface BuiltCompoundScene {
   updateProps(elapsedSeconds: number, dt: number): void;
   resetDynamicProps(): void;
   updateLights(elapsedSeconds: number): void;
+  whenTexturesReady(): Promise<void>;
   dispose(): void;
 }
 
@@ -295,6 +297,21 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
     }
   };
 
+  const staticInkEdgeMats = new Map<number, THREE.LineBasicMaterial>();
+  const getStaticInkEdgeMat = (opacity: number): THREE.LineBasicMaterial => {
+    const bucket = Math.round(Math.max(0, Math.min(1, opacity)) * 100);
+    let mat = staticInkEdgeMats.get(bucket);
+    if (!mat) {
+      mat = new THREE.LineBasicMaterial({
+        color: 0x06090d,
+        transparent: true,
+        opacity: bucket / 100,
+      });
+      staticInkEdgeMats.set(bucket, mat);
+    }
+    return mat;
+  };
+
   const addInkEdges = (
     mesh: THREE.Mesh,
     buildingId?: string,
@@ -302,11 +319,14 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
     opacity = 0.85,
   ) => {
     const edges = new THREE.EdgesGeometry(mesh.geometry, 24);
-    const mat = new THREE.LineBasicMaterial({
-      color: 0x06090d,
-      transparent: true,
-      opacity,
-    });
+    const isCutaway = Boolean(buildingId && layer && layer !== 'always');
+    const mat = isCutaway
+      ? new THREE.LineBasicMaterial({
+          color: 0x06090d,
+          transparent: true,
+          opacity,
+        })
+      : getStaticInkEdgeMat(opacity);
     const lines = new THREE.LineSegments(edges, mat);
     mesh.add(lines);
     registerCutaway(lines, mat, buildingId, layer, opacity);
@@ -321,13 +341,16 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   const centerX = (compound.bounds.minX + compound.bounds.maxX) / 2;
   const centerZ = (compound.bounds.minZ + compound.bounds.maxZ) / 2;
 
-  // Darker perimeter surround outside the playable compound bounds
+  // Darker perimeter surround outside the playable compound bounds (cracked asphalt PBR + puddles on rain maps)
+  const isSnowTheme = compound.theme === 'alpineSnow';
   const outerMat = materials.createSurfaceMaterial('asphaltWet', {
     color: 0x465868,
     repeatX: 11,
     repeatY: 10,
     roughness: 1.0,
-    metalness: 0.12,
+    metalness: 0.14,
+    pbrVariant: 'asphaltCracked',
+    wetPuddles: !isSnowTheme,
   });
   const outerGround = new THREE.Mesh(
     new THREE.PlaneGeometry(outerGroundW, outerGroundD),
@@ -339,13 +362,14 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   outerGround.receiveShadow = true;
   root.add(outerGround);
 
-  // Playable compound ground slightly darker (~5%) than before
+  // Playable compound ground slightly darker (~5%) than before with wet rain puddle mask
   const groundMat = materials.createSurfaceMaterial('asphaltWet', {
     color: 0xa8bac8,
     repeatX: 9,
     repeatY: 8,
     roughness: 1.0,
-    metalness: 0.16,
+    metalness: 0.18,
+    wetPuddles: !isSnowTheme,
   });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(boundsW, boundsD), groundMat);
   ground.name = 'ground-asphalt';
@@ -401,7 +425,29 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
     root.add(interiorFloor);
   }
 
-  // --- WALLS & PERIMETER FENCES ---
+  // --- WALLS, PERIMETER FENCES & M4 COILED RAZOR-WIRE ---
+  const isDockyardOccupied = compound.id === 'dockyard-occupied';
+  const razorCoilGeo = isDockyardOccupied
+    ? new THREE.TorusGeometry(0.16, 0.017, 4, 10)
+    : null;
+  const razorCoilMat = isDockyardOccupied
+    ? new THREE.MeshStandardMaterial({
+        color: 0xa2b8c8,
+        roughness: 0.28,
+        metalness: 0.88,
+      })
+    : null;
+  const razorBracketGeo = isDockyardOccupied
+    ? new THREE.BoxGeometry(0.04, 0.34, 0.04)
+    : null;
+  const razorBracketMat = isDockyardOccupied
+    ? new THREE.MeshStandardMaterial({
+        color: 0x26323c,
+        roughness: 0.55,
+        metalness: 0.65,
+      })
+    : null;
+
   const buildWall = (w: WallDef) => {
     const baseY = w.y ?? 0;
     const isFence = w.material === 'chainLink' || w.id.startsWith('fence-');
@@ -446,6 +492,73 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       addInkEdges(wireMesh, undefined, undefined, 0.6);
       root.add(wireMesh);
       trackWallObj(w.id, wireMesh);
+
+      // Coiled low-poly concertina razor-wire + V-brackets atop M4 perimeter fences
+      if (isDockyardOccupied && razorCoilGeo && razorCoilMat && razorBracketGeo && razorBracketMat) {
+        const topY = baseY + w.height;
+        const dummy = new THREE.Object3D();
+
+        const coilSpacing = 0.26;
+        const coilCount = Math.max(2, Math.floor(span / coilSpacing));
+        const coils = new THREE.InstancedMesh(razorCoilGeo, razorCoilMat, coilCount);
+        coils.name = `fence-razorwire-${w.id}`;
+        coils.castShadow = false;
+        coils.receiveShadow = false;
+        for (let i = 0; i < coilCount; i++) {
+          const t = (i + 0.5) / coilCount - 0.5;
+          const along = t * span;
+          const alt = i % 2 === 0 ? 1 : -1;
+          dummy.position.set(
+            w.x + (longAlongX ? along : 0),
+            topY + 0.14,
+            w.z + (longAlongX ? 0 : along),
+          );
+          if (longAlongX) {
+            dummy.rotation.set(0.28 * alt, Math.PI * 0.5 + 0.48 * alt, 0.12 * alt);
+          } else {
+            dummy.rotation.set(0.12 * alt, 0.48 * alt, 0.28 * alt);
+          }
+          dummy.scale.setScalar(1);
+          dummy.updateMatrix();
+          coils.setMatrixAt(i, dummy.matrix);
+        }
+        coils.instanceMatrix.needsUpdate = true;
+        root.add(coils);
+        trackWallObj(w.id, coils);
+
+        const bracketCount = Math.max(2, Math.floor(span / 3.5) + 1);
+        const brackets = new THREE.InstancedMesh(
+          razorBracketGeo,
+          razorBracketMat,
+          bracketCount * 2,
+        );
+        brackets.name = `fence-brackets-${w.id}`;
+        brackets.castShadow = false;
+        brackets.receiveShadow = false;
+        for (let i = 0; i < bracketCount; i++) {
+          const t = bracketCount === 1 ? 0 : i / (bracketCount - 1) - 0.5;
+          const along = t * (span - 0.2);
+          for (let sideIdx = 0; sideIdx < 2; sideIdx++) {
+            const sideSign = sideIdx === 0 ? -1 : 1;
+            dummy.position.set(
+              w.x + (longAlongX ? along : sideSign * 0.08),
+              topY + 0.08,
+              w.z + (longAlongX ? sideSign * 0.08 : along),
+            );
+            dummy.rotation.set(
+              longAlongX ? sideSign * 0.52 : 0,
+              0,
+              longAlongX ? 0 : -sideSign * 0.52,
+            );
+            dummy.scale.setScalar(1);
+            dummy.updateMatrix();
+            brackets.setMatrixAt(i * 2 + sideIdx, dummy.matrix);
+          }
+        }
+        brackets.instanceMatrix.needsUpdate = true;
+        root.add(brackets);
+        trackWallObj(w.id, brackets);
+      }
       return;
     }
 
@@ -783,12 +896,14 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
     root.add(visual);
   }
 
+  const decals = buildCompoundDecals(compound, materials);
+  root.add(decals.root);
+
   // --- NOIR / ALPINE LIGHTING RIG ---
-  const isSnowTheme = compound.theme === 'alpineSnow';
   const hemi = new THREE.HemisphereLight(
-    isSnowTheme ? 0x9abbe0 : 0x4b84a4,
-    isSnowTheme ? 0x2a4058 : 0x152734,
-    isSnowTheme ? 0.92 : 0.68,
+    isSnowTheme ? 0x9abbe0 : 0x3b7ca8,
+    isSnowTheme ? 0x223850 : 0x0d1b28,
+    isSnowTheme ? 0.86 : 0.62,
   );
   root.add(hemi);
 
@@ -806,7 +921,7 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   moonKey.position.set(centerX + 18, 42, centerZ + 28);
   moonKey.target.position.set(centerX, 0, centerZ);
   moonKey.castShadow = true;
-  moonKey.shadow.mapSize.set(1536, 1536);
+  moonKey.shadow.mapSize.set(1024, 1024);
   moonKey.shadow.camera.near = 4;
   moonKey.shadow.camera.far = 140;
   moonKey.shadow.camera.left = -halfSpan;
@@ -815,8 +930,19 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   moonKey.shadow.camera.bottom = -halfSpan;
   moonKey.shadow.bias = -0.0005;
   moonKey.shadow.normalBias = 0.03;
-  moonKey.shadow.radius = 2.2;
+  moonKey.shadow.radius = 2.0;
   root.add(moonKey, moonKey.target);
+
+  // Cool Prussian-blue rim light opposite camera azimuth to separate dark matte silhouettes
+  const rimLight = new THREE.DirectionalLight(
+    isSnowTheme ? 0x8cc4f0 : 0x4ea3d8,
+    isSnowTheme ? 0.42 : 0.62,
+  );
+  rimLight.name = 'prussian-rim-light';
+  rimLight.position.set(centerX - 24, 16, centerZ - 26);
+  rimLight.target.position.set(centerX, 0, centerZ);
+  rimLight.castShadow = false;
+  root.add(rimLight, rimLight.target);
 
   // Soft edge-faded volumetric sodium halo cone (apex anchored directly at lamp bulb)
   const makeHaloMaterial = (colorHex: string) =>
@@ -1419,6 +1545,7 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
     },
 
     updateLights(elapsedSeconds: number) {
+      materials.updateTime(elapsedSeconds);
       for (const f of flickerLights) {
         if (!f.powered) {
           f.light.intensity = 0;
@@ -1455,12 +1582,25 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       }
     },
 
+    whenTexturesReady() {
+      return materials.whenReady();
+    },
+
     dispose() {
       exhaustPuffGeo.dispose();
       for (const g of generators) {
         for (const p of g.puffs) p.mat.dispose();
       }
+      for (const m of staticInkEdgeMats.values()) {
+        m.dispose();
+      }
+      staticInkEdgeMats.clear();
       materials.dispose();
+      decals.dispose();
+      razorCoilGeo?.dispose();
+      razorCoilMat?.dispose();
+      razorBracketGeo?.dispose();
+      razorBracketMat?.dispose();
       shaftTexture?.dispose();
       zoneAlphaMap?.dispose();
     },

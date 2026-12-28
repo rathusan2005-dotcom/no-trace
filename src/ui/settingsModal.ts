@@ -23,6 +23,7 @@ export interface SettingsModalController {
 function cloneSettings(s: GameSettings): GameSettings {
   return {
     visualMode: s.visualMode,
+    postFx: s.postFx,
     musicVolume: s.musicVolume,
     sfxVolume: s.sfxVolume,
     hud: { ...s.hud },
@@ -58,6 +59,16 @@ export function createSettingsModal(
           <div class="settings-segmented" role="group" aria-label="Visual style">
             <button type="button" class="settings-seg-btn" data-style="retro">RETRO</button>
             <button type="button" class="settings-seg-btn" data-style="cleanInk">CLEAN INK</button>
+          </div>
+        </div>
+        <div class="settings-row">
+          <div class="settings-row-meta">
+            <span class="settings-row-label">BLOOM &amp; GRAIN</span>
+            <span class="settings-row-sub">Emissive glow, vignette &amp; film grain</span>
+          </div>
+          <div class="settings-segmented" role="group" aria-label="Bloom and grain">
+            <button type="button" class="settings-seg-btn" data-postfx="on">ON</button>
+            <button type="button" class="settings-seg-btn" data-postfx="off">OFF</button>
           </div>
         </div>
       </div>
@@ -120,6 +131,8 @@ export function createSettingsModal(
 
   const retroBtn = backdrop.querySelector<HTMLButtonElement>('[data-style="retro"]')!;
   const cleanInkBtn = backdrop.querySelector<HTMLButtonElement>('[data-style="cleanInk"]')!;
+  const postFxOnBtn = backdrop.querySelector<HTMLButtonElement>('[data-postfx="on"]')!;
+  const postFxOffBtn = backdrop.querySelector<HTMLButtonElement>('[data-postfx="off"]')!;
   const musicSlider = backdrop.querySelector<HTMLInputElement>('[data-role="music-slider"]')!;
   const musicVal = backdrop.querySelector<HTMLElement>('[data-role="music-val"]')!;
   const sfxSlider = backdrop.querySelector<HTMLInputElement>('[data-role="sfx-slider"]')!;
@@ -139,6 +152,8 @@ export function createSettingsModal(
   const syncUi = () => {
     retroBtn.classList.toggle('settings-seg-btn--active', state.visualMode === 'retro');
     cleanInkBtn.classList.toggle('settings-seg-btn--active', state.visualMode === 'cleanInk');
+    postFxOnBtn.classList.toggle('settings-seg-btn--active', state.postFx);
+    postFxOffBtn.classList.toggle('settings-seg-btn--active', !state.postFx);
 
     const musicPct = Math.round(state.musicVolume * 100);
     const sfxPct = Math.round(state.sfxVolume * 100);
@@ -163,8 +178,16 @@ export function createSettingsModal(
     emitChange();
   };
 
+  const setPostFx = (enabled: boolean) => {
+    if (state.postFx === enabled) return;
+    state.postFx = enabled;
+    emitChange();
+  };
+
   retroBtn.addEventListener('click', () => setStyle('retro'));
   cleanInkBtn.addEventListener('click', () => setStyle('cleanInk'));
+  postFxOnBtn.addEventListener('click', () => setPostFx(true));
+  postFxOffBtn.addEventListener('click', () => setPostFx(false));
 
   musicSlider.addEventListener('input', () => {
     state.musicVolume = Math.max(0, Math.min(1, Number(musicSlider.value) / 100));

@@ -20,6 +20,151 @@ export const ALL_MATERIAL_KEYS: readonly MaterialKey[] = [
   'frostedConcrete',
 ] as const;
 
+export interface PbrAssetPaths {
+  color: string;
+  normal?: string;
+  roughness?: string;
+  metalness?: string;
+  opacity?: string;
+  defaultNormalScale?: number;
+}
+
+export const PBR_MATERIAL_ASSETS: Partial<Record<MaterialKey, PbrAssetPaths>> = {
+  asphaltWet: {
+    color: '/textures/asphalt/color.jpg',
+    normal: '/textures/asphalt/normal.jpg',
+    roughness: '/textures/asphalt/roughness.jpg',
+    defaultNormalScale: 0.72,
+  },
+  corrugatedSteel: {
+    color: '/textures/corrugated-steel/color.jpg',
+    normal: '/textures/corrugated-steel/normal.jpg',
+    roughness: '/textures/corrugated-steel/roughness.jpg',
+    metalness: '/textures/corrugated-steel/metalness.jpg',
+    defaultNormalScale: 0.85,
+  },
+  rollingShutter: {
+    color: '/textures/shutter-steel/color.jpg',
+    normal: '/textures/shutter-steel/normal.jpg',
+    roughness: '/textures/shutter-steel/roughness.jpg',
+    metalness: '/textures/shutter-steel/metalness.jpg',
+    defaultNormalScale: 0.82,
+  },
+  chainLink: {
+    color: '/textures/chain-link/color.jpg',
+    normal: '/textures/chain-link/normal.jpg',
+    roughness: '/textures/chain-link/roughness.jpg',
+    metalness: '/textures/chain-link/metalness.jpg',
+    opacity: '/textures/chain-link/opacity.png',
+    defaultNormalScale: 0.6,
+  },
+  metalGrating: {
+    color: '/textures/grating/color.jpg',
+    normal: '/textures/grating/normal.jpg',
+    roughness: '/textures/grating/roughness.jpg',
+    metalness: '/textures/grating/metalness.jpg',
+    defaultNormalScale: 0.85,
+  },
+  pouredConcrete: {
+    color: '/textures/concrete/color.jpg',
+    normal: '/textures/concrete/normal.jpg',
+    roughness: '/textures/concrete/roughness.jpg',
+    defaultNormalScale: 0.62,
+  },
+  frostedConcrete: {
+    color: '/textures/concrete/color.jpg',
+    normal: '/textures/concrete/normal.jpg',
+    roughness: '/textures/concrete/roughness.jpg',
+    defaultNormalScale: 0.58,
+  },
+  wornWoodPlank: {
+    color: '/textures/planks/color.jpg',
+    normal: '/textures/planks/normal.jpg',
+    roughness: '/textures/planks/roughness.jpg',
+    defaultNormalScale: 0.72,
+  },
+  tileInterior: {
+    color: '/textures/tiles/color.jpg',
+    normal: '/textures/tiles/normal.jpg',
+    roughness: '/textures/tiles/roughness.jpg',
+    defaultNormalScale: 0.62,
+  },
+  snowPacked: {
+    color: '/textures/snow/color.jpg',
+    normal: '/textures/snow/normal.jpg',
+    roughness: '/textures/snow/roughness.jpg',
+    defaultNormalScale: 0.68,
+  },
+  snowDrift: {
+    color: '/textures/snow/color.jpg',
+    normal: '/textures/snow/normal.jpg',
+    roughness: '/textures/snow/roughness.jpg',
+    defaultNormalScale: 0.65,
+  },
+  hazardTrim: {
+    color: '/textures/hazard-sign/color.jpg',
+    normal: '/textures/hazard-sign/normal.jpg',
+    roughness: '/textures/hazard-sign/roughness.jpg',
+    metalness: '/textures/hazard-sign/metalness.jpg',
+    defaultNormalScale: 0.45,
+  },
+};
+
+export const PBR_EXTRA_ASSETS = {
+  asphaltCracked: {
+    color: '/textures/asphalt-cracked/color.jpg',
+    normal: '/textures/asphalt-cracked/normal.jpg',
+    roughness: '/textures/asphalt-cracked/roughness.jpg',
+    defaultNormalScale: 0.85,
+  },
+  corrugatedRust: {
+    color: '/textures/corrugated-rust/color.jpg',
+    normal: '/textures/corrugated-rust/normal.jpg',
+    roughness: '/textures/corrugated-rust/roughness.jpg',
+    metalness: '/textures/corrugated-rust/metalness.jpg',
+    defaultNormalScale: 0.9,
+  },
+  road: {
+    color: '/textures/road/color.jpg',
+    normal: '/textures/road/normal.jpg',
+    roughness: '/textures/road/roughness.jpg',
+    defaultNormalScale: 0.7,
+  },
+  manhole: {
+    color: '/textures/decals/manhole/color.jpg',
+    normal: '/textures/decals/manhole/normal.jpg',
+    roughness: '/textures/decals/manhole/roughness.jpg',
+    metalness: '/textures/decals/manhole/metalness.jpg',
+    opacity: '/textures/decals/manhole/opacity.png',
+    defaultNormalScale: 0.9,
+  },
+  roadStripes: {
+    color: '/textures/decals/road-lines/stripes-color.jpg',
+    normal: '/textures/decals/road-lines/stripes-normal.jpg',
+    roughness: '/textures/decals/road-lines/stripes-roughness.jpg',
+    opacity: '/textures/decals/road-lines/stripes-opacity.png',
+    defaultNormalScale: 0.45,
+  },
+  roadAtlas: {
+    color: '/textures/decals/road-lines/atlas-color.jpg',
+    opacity: '/textures/decals/road-lines/atlas-opacity.png',
+  },
+  leak17: {
+    color: '/textures/decals/leaks/leak17-color.jpg',
+    normal: '/textures/decals/leaks/leak17-normal.jpg',
+    roughness: '/textures/decals/leaks/leak17-roughness.jpg',
+    defaultNormalScale: 0.55,
+  },
+  leak19: {
+    color: '/textures/decals/leaks/leak19-color.jpg',
+    normal: '/textures/decals/leaks/leak19-normal.jpg',
+    roughness: '/textures/decals/leaks/leak19-roughness.jpg',
+    defaultNormalScale: 0.55,
+  },
+} as const;
+
+export type PbrVariantKey = 'asphaltCracked' | 'corrugatedRust';
+
 export interface SurfaceMaterialOptions {
   color?: string | number;
   repeatX?: number;
@@ -27,9 +172,12 @@ export interface SurfaceMaterialOptions {
   roughness?: number;
   metalness?: number;
   bumpScale?: number;
+  normalScale?: number;
   transparent?: boolean;
   opacity?: number;
   side?: THREE.Side;
+  wetPuddles?: boolean;
+  pbrVariant?: PbrVariantKey;
 }
 
 export interface MaterialRegistry {
@@ -37,7 +185,17 @@ export interface MaterialRegistry {
     key: MaterialKey,
     options?: SurfaceMaterialOptions,
   ): THREE.MeshStandardMaterial;
+  applyPbrSet(
+    mat: THREE.MeshStandardMaterial,
+    assets: PbrAssetPaths,
+    repeatX?: number,
+    repeatY?: number,
+    normalScale?: number,
+    useAlphaMap?: boolean,
+  ): void;
   getContactShadowTexture(): THREE.CanvasTexture | null;
+  updateTime(elapsedSeconds: number): void;
+  whenReady(): Promise<void>;
   dispose(): void;
 }
 
@@ -77,7 +235,7 @@ function toTexture(canvas: HTMLCanvasElement, srgb: boolean): THREE.CanvasTextur
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 4;
+  tex.anisotropy = 2;
   tex.generateMipmaps = true;
   tex.magFilter = THREE.NearestFilter;
   tex.minFilter = THREE.NearestMipmapLinearFilter;
@@ -125,7 +283,7 @@ function samplePeriodic(
 }
 
 function buildAsphaltWet(): TextureSet {
-  const size = 1024;
+  const size = 256;
   const base = createCanvas(size, size);
   const rough = createCanvas(size, size);
   const bump = createCanvas(size, size);
@@ -228,15 +386,15 @@ function buildAsphaltWet(): TextureSet {
     bctx.strokeStyle = 'rgb(64, 64, 64)';
     bctx.lineWidth = 2.0;
     for (let c = 0; c < 10; c++) {
-      let cx = 80 + rand() * (size - 160);
-      let cy = 80 + rand() * (size - 160);
+      let cx = 24 + rand() * (size - 48);
+      let cy = 24 + rand() * (size - 48);
       ctx.beginPath();
       bctx.beginPath();
       ctx.moveTo(cx, cy);
       bctx.moveTo(cx, cy);
       for (let s = 0; s < 9; s++) {
-        cx += (rand() - 0.5) * 44;
-        cy += (rand() - 0.5) * 44;
+        cx += (rand() - 0.5) * 14;
+        cy += (rand() - 0.5) * 14;
         ctx.lineTo(cx, cy);
         bctx.lineTo(cx, cy);
       }
@@ -596,7 +754,7 @@ function buildCobbleAlley(): TextureSet {
 }
 
 function buildPouredConcrete(): TextureSet {
-  const size = 512;
+  const size = 256;
   const base = createCanvas(size, size);
   const bump = createCanvas(size, size);
 
@@ -769,7 +927,7 @@ function buildHazardTrim(): TextureSet {
 }
 
 function buildTileInterior(): TextureSet {
-  const size = 512;
+  const size = 256;
   const base = createCanvas(size, size);
   const bump = createCanvas(size, size);
 
@@ -777,7 +935,7 @@ function buildTileInterior(): TextureSet {
     const [, ctx] = base;
     const [, bctx] = bump;
     const gNoise = createPeriodicNoiseGrid(32, 5521);
-    const tile = 128;
+    const tile = 64;
 
     ctx.fillStyle = '#182026';
     ctx.fillRect(0, 0, size, size);
@@ -797,7 +955,7 @@ function buildTileInterior(): TextureSet {
         const lx = x % tile;
         const tx = Math.floor(x / tile);
         const u = x / size;
-        const isGrout = lx < 3 || lx >= tile - 3 || ly < 3 || ly >= tile - 3;
+        const isGrout = lx < 2 || lx >= tile - 2 || ly < 2 || ly >= tile - 2;
         const idx = (y * size + x) * 4;
         if (isGrout) {
           bd[idx] = 22;
@@ -1004,12 +1162,226 @@ const BUILDERS: Record<MaterialKey, () => TextureSet> = {
   frostedConcrete: buildFrostedConcrete,
 };
 
+function attachWetPuddleShader(
+  mat: THREE.MeshStandardMaterial,
+  timeUniform: { value: number },
+): void {
+  mat.customProgramCacheKey = () => 'wet-puddle-asphalt-v1';
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uPuddleTime = timeUniform;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vPuddleWorldPos;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vPuddleWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform float uPuddleTime;
+varying vec3 vPuddleWorldPos;
+
+float puddleHash(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+float puddleNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = puddleHash(i);
+  float b = puddleHash(i + vec2(1.0, 0.0));
+  float c = puddleHash(i + vec2(0.0, 1.0));
+  float d = puddleHash(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+float computePuddleMask(vec2 wp) {
+  float n = puddleNoise(wp * 0.11) * 0.62 + puddleNoise(wp * 0.29 + vec2(13.7, 7.3)) * 0.28 + puddleNoise(wp * 0.64) * 0.10;
+  return smoothstep(0.47, 0.69, n);
+}`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+float wetPuddleMask = computePuddleMask(vPuddleWorldPos.xz);
+diffuseColor.rgb *= mix(1.0, 0.56, wetPuddleMask * 0.86);`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+roughnessFactor = mix(roughnessFactor, 0.06, wetPuddleMask);`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+if (wetPuddleMask > 0.02) {
+  vec2 cell = floor(vPuddleWorldPos.xz * 0.85);
+  vec2 local = fract(vPuddleWorldPos.xz * 0.85) - 0.5;
+  float seed = puddleHash(cell);
+  float phase = fract(uPuddleTime * (0.48 + seed * 0.28) + seed * 6.2831);
+  vec2 center = vec2(puddleHash(cell + 1.7) - 0.5, puddleHash(cell + 4.3) - 0.5) * 0.42;
+  vec2 dVec = local - center;
+  float dist = length(dVec) + 0.0001;
+  float ring = sin((dist - phase * 0.55) * 34.0) * exp(-abs(dist - phase * 0.55) * 18.0) * (1.0 - phase);
+  vec2 ripXZ = (dVec / dist) * ring * 0.095 * wetPuddleMask;
+  vec3 ripView = normalize((viewMatrix * vec4(ripXZ.x, 1.0, ripXZ.y, 0.0)).xyz);
+  vec3 flatNormal = normalize(mix(normal, nonPerturbedNormal, wetPuddleMask * 0.92));
+  normal = normalize(mix(flatNormal, ripView, wetPuddleMask * 0.55));
+}`,
+      );
+  };
+}
+
+// Module-level base texture cache shared across compound switches & mission restarts.
+const globalPbrBaseCache = new Map<string, Promise<THREE.Texture | null>>();
+let globalTextureLoader: THREE.TextureLoader | null = null;
+
+function getGlobalTextureLoader(): THREE.TextureLoader | null {
+  if (typeof window === 'undefined' || typeof Image === 'undefined') return null;
+  if (!globalTextureLoader) {
+    globalTextureLoader = new THREE.TextureLoader();
+  }
+  return globalTextureLoader;
+}
+
+function loadGlobalBasePbrTexture(
+  url: string,
+  srgb: boolean,
+): Promise<THREE.Texture | null> {
+  const loader = getGlobalTextureLoader();
+  if (!loader) return Promise.resolve(null);
+  const existing = globalPbrBaseCache.get(url);
+  if (existing) return existing;
+
+  const promise = new Promise<THREE.Texture | null>((resolve) => {
+    loader.load(
+      url,
+      (tex) => {
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.anisotropy = 2;
+        tex.generateMipmaps = true;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        resolve(tex);
+      },
+      undefined,
+      () => {
+        // Graceful procedural fallback when texture file is unavailable
+        resolve(null);
+      },
+    );
+  });
+  globalPbrBaseCache.set(url, promise);
+  return promise;
+}
+
 export function createMaterialRegistry(): MaterialRegistry {
   const sets = new Map<MaterialKey, TextureSet>();
   const repeatCache = new Map<string, THREE.CanvasTexture>();
-  const ownedTextures: THREE.CanvasTexture[] = [];
+  const ownedTextures: THREE.Texture[] = [];
+  const pbrRepeatCache = new Map<string, THREE.Texture>();
+  const pendingLoads: Promise<void>[] = [];
   const contactShadow = buildContactShadow();
   if (contactShadow) ownedTextures.push(contactShadow);
+
+  const timeUniform = { value: 0 };
+  const loader = getGlobalTextureLoader();
+  let disposed = false;
+
+  const getPbrRepeatTexture = (
+    url: string,
+    base: THREE.Texture,
+    rx: number,
+    ry: number,
+  ): THREE.Texture => {
+    if (rx === 1 && ry === 1) return base;
+    const key = `${url}:${rx}x${ry}`;
+    const cached = pbrRepeatCache.get(key);
+    if (cached) return cached;
+    const clone = base.clone();
+    clone.wrapS = THREE.RepeatWrapping;
+    clone.wrapT = THREE.RepeatWrapping;
+    clone.repeat.set(rx, ry);
+    clone.needsUpdate = true;
+    pbrRepeatCache.set(key, clone);
+    ownedTextures.push(clone);
+    return clone;
+  };
+
+  const applyPbrSet = (
+    mat: THREE.MeshStandardMaterial,
+    assets: PbrAssetPaths,
+    repeatX = 1,
+    repeatY = 1,
+    normalScale = assets.defaultNormalScale ?? 0.72,
+    useAlphaMap = Boolean(assets.opacity),
+  ) => {
+    if (!loader || disposed) return;
+
+    const colorP = loadGlobalBasePbrTexture(assets.color, true);
+    const normalP = assets.normal
+      ? loadGlobalBasePbrTexture(assets.normal, false)
+      : Promise.resolve(null);
+    const roughP = assets.roughness
+      ? loadGlobalBasePbrTexture(assets.roughness, false)
+      : Promise.resolve(null);
+    const metalP = assets.metalness
+      ? loadGlobalBasePbrTexture(assets.metalness, false)
+      : Promise.resolve(null);
+    const alphaP =
+      useAlphaMap && assets.opacity
+        ? loadGlobalBasePbrTexture(assets.opacity, false)
+        : Promise.resolve(null);
+
+    // Apply all maps atomically so each material triggers at most ONE needsUpdate / recompile.
+    const loadPromise = Promise.all([colorP, normalP, roughP, metalP, alphaP]).then(
+      ([colorTex, normalTex, roughTex, metalTex, alphaTex]) => {
+        if (disposed) return;
+        let changed = false;
+        if (colorTex) {
+          mat.map = getPbrRepeatTexture(assets.color, colorTex, repeatX, repeatY);
+          changed = true;
+        }
+        if (normalTex && assets.normal) {
+          mat.normalMap = getPbrRepeatTexture(assets.normal, normalTex, repeatX, repeatY);
+          mat.normalScale.set(normalScale, normalScale);
+          mat.bumpMap = null;
+          changed = true;
+        }
+        if (roughTex && assets.roughness) {
+          mat.roughnessMap = getPbrRepeatTexture(assets.roughness, roughTex, repeatX, repeatY);
+          mat.roughness = 1.0;
+          changed = true;
+        }
+        if (metalTex && assets.metalness) {
+          mat.metalnessMap = getPbrRepeatTexture(assets.metalness, metalTex, repeatX, repeatY);
+          changed = true;
+        }
+        if (alphaTex && assets.opacity) {
+          mat.alphaMap = getPbrRepeatTexture(assets.opacity, alphaTex, repeatX, repeatY);
+          mat.alphaTest = 0.28;
+          mat.transparent = true;
+          changed = true;
+        }
+        if (changed) {
+          mat.needsUpdate = true;
+        }
+      },
+    );
+    pendingLoads.push(loadPromise);
+  };
 
   const getSet = (key: MaterialKey): TextureSet => {
     let set = sets.get(key);
@@ -1059,7 +1431,7 @@ export function createMaterialRegistry(): MaterialRegistry {
       const roughnessMap = withRepeat(key, 'roughnessMap', set.roughnessMap, rx, ry);
       const alphaMap = withRepeat(key, 'alphaMap', set.alphaMap, rx, ry);
 
-      return new THREE.MeshStandardMaterial({
+      const mat = new THREE.MeshStandardMaterial({
         color: options.color ?? set.defaultColor,
         ...(map ? { map } : {}),
         ...(bumpMap
@@ -1073,17 +1445,45 @@ export function createMaterialRegistry(): MaterialRegistry {
         opacity: options.opacity ?? 1,
         side: options.side ?? set.side ?? THREE.FrontSide,
       });
+
+      if (options.wetPuddles) {
+        attachWetPuddleShader(mat, timeUniform);
+      }
+
+      const assets = options.pbrVariant
+        ? PBR_EXTRA_ASSETS[options.pbrVariant]
+        : PBR_MATERIAL_ASSETS[key];
+      if (assets) {
+        const useAlpha = key === 'chainLink';
+        applyPbrSet(mat, assets, rx, ry, options.normalScale ?? assets.defaultNormalScale, useAlpha);
+      }
+
+      return mat;
     },
+
+    applyPbrSet,
 
     getContactShadowTexture(): THREE.CanvasTexture | null {
       return contactShadow;
     },
 
+    updateTime(elapsedSeconds: number): void {
+      timeUniform.value = elapsedSeconds;
+    },
+
+    whenReady(): Promise<void> {
+      if (pendingLoads.length === 0) return Promise.resolve();
+      return Promise.all(pendingLoads).then(() => {});
+    },
+
     dispose(): void {
+      disposed = true;
       for (const tex of ownedTextures) {
         tex.dispose();
       }
       ownedTextures.length = 0;
+      pendingLoads.length = 0;
+      pbrRepeatCache.clear();
       repeatCache.clear();
       sets.clear();
     },

@@ -39,18 +39,23 @@ const VISUAL_MODE_CONFIG: Record<
 };
 
 export const NOIR_BLOOM_CONFIG = {
-  threshold: 0.88,
-  strength: 0.42,
+  threshold: 0.92,
+  strength: 0.4,
   radius: 0.72,
+} as const;
+
+export const NOIR_GRADE_DEFAULTS = {
+  vignetteStrength: 0.27,
+  grainStrength: 0.0095,
 } as const;
 
 export const NoirGradeShader = {
   uniforms: {
     tDiffuse: { value: null },
-    uVignetteStrength: { value: 0.27 },
+    uVignetteStrength: { value: NOIR_GRADE_DEFAULTS.vignetteStrength },
     uContrast: { value: 1.07 },
     uSaturation: { value: 1.16 },
-    uGrainStrength: { value: 0.0085 },
+    uGrainStrength: { value: NOIR_GRADE_DEFAULTS.grainStrength },
     uTime: { value: 0 },
     uShadowTint: { value: new THREE.Vector3(0.82, 0.97, 1.08) },
     uShadowFloor: { value: new THREE.Vector3(0.0068, 0.0125, 0.021) },
@@ -177,6 +182,8 @@ export interface NoirPostProcessor {
   setSize(width: number, height: number): void;
   setVisualMode(mode: VisualStyleMode): void;
   getVisualMode(): VisualStyleMode;
+  setPostFxEnabled(enabled: boolean): void;
+  isPostFxEnabled(): boolean;
   setImpactEffects(sinCity: number, punch: number): void;
   dispose(): void;
 }
@@ -191,6 +198,7 @@ export function createNoirPostProcessing(
   const safeW = Math.max(1, width);
   const safeH = Math.max(1, height);
   let activeMode: VisualStyleMode = 'retro';
+  let postFxEnabled = true;
 
   const composer = new EffectComposer(renderer);
   composer.setPixelRatio(renderer.getPixelRatio());
@@ -210,8 +218,8 @@ export function createNoirPostProcessing(
 
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(
-      Math.max(1, Math.floor(safeW / 2)),
-      Math.max(1, Math.floor(safeH / 2)),
+      Math.max(1, Math.floor(safeW / 4)),
+      Math.max(1, Math.floor(safeH / 4)),
     ),
     NOIR_BLOOM_CONFIG.strength,
     NOIR_BLOOM_CONFIG.radius,
@@ -253,8 +261,8 @@ export function createNoirPostProcessing(
       composer.setPixelRatio(renderer.getPixelRatio());
       composer.setSize(w, h);
       bloomPass.resolution.set(
-        Math.max(1, Math.floor(w / 2)),
-        Math.max(1, Math.floor(h / 2)),
+        Math.max(1, Math.floor(w / 4)),
+        Math.max(1, Math.floor(h / 4)),
       );
     },
     setVisualMode(mode: VisualStyleMode) {
@@ -262,6 +270,19 @@ export function createNoirPostProcessing(
     },
     getVisualMode() {
       return activeMode;
+    },
+    setPostFxEnabled(enabled: boolean) {
+      postFxEnabled = Boolean(enabled);
+      bloomPass.enabled = postFxEnabled;
+      gradePass.uniforms.uVignetteStrength.value = postFxEnabled
+        ? NOIR_GRADE_DEFAULTS.vignetteStrength
+        : 0;
+      gradePass.uniforms.uGrainStrength.value = postFxEnabled
+        ? NOIR_GRADE_DEFAULTS.grainStrength
+        : 0;
+    },
+    isPostFxEnabled() {
+      return postFxEnabled;
     },
     setImpactEffects(sinCity: number, punch: number) {
       gradePass.uniforms.uImpactSinCity.value = Math.max(0, Math.min(1, sinCity));

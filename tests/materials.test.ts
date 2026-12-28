@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   ALL_MATERIAL_KEYS,
+  PBR_EXTRA_ASSETS,
+  PBR_MATERIAL_ASSETS,
   createMaterialRegistry,
 } from '../src/scene/materials';
 
@@ -60,6 +62,31 @@ describe('createMaterialRegistry', () => {
     expect(fence.transparent).toBe(true);
     expect(fence.side).toBe(THREE.DoubleSide);
 
+    registry.dispose();
+  });
+
+  it('exposes PBR asset manifests and attaches wet-puddle shader cleanly in headless Node', () => {
+    expect(PBR_MATERIAL_ASSETS.asphaltWet?.color).toBe('/textures/asphalt/color.jpg');
+    expect(PBR_MATERIAL_ASSETS.corrugatedSteel?.normal).toBe('/textures/corrugated-steel/normal.jpg');
+    expect(PBR_MATERIAL_ASSETS.chainLink?.opacity).toBe('/textures/chain-link/opacity.png');
+    expect(PBR_MATERIAL_ASSETS.snowPacked?.color).toBe('/textures/snow/color.jpg');
+    expect(PBR_EXTRA_ASSETS.manhole.opacity).toBe('/textures/decals/manhole/opacity.png');
+
+    const registry = createMaterialRegistry();
+    const puddleMat = registry.createSurfaceMaterial('asphaltWet', {
+      wetPuddles: true,
+      pbrVariant: 'asphaltCracked',
+    });
+    expect(puddleMat).toBeInstanceOf(THREE.MeshStandardMaterial);
+    expect(puddleMat.customProgramCacheKey()).toBe('wet-puddle-asphalt-v1');
+    expect(() => registry.updateTime(2.5)).not.toThrow();
+    expect(() => registry.dispose()).not.toThrow();
+  });
+
+  it('resolves whenReady immediately in headless Node', async () => {
+    const registry = createMaterialRegistry();
+    registry.createSurfaceMaterial('asphaltWet');
+    await expect(registry.whenReady()).resolves.toBeUndefined();
     registry.dispose();
   });
 });

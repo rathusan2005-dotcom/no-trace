@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   NOIR_BLOOM_CONFIG,
+  NOIR_GRADE_DEFAULTS,
   NoirGradeShader,
 } from '../src/scene/postProcessing';
 
@@ -24,5 +25,7 @@ describe('noir post-processing configuration', () => {
     expect(NoirGradeShader.uniforms.uShadowTint).toBeDefined();
     expect(NoirGradeShader.uniforms.uShadowFloor).toBeDefined();
     expect(NoirGradeShader.uniforms.uShadowFloor.value.x).toBeLessThan(0.01);
+    expect(NOIR_GRADE_DEFAULTS.vignetteStrength).toBeGreaterThan(0);
+    expect(NOIR_GRADE_DEFAULTS.grainStrength).toBeGreaterThan(0);
   });
 });
