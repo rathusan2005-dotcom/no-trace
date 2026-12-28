@@ -87,7 +87,71 @@ export function getMissionIntroLines(compoundId: string): DialogueLine[] {
       },
     ];
   }
+  if (compoundId === 'dockyard-occupied') {
+    return [
+      {
+        id: 'm4-intro-1',
+        speaker: 'GHOST',
+        voice: 'ghost',
+        text: 'Same warehouse. Different suits.',
+        anchor: { kind: 'player' },
+        tone: 'normal',
+        charsPerSec: 20,
+        holdSec: 3.0,
+      },
+    ];
+  }
   return [];
+}
+
+export function getCommanderInterrogationLines(guardId: string): DialogueLine[] {
+  return [
+    {
+      id: 'm4-interrogate-1',
+      speaker: 'GHOST',
+      voice: 'ghost_quiet',
+      text: 'Where is Voss?',
+      anchor: { kind: 'player' },
+      tone: 'whisper',
+      charsPerSec: 22,
+      holdSec: 1.4,
+    },
+    {
+      id: 'm4-interrogate-2',
+      speaker: 'OIS COMMANDER',
+      voice: 'commander_shaky',
+      text: 'T-Tower. Executive floor. He thinks you died at Saltgate.',
+      anchor: { kind: 'guard', guardId },
+      tone: 'normal',
+      charsPerSec: 28,
+      holdSec: 2.2,
+    },
+  ];
+}
+
+export function getHassanReunionLines(x: number, z: number): DialogueLine[] {
+  return [
+    {
+      id: 'm4-hassan-1',
+      speaker: 'DR. HASSAN',
+      voice: 'hassan',
+      text: "Wait — you're the guy who took the manifest!",
+      anchor: { kind: 'world', x, y: 5.0, z },
+      tone: 'normal',
+      charsPerSec: 24,
+      holdSec: 2.6,
+    },
+    {
+      id: 'm4-hassan-2',
+      speaker: 'GHOST',
+      voice: 'ghost',
+      text: "I know. I'm getting you out.",
+      anchor: { kind: 'player' },
+      tone: 'normal',
+      charsPerSec: 21,
+      holdSec: 2.4,
+    },
+  ];
 }
 
 export function getObjectivePickupLines(
@@ -234,6 +298,30 @@ export function getMissionOutroLines(
         tone: 'normal',
         charsPerSec: 19,
         holdSec: 3.4,
+      },
+    ];
+  }
+  if (compoundId === 'dockyard-occupied') {
+    return [
+      {
+        id: 'm4-outro-1',
+        speaker: 'DR. HASSAN',
+        voice: 'hassan',
+        text: 'Where are you going?',
+        anchor: { kind: 'player' },
+        tone: 'normal',
+        charsPerSec: 21,
+        holdSec: 2.2,
+      },
+      {
+        id: 'm4-outro-2',
+        speaker: 'GHOST',
+        voice: 'ghost',
+        text: 'To close a file.',
+        anchor: { kind: 'player' },
+        tone: 'normal',
+        charsPerSec: 19,
+        holdSec: 3.0,
       },
     ];
   }

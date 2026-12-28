@@ -18,14 +18,17 @@ import { createSearchlightManager } from './searchlights';
 import {
   createBetrayalCutscene,
   getArmoryRecoveryLines,
+  getCommanderInterrogationLines,
   getFiringRangeAccidentLines,
   getFiringRangeNoLighterLines,
+  getHassanReunionLines,
   getMissionIntroLines,
   getMissionOutroLines,
   getObjectivePickupLines,
   getVaultPickupLines,
 } from './cutscenes';
 import { createDialogueController, type DialogueAnchor, type DialogueSfx } from './dialogue';
+import { createEscortController } from './escort';
 import { createLoreManager } from './lore';
 import { createOverheardManager } from './overheard';
 import { createBodyManager } from './bodies';
@@ -75,6 +78,7 @@ import { createStaminaController } from './stamina';
 import { createAtmosphereSystem } from '../scene/atmosphere';
 import { createBodyVisualManager } from '../scene/bodyMesh';
 import { buildCompoundScene } from '../scene/buildCompound';
+import { loadCompoundEnvironment } from '../scene/environment';
 import { isExplosiveDrumProp } from '../scene/propBuilders';
 import { createCombatVfxVisual } from '../scene/combatVfx';
 import {
@@ -97,6 +101,7 @@ import { createStealthEffectsVisual } from '../scene/lureMesh';
 import { createObjectiveVisuals } from '../scene/objectiveMesh';
 import { createPlayerMesh, type PlayerWeaponVisual } from '../scene/playerMesh';
 import { createDroneVisual } from '../scene/droneMesh';
+import { createEscortVisual, createStaticSurvivorsVisual } from '../scene/escortMesh';
 import { createSearchlightVisual } from '../scene/searchlightMesh';
 import { createSmokeVisualManager } from '../scene/smokeMesh';
 import type { CompoundData, EscalationState, FloorLevel } from '../types/compound';
@@ -106,6 +111,11 @@ import { createHud } from '../ui/hud';
 import { createLoreModal } from '../ui/loreModal';
 import { createPauseModal } from '../ui/pauseModal';
 import { createSettingsModal } from '../ui/settingsModal';
+import {
+  createWorldMarkersOverlay,
+  type WorldMarkerItem,
+  type WorldMarkerKind,
+} from '../ui/worldMarkersOverlay';
 
 export interface GameEngineOptions {
   compounds?: readonly { id: string; name: string }[];
@@ -159,6 +169,7 @@ export function createGameEngine(
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x04070c);
+  const envHandle = loadCompoundEnvironment(scene, compound.theme);
 
   const built = buildCompoundScene(compound);
   scene.add(built.root);
@@ -183,6 +194,7 @@ export function createGameEngine(
   const searchlightManager = createSearchlightManager(compound, built.colliders);
   const footprintManager = createFootprintManager();
   const droneCtrl = createDroneController(compound.bounds);
+  const escortCtrl = createEscortController(compound, built.colliders);
   const checkpointMgr = createCheckpointManager();
   const focusCtrl = createFocusController();
 
@@ -272,10 +284,35 @@ export function createGameEngine(
   const droneVisual = createDroneVisual();
   scene.add(droneVisual.root);
 
+  const escortVisual = compound.escortNpc ? createEscortVisual(compound.escortNpc) : null;
+  if (escortVisual) scene.add(escortVisual.root);
+
+  const staticSurvivorsGroup =
+    compound.staticSurvivors && compound.staticSurvivors.length > 0
+      ? createStaticSurvivorsVisual(
+          compound.staticSurvivors,
+          (obj, mat, buildingId, layer, baseOpacity) => {
+            if (!buildingId || !layer || layer === 'always') return;
+            const rt = built.cutaways.get(buildingId);
+            if (!rt) return;
+            const target = layer === 'roof' ? rt.roof : rt.upperFloor;
+            target.push({
+              object: obj,
+              material: mat,
+              baseOpacity: baseOpacity ?? 1,
+              baseCastShadow: obj.castShadow,
+            });
+          },
+          () => {},
+        )
+      : null;
+  if (staticSurvivorsGroup) scene.add(staticSurvivorsGroup);
+
   const VISUAL_MODES: readonly VisualStyleMode[] = ['retro', 'cleanInk'];
   let currentSettings: GameSettings = loadSettings();
   let visualMode: VisualStyleMode = currentSettings.visualMode;
   postProcessing.setVisualMode(visualMode);
+  postProcessing.setPostFxEnabled(currentSettings.postFx);
   audio.setMusicVolume(currentSettings.musicVolume);
   audio.setSfxVolume(currentSettings.sfxVolume);
 
@@ -286,6 +323,7 @@ export function createGameEngine(
       visualMode = next.visualMode;
       postProcessing.setVisualMode(visualMode);
     }
+    postProcessing.setPostFxEnabled(next.postFx);
     audio.setMusicVolume(next.musicVolume);
     audio.setSfxVolume(next.sfxVolume);
   };
@@ -409,6 +447,12 @@ export function createGameEngine(
   let mercyDone = false;
   let mercyDialoguePlayed = false;
   let mercySpeechFinished = false;
+  let downedTitleText: string | undefined;
+  let compoundClearedToastShown = false;
+  const ESCORT_HOLD_SEC = 0.42;
+  let eHoldActive = false;
+  let eHoldElapsed = 0;
+  let eHoldTriggered = false;
 
   const keys = new Set<string>();
   let mouseNdcX = 0;
@@ -490,6 +534,7 @@ export function createGameEngine(
   };
 
   const dialogueOverlay = createDialogueOverlay(container);
+  const worldMarkersOverlay = createWorldMarkersOverlay(container);
   const loreModal = createLoreModal(container, () => {
     keys.clear();
   });
@@ -673,7 +718,25 @@ export function createGameEngine(
       rebuildNav();
       audio.playKeyUnlock();
       hud.pushPickupFeed({ text: 'OFFICE KEY ACQUIRED', tone: 'key' });
-      showToast('OFFICE KEY ACQUIRED · 2F OFFICE UNLOCKED', 'info', 4.0);
+      showToast(
+        compound.clearAllGuardsToExtract
+          ? `KEYCARD ACQUIRED · ${compound.officeLabel ?? '2F DETENTION OFFICE'} UNLOCKED`
+          : 'OFFICE KEY ACQUIRED · 2F OFFICE UNLOCKED',
+        'info',
+        4.0,
+      );
+    }
+    if (
+      compound.clearAllGuardsToExtract &&
+      !compoundClearedToastShown &&
+      guardManager.getAliveGuardCount() === 0
+    ) {
+      compoundClearedToastShown = true;
+      showToast(
+        'COMPOUND CLEAR · SURVIVORS SAFE · ESCORT DR. HASSAN TO VAN',
+        'info',
+        4.2,
+      );
     }
   };
 
@@ -805,6 +868,12 @@ export function createGameEngine(
     mercyDone = false;
     mercyDialoguePlayed = false;
     mercySpeechFinished = false;
+    downedTitleText = undefined;
+    compoundClearedToastShown = false;
+    eHoldActive = false;
+    eHoldElapsed = 0;
+    eHoldTriggered = false;
+    escortCtrl.reset();
     for (const d of explosiveDrums) {
       d.blasted = false;
     }
@@ -1261,6 +1330,27 @@ export function createGameEngine(
         bodyManager.dropDrag();
         break;
       }
+      case 'interrogate': {
+        if (guardManager.startInterrogation(currentPrompt.targetId)) {
+          dialogueCtrl.playAmbient(
+            getCommanderInterrogationLines(currentPrompt.targetId),
+            'm4-interrogation',
+          );
+          showToast('INTERROGATING COMMANDER · STAY UNSEEN!', 'warn', 3.0);
+        }
+        break;
+      }
+      case 'spoofDms': {
+        if (guardManager.spoofDmsRadio(currentPrompt.targetId)) {
+          audio.playRadioClick();
+          showToast('DMS RADIO SPOOFED · CHECK-IN CLEARED', 'info', 2.8);
+        }
+        break;
+      }
+      case 'toggleEscort': {
+        // Triggered strictly via Hold-E (never Tap-E) so world interactions stay unobstructed
+        break;
+      }
       case 'takedown': {
         const neutralized = guardManager.neutralizeGuard(currentPrompt.targetId);
         if (neutralized) {
@@ -1703,12 +1793,24 @@ export function createGameEngine(
       const camEvt = cameraManager.shootCamera(shot.targetId);
       if (camEvt) {
         runStats.recordCameraDestroyed();
-        const secGuard = guardManager.getSecurityGuard();
-        if (secGuard) {
-          guardManager.dispatchGuard(secGuard.id, camEvt.x, camEvt.z, false);
-          showToast('CAMERA SHOT · SECURITY WATCH DISPATCHED', 'warn', 3.4);
+        if (camEvt.tamperAlarm) {
+          runStats.recordAlertTriggered();
+          audio.playRadioMissedDispatch();
+          lureSystem.spawnSoundRing(camEvt.x, 0.06, camEvt.z, camEvt.floor, 13.0, 'gunshot');
+          guardManager.dispatchNearestGuardTo(camEvt.x, camEvt.z, camEvt.floor, 22);
+          const secGuard = guardManager.getSecurityGuard();
+          if (secGuard) {
+            guardManager.dispatchGuard(secGuard.id, camEvt.x, camEvt.z, false, camEvt.floor);
+          }
+          showToast('HARDENED CAMERA · TAMPER ALARM TRIPPED!', 'alert', 4.0);
         } else {
-          showToast('CAMERA DESTROYED · NO OPERATOR ON DUTY', 'info', 2.8);
+          const secGuard = guardManager.getSecurityGuard();
+          if (secGuard) {
+            guardManager.dispatchGuard(secGuard.id, camEvt.x, camEvt.z, false);
+            showToast('CAMERA SHOT · SECURITY WATCH DISPATCHED', 'warn', 3.4);
+          } else {
+            showToast('CAMERA DESTROYED · NO OPERATOR ON DUTY', 'info', 2.8);
+          }
         }
       }
     }
@@ -1943,7 +2045,13 @@ export function createGameEngine(
       }
 
       if (code === 'KeyE' && !e.repeat) {
-        executeInteract();
+        if (escortCtrl.canInteract(player.x, player.z, player.floor)) {
+          eHoldActive = true;
+          eHoldElapsed = 0;
+          eHoldTriggered = false;
+        } else {
+          executeInteract();
+        }
       }
 
       // Hold Q to aim Lure trajectory & sound ring; release Q to throw
@@ -1983,6 +2091,16 @@ export function createGameEngine(
   const onKeyUp = (e: KeyboardEvent) => {
     const code = e.code;
     keys.delete(code);
+
+    if (code === 'KeyE' && eHoldActive) {
+      const wasTriggered = eHoldTriggered;
+      eHoldActive = false;
+      eHoldElapsed = 0;
+      eHoldTriggered = false;
+      if (!wasTriggered && player.alive && !objectiveCtrl.extracted) {
+        executeInteract();
+      }
+    }
 
     if (code === 'KeyQ' && aimingLure) {
       aimingLure = false;
@@ -2065,6 +2183,9 @@ export function createGameEngine(
   const onBlur = () => {
     keys.clear();
     aimingLure = false;
+    eHoldActive = false;
+    eHoldElapsed = 0;
+    eHoldTriggered = false;
     holdReset.reset();
   };
 
@@ -2140,11 +2261,29 @@ export function createGameEngine(
         false,
         dt,
       );
+      const introMarkers: WorldMarkerItem[] = [];
       for (let i = 0; i < guardManager.guards.length; i++) {
         const g = guardManager.guards[i];
         const cut = getCutawayOpacityAt(g.x, g.z, g.floor);
         guardVisuals[i]?.update(g, built.colliders, 0, cut, dt, player.x, player.z, true);
+        if (g.alive && g.isKeyholder) {
+          introMarkers.push({
+            id: `role-${g.id}`,
+            kind: 'key',
+            x: g.x,
+            y: g.y + 2.45,
+            z: g.z,
+            opacity: 1,
+            scale: 1.2 + 0.14 * Math.sin(elapsedTime * 7),
+          });
+        }
       }
+      worldMarkersOverlay.render(
+        introMarkers,
+        cameraRig.camera,
+        container.clientWidth || window.innerWidth,
+        container.clientHeight || window.innerHeight,
+      );
       for (let i = 0; i < cameraManager.cameras.length; i++) {
         const cam = cameraManager.cameras[i];
         const cut = getCutawayOpacityAt(cam.x, cam.z, cam.floor);
@@ -2427,11 +2566,29 @@ export function createGameEngine(
         dt,
       );
 
+      const introMarkers: WorldMarkerItem[] = [];
       for (let i = 0; i < guardManager.guards.length; i++) {
         const g = guardManager.guards[i];
         const cut = getCutawayOpacityAt(g.x, g.z, g.floor);
         guardVisuals[i]?.update(g, built.colliders, 0, cut, dt, player.x, player.z, true);
+        if (g.alive && g.isKeyholder) {
+          introMarkers.push({
+            id: `role-${g.id}`,
+            kind: 'key',
+            x: g.x,
+            y: g.y + 2.45,
+            z: g.z,
+            opacity: 1,
+            scale: 1.2 + 0.14 * Math.sin(elapsedTime * 7),
+          });
+        }
       }
+      worldMarkersOverlay.render(
+        introMarkers,
+        cameraRig.camera,
+        container.clientWidth || window.innerWidth,
+        container.clientHeight || window.innerHeight,
+      );
       for (let i = 0; i < cameraManager.cameras.length; i++) {
         const cam = cameraManager.cameras[i];
         const cut = getCutawayOpacityAt(cam.x, cam.z, cam.floor);
@@ -2494,6 +2651,31 @@ export function createGameEngine(
 
     // 2. Hold-R reset check (unscaled dt)
     const playable = player.alive && !objectiveCtrl.extracted;
+    if (!playable) {
+      eHoldActive = false;
+      eHoldElapsed = 0;
+      eHoldTriggered = false;
+    } else if (eHoldActive && !eHoldTriggered) {
+      if (!escortCtrl.canInteract(player.x, player.z, player.floor)) {
+        eHoldActive = false;
+        eHoldElapsed = 0;
+      } else {
+        eHoldElapsed += dt;
+        if (eHoldElapsed >= ESCORT_HOLD_SEC) {
+          eHoldTriggered = true;
+          eHoldActive = false;
+          eHoldElapsed = 0;
+          const nextState = escortCtrl.toggleHold(player.x, player.z, player.floor);
+          if (nextState === 'holding') {
+            audio.playRadioClick();
+            showToast('DR. HASSAN · HOLDING POSITION', 'info', 2.2);
+          } else if (nextState === 'following') {
+            audio.playRadioClick();
+            showToast('DR. HASSAN · FOLLOWING', 'info', 2.2);
+          }
+        }
+      }
+    }
     const resetState = holdReset.update(playable && keys.has('KeyR'), dt);
     if (resetState.triggered) {
       resetInfiltration();
@@ -2686,27 +2868,55 @@ export function createGameEngine(
       }
     }
 
-    // Warn player if walking up to Snowcat/extraction before all objectives are complete
+    // Warn player if walking up to extraction before all objectives / hostiles / escort are ready
+    const aliveGuardsCount = guardManager.getAliveGuardCount();
+    const escortReadyForExtract =
+      !escortCtrl.enabled ||
+      (compound.extraction
+        ? escortCtrl.isNearExtraction(compound.extraction.x, compound.extraction.z)
+        : true);
     extractBlockedToastTimer = Math.max(0, extractBlockedToastTimer - simDt);
     if (
       playable &&
-      !objectiveCtrl.allObjectivesSecured &&
       compound.extraction &&
       player.floor === 0 &&
       extractBlockedToastTimer <= 0 &&
       Math.hypot(player.x - compound.extraction.x, player.z - compound.extraction.z) <=
         compound.extraction.radius
     ) {
-      extractBlockedToastTimer = 5.0;
-      showToast(
-        `COMPLETE ALL OBJECTIVES BEFORE EXTRACTING · ${objectiveCtrl.getObjectiveBanner()}`,
-        'warn',
-        3.2,
-      );
+      if (!objectiveCtrl.allObjectivesSecured) {
+        extractBlockedToastTimer = 5.0;
+        showToast(
+          `COMPLETE ALL OBJECTIVES BEFORE EXTRACTING · ${objectiveCtrl.getObjectiveBanner({
+            aliveGuards: aliveGuardsCount,
+            totalGuards: compound.guards.length,
+            escortState: escortCtrl.runtime?.state,
+          })}`,
+          'warn',
+          3.2,
+        );
+      } else if (compound.clearAllGuardsToExtract && aliveGuardsCount > 0) {
+        extractBlockedToastTimer = 4.5;
+        showToast(
+          `CLEAR ${aliveGuardsCount} REMAINING ${aliveGuardsCount === 1 ? 'HOSTILE' : 'HOSTILES'} BEFORE EXTRACTING`,
+          'warn',
+          3.2,
+        );
+      } else if (compound.clearAllGuardsToExtract && !escortReadyForExtract) {
+        extractBlockedToastTimer = 4.5;
+        showToast('BRING DR. HASSAN TO THE EXTRACTION VAN', 'warn', 3.2);
+      }
     }
 
-    // Check extraction once briefcase is secured
-    if (playable && objectiveCtrl.checkExtraction(player.x, player.z, player.floor)) {
+    // Check extraction once objectives (and M4 clear/escort rules) are satisfied
+    if (
+      playable &&
+      objectiveCtrl.checkExtraction(player.x, player.z, player.floor, {
+        aliveGuards: aliveGuardsCount,
+        escortReady: escortReadyForExtract,
+      })
+    ) {
+      escortCtrl.markExtracted();
       aimingLure = false;
       if (activeTool === 'smoke') activeTool = loadoutCtrl.getDefaultTool();
       dialogueCtrl.clearAmbient();
@@ -3130,6 +3340,87 @@ export function createGameEngine(
       } else if (evt.kind === 'alertCallout') {
         audio.playRadioCheckIn(0);
         showToast('RADIO OFFICER CALLED BACKUP', 'warn', 3.0);
+      } else if (evt.kind === 'dmsStarted') {
+        audio.playRadioCheckIn(0);
+        showToast(
+          `DMS BEACON ACTIVE (${Math.round(evt.timeoutSec)}s) · SPOOF [E] AT BODY`,
+          'warn',
+          3.8,
+        );
+      } else if (evt.kind === 'dmsExpired') {
+        audio.playRadioMissedDispatch();
+        runStats.recordAlertTriggered();
+        showToast('DMS MISSED · LOCAL BACKUP DISPATCHED', 'alert', 4.0);
+      }
+    }
+
+    if (guardResult.interrogationCompletedGuardId) {
+      const unlocked = objectiveCtrl.unlockDoors(['door-2f-office']);
+      for (const doorId of unlocked) {
+        built.setDoorUnlocked(doorId, true);
+      }
+      if (unlocked.length > 0) rebuildNav();
+      audio.playKeyUnlock();
+      hud.pushPickupFeed({ text: '2F KEYCARD SECURED', tone: 'key' });
+      showToast(
+        'VOSS LOCATED · 2F KEYCARD SECURED · FINISH COMMANDER',
+        'info',
+        4.2,
+      );
+    }
+    if (guardResult.interrogationInterruptedGuardId) {
+      if (dialogueCtrl.activeAmbientId === 'm4-interrogation') {
+        dialogueCtrl.clearAmbient();
+      }
+      showToast('INTERROGATION INTERRUPTED · SPOTTED!', 'alert', 3.2);
+    }
+
+    // Update Dr. Hassan follow/hold escort AI & visual (Mission 4)
+    if (escortCtrl.enabled) {
+      if (playable) {
+        escortCtrl.recordPlayerBreadcrumb(player.x, player.z, player.floor);
+      }
+      const escortDoorId = compound.escortNpc?.doorId;
+      const escortDoorOpen = escortDoorId
+        ? objectiveCtrl.isDoorUnlocked(escortDoorId) || godMode
+        : true;
+      const escortStep = escortCtrl.update(
+        simDt,
+        {
+          x: player.x,
+          y: player.y,
+          z: player.z,
+          floor: player.floor,
+          crouched: player.crouched,
+          alive: playable,
+        },
+        guardManager.guards,
+        escortDoorOpen,
+        smokeOccluders,
+      );
+      if (escortStep.reunionJustTriggered && compound.objective) {
+        objectiveCtrl.markObjectiveSecured(compound.objective.id);
+        if (escortCtrl.runtime) {
+          dialogueCtrl.playAmbient(
+            getHassanReunionLines(escortCtrl.runtime.x, escortCtrl.runtime.z),
+            'm4-hassan-reunion',
+          );
+        }
+        showToast('DR. HASSAN FREED · [E] HOLD / FOLLOW', 'info', 3.6);
+      }
+      if (escortStep.captured && playable && !godMode) {
+        player.alive = false;
+        downedTitleText = 'DR. HASSAN CAPTURED';
+        audio.playPlayerDown();
+        showToast('DR. HASSAN CAPTURED · MISSION FAILED', 'alert', 4.0);
+      }
+      if (escortVisual && escortCtrl.runtime) {
+        const escortCut = getCutawayOpacityAt(
+          escortCtrl.runtime.x,
+          escortCtrl.runtime.z,
+          escortCtrl.runtime.floor,
+        );
+        escortVisual.update(escortCtrl.runtime, escortCut, dt);
       }
     }
 
@@ -3314,6 +3605,25 @@ export function createGameEngine(
       dialogueCtrl.playAmbient(getFiringRangeNoLighterLines(), 'range-no-lighter');
     }
 
+    const interrogateTarget =
+      playable && !isDragging
+        ? guardManager.findInterrogatableCommander(player.x, player.z, player.floor)
+        : null;
+    const spoofDmsGuard =
+      playable && !isDragging
+        ? guardManager.findSpoofableDmsGuard(player.x, player.z, player.floor)
+        : null;
+    const escortTarget =
+      playable &&
+      !isDragging &&
+      escortCtrl.runtime &&
+      escortCtrl.canInteract(player.x, player.z, player.floor) &&
+      (escortCtrl.runtime.state === 'following' ||
+        escortCtrl.runtime.state === 'holding' ||
+        escortCtrl.runtime.state === 'spotted')
+        ? { id: escortCtrl.runtime.id, state: escortCtrl.runtime.state }
+        : null;
+
     currentPrompt = playable
       ? objectiveCtrl.resolveInteractPrompt({
           playerX: player.x,
@@ -3322,6 +3632,11 @@ export function createGameEngine(
           draggedBodyId: bodyManager.draggedBodyId,
           availableHidingSpot,
           takedownTarget,
+          interrogateTarget,
+          spoofDmsTarget: spoofDmsGuard
+            ? { id: spoofDmsGuard.id, remainingSec: spoofDmsGuard.dmsTimer }
+            : null,
+          escortTarget,
           draggableBody,
           nearbyMercy,
           nearbyTool,
@@ -3475,6 +3790,119 @@ export function createGameEngine(
       );
     }
 
+    // Build crisp screen-space world markers (unaffected by Retro 2.6x pixelation)
+    const frameMarkers: WorldMarkerItem[] = [];
+    if (player.alive && !objectiveCtrl.extracted && !pauseModal.isOpen() && !betrayalCutscene.state.active) {
+      for (const g of guardManager.guards) {
+        if (!g.alive) continue;
+        const cut = getCutawayOpacityAt(g.x, g.z, g.floor);
+        const darkVis = computeDarkEntityVisibility(
+          g.x,
+          g.z,
+          g.floor,
+          player.x,
+          player.z,
+          player.floor,
+          compound,
+          g.state === 'Alert' && g.aimProgress > 0.08,
+        );
+        const visCut = cut * darkVis;
+        const distToP = Math.hypot(g.x - player.x, g.z - player.z);
+        const distFade = Math.max(0, Math.min(1, 1 - (distToP - 14) / 14));
+        const inDark = getDarkInteriorAt(g.x, g.z, compound) !== null;
+        const allowInst = !inDark || darkVis > 0.25;
+        const instinct = allowInst ? effectiveFocus * (1 - visCut) * distFade : 0;
+        const markerOp = Math.max(visCut, instinct * 0.92);
+        if (markerOp <= 0.06) continue;
+
+        let hasStatus = false;
+        if (g.state === 'Alert') {
+          hasStatus = true;
+          frameMarkers.push({
+            id: `status-${g.id}`,
+            kind: 'exclaim',
+            x: g.x,
+            y: g.y + 2.38,
+            z: g.z,
+            opacity: visCut > 0.05 ? visCut : markerOp,
+            scale: 1 + Math.sin(elapsedTime * 8) * 0.08,
+          });
+        } else if (
+          g.state === 'Suspicious' ||
+          g.state === 'Investigating' ||
+          g.awareness >= 16
+        ) {
+          hasStatus = true;
+          const qVis =
+            g.state === 'Patrol'
+              ? Math.max(0, Math.min(1, (g.awareness - 14) / 26))
+              : 1;
+          frameMarkers.push({
+            id: `status-${g.id}`,
+            kind: 'question',
+            x: g.x,
+            y: g.y + 2.35,
+            z: g.z,
+            opacity: qVis * (visCut > 0.05 ? visCut : markerOp),
+          });
+        }
+
+        const roleKind: WorldMarkerKind | null = g.commander
+          ? 'commander'
+          : g.isKeyholder
+            ? 'key'
+            : g.role === 'security'
+              ? 'camera'
+              : g.dmsOfficer
+                ? 'dms'
+                : g.role === 'radio'
+                  ? 'radio'
+                  : null;
+        if (roleKind) {
+          frameMarkers.push({
+            id: `role-${g.id}`,
+            kind: roleKind,
+            x: g.x,
+            y: g.y + (hasStatus ? 3.15 : 2.38),
+            z: g.z,
+            opacity: markerOp,
+            scale: g.isKeyholder ? 1.02 + 0.06 * Math.sin(elapsedTime * 5) : 1,
+          });
+        }
+      }
+
+      if (escortCtrl.runtime && escortCtrl.runtime.reunionTriggered && escortCtrl.runtime.state !== 'extracted') {
+        const er = escortCtrl.runtime;
+        const eCut = getCutawayOpacityAt(er.x, er.z, er.floor);
+        if (eCut > 0.06) {
+          let eKind: WorldMarkerKind = 'escort_follow';
+          let eLabel = 'FOLLOW';
+          if (er.state === 'spotted') {
+            eKind = 'escort_spotted';
+            eLabel = `SPOTTED ! ${Math.max(0, Math.ceil(5.5 - er.compromiseTimer))}s`;
+          } else if (er.state === 'holding') {
+            eKind = er.concealed ? 'escort_hold' : 'escort_exposed';
+            eLabel = er.concealed ? 'HOLD · CONCEALED' : 'HOLD · EXPOSED';
+          }
+          frameMarkers.push({
+            id: `escort-${er.id}`,
+            kind: eKind,
+            label: eLabel,
+            x: er.x,
+            y: er.y + (er.crouched ? 1.88 : 2.24),
+            z: er.z,
+            opacity: eCut,
+          });
+        }
+      }
+    }
+    worldMarkersOverlay.render(
+      frameMarkers,
+      cameraRig.camera,
+      container.clientWidth || window.innerWidth,
+      container.clientHeight || window.innerHeight,
+    );
+
     for (let i = 0; i < cameraManager.cameras.length; i++) {
       const cam = cameraManager.cameras[i];
       const cut = getCutawayOpacityAt(cam.x, cam.z, cam.floor);
@@ -3622,7 +4050,30 @@ export function createGameEngine(
       locationBannerTimer = Math.max(0, locationBannerTimer - dt);
     }
 
-    const currentObjectiveBanner = objectiveCtrl.getObjectiveBanner();
+    const currentObjectiveBanner = objectiveCtrl.getObjectiveBanner({
+      aliveGuards: guardManager.getAliveGuardCount(),
+      totalGuards: compound.guards.length,
+      escortState: escortCtrl.runtime?.state,
+    });
+    const activeDmsAlerts = guardManager.getActiveDmsAlerts();
+    const dmsCountdownSec = activeDmsAlerts.length > 0 ? activeDmsAlerts[0].remainingSec : null;
+    let escortHudLabel: string | null = null;
+    let escortHudAlert = false;
+    if (escortCtrl.runtime && escortCtrl.runtime.reunionTriggered) {
+      if (escortCtrl.runtime.state === 'spotted') {
+        escortHudLabel = `HASSAN: SPOTTED! (${Math.max(
+          0,
+          Math.ceil(5.5 - escortCtrl.runtime.compromiseTimer),
+        )}s)`;
+        escortHudAlert = true;
+      } else if (escortCtrl.runtime.state === 'holding') {
+        escortHudLabel = escortCtrl.runtime.concealed
+          ? 'HASSAN: CONCEALED · HOLD [E]'
+          : 'HASSAN: EXPOSED · HOLD [E]';
+      } else if (escortCtrl.runtime.state === 'following') {
+        escortHudLabel = 'HASSAN: FOLLOWING · HOLD [E]';
+      }
+    }
     if (currentObjectiveBanner !== lastObjectiveBanner) {
       lastObjectiveBanner = currentObjectiveBanner;
       objectiveHudTimer = 5.0;
@@ -3675,10 +4126,16 @@ export function createGameEngine(
       toastTone,
       introActive: false,
       erasedOverride: compound.id === 'smugglers-haven' && betrayalDone,
+      dmsCountdownSec,
+      escortHudLabel,
+      escortHudAlert,
+      escortHoldProgress: eHoldActive ? Math.min(1, eHoldElapsed / ESCORT_HOLD_SEC) : 0,
+      downedTitle: downedTitleText,
     });
   };
 
   const loop = (now: number) => {
+    if (disposed) return;
     rafId = window.requestAnimationFrame(loop);
     const dt = lastTime === 0 ? 1 / 60 : Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
@@ -3686,16 +4143,77 @@ export function createGameEngine(
     postProcessing.render(elapsedTime);
   };
 
+  let disposed = false;
+  let started = false;
+  let veilRemoveTimer: number | null = null;
+
+  const deployVeil = document.createElement('div');
+  deployVeil.className = 'deploy-veil';
+  deployVeil.setAttribute('aria-live', 'polite');
+  const veilKicker = document.createElement('div');
+  veilKicker.className = 'deploy-veil-kicker';
+  veilKicker.textContent = 'DEPLOYING SECTOR';
+  const veilTitle = document.createElement('div');
+  veilTitle.className = 'deploy-veil-title';
+  veilTitle.textContent = compound.name;
+  const veilBar = document.createElement('div');
+  veilBar.className = 'deploy-veil-bar';
+  deployVeil.append(veilKicker, veilTitle, veilBar);
+  container.appendChild(deployVeil);
+
+  const hideDeployVeil = () => {
+    if (!deployVeil.parentElement) return;
+    deployVeil.classList.add('deploy-veil--hidden');
+    if (veilRemoveTimer !== null) window.clearTimeout(veilRemoveTimer);
+    veilRemoveTimer = window.setTimeout(() => {
+      veilRemoveTimer = null;
+      deployVeil.remove();
+    }, 260);
+  };
+
   return {
     start() {
-      if (rafId !== null) return;
+      if (started || disposed) return;
+      started = true;
       lastTime = 0;
-      rafId = window.requestAnimationFrame(loop);
+
+      // Paint the dark deploy veil first, await cached/parallel textures (capped at 1.2s),
+      // compile all scene shaders in one shot, render frame 1, then reveal smoothly.
+      rafId = window.requestAnimationFrame(() => {
+        if (disposed) return;
+        const assetsReady = Promise.all([
+          built.whenTexturesReady(),
+          envHandle.ready,
+        ]);
+        const timeout = new Promise<void>((resolve) => {
+          window.setTimeout(resolve, 1200);
+        });
+
+        void Promise.race([assetsReady, timeout]).then(() => {
+          if (disposed) return;
+          try {
+            renderer.compile(scene, cameraRig.camera);
+          } catch {
+            // Safe fallback if driver doesn't support eager compile
+          }
+          step(1 / 60);
+          postProcessing.render(elapsedTime);
+          hideDeployVeil();
+          lastTime = 0;
+          rafId = window.requestAnimationFrame(loop);
+        });
+      });
     },
 
     resetInfiltration,
 
     dispose() {
+      disposed = true;
+      if (veilRemoveTimer !== null) {
+        window.clearTimeout(veilRemoveTimer);
+        veilRemoveTimer = null;
+      }
+      deployVeil.remove();
       if (rafId !== null) {
         window.cancelAnimationFrame(rafId);
         rafId = null;
@@ -3709,6 +4227,7 @@ export function createGameEngine(
       window.removeEventListener('resize', onResize);
       audio.dispose();
       postProcessing.dispose();
+      envHandle.dispose();
       atmosphere.dispose();
       built.dispose();
       for (const gv of guardVisuals) gv.dispose();
@@ -3722,6 +4241,8 @@ export function createGameEngine(
       smokeVisuals.dispose();
       searchlightVisual.dispose();
       droneVisual.dispose();
+      escortVisual?.dispose();
+      worldMarkersOverlay.dispose();
       dialogueOverlay.dispose();
       loreModal.dispose();
       cutsceneOverlay.dispose();

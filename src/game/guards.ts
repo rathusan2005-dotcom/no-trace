@@ -49,6 +49,12 @@ export const RADIO_DEFAULT_CHECKIN_SEC = 24.0;
 export const RADIO_PULSE_DURATION_SEC = 1.4;
 export const RADIO_ALERT_CALL_RADIUS = 16.0;
 
+export const DMS_DEFAULT_TIMEOUT_SEC = 18.0;
+export const DMS_SPOOF_RANGE = 2.25;
+export const INTERROGATE_RANGE = 2.05;
+export const INTERROGATE_DURATION_SEC = 4.6;
+export const INTERROGATE_CANCEL_DIST = 3.2;
+
 export type RadioEvent =
   | {
       kind: 'checkIn';
@@ -72,6 +78,24 @@ export type RadioEvent =
       kind: 'alertCallout';
       guardId: string;
       responderId: string;
+      x: number;
+      z: number;
+      floor: FloorLevel;
+    }
+  | {
+      kind: 'dmsStarted';
+      guardId: string;
+      guardName: string;
+      timeoutSec: number;
+      x: number;
+      z: number;
+      floor: FloorLevel;
+    }
+  | {
+      kind: 'dmsExpired';
+      guardId: string;
+      guardName: string;
+      responderIds: string[];
       x: number;
       z: number;
       floor: FloorLevel;
@@ -133,6 +157,8 @@ export interface GuardStepResult {
   radioEvents: RadioEvent[];
   highestState: EscalationState;
   anySpotted: boolean;
+  interrogationCompletedGuardId: string | null;
+  interrogationInterruptedGuardId: string | null;
 }
 
 export interface GuardRuntime {
@@ -191,6 +217,18 @@ export interface GuardRuntime {
   radioMissedReported: boolean;
   radioAlertCalled: boolean;
   lastAlivePos: Vec2 & { floor: FloorLevel };
+  // Dead-Man's-Switch (DMS) officer state
+  dmsOfficer: boolean;
+  dmsTimeoutSec: number;
+  dmsTimer: number;
+  dmsActive: boolean;
+  dmsSpoofed: boolean;
+  dmsTriggered: boolean;
+  // Site Commander real-time interrogation state
+  commander: boolean;
+  interrogated: boolean;
+  beingInterrogated: boolean;
+  interrogationTimer: number;
 }
 
 export interface GuardSnapshotEntry {
@@ -206,6 +244,11 @@ export interface GuardSnapshotEntry {
   awareness: number;
   waypointIndex?: number;
   discoveredEvidenceIds?: string[];
+  dmsTimer?: number;
+  dmsActive?: boolean;
+  dmsSpoofed?: boolean;
+  dmsTriggered?: boolean;
+  interrogated?: boolean;
 }
 
 export interface GuardManager {
@@ -254,6 +297,27 @@ export interface GuardManager {
     radius: number,
     excludeGuardId?: string,
   ): string[];
+  findSpoofableDmsGuard(
+    playerX: number,
+    playerZ: number,
+    playerFloor: FloorLevel,
+  ): GuardRuntime | null;
+  spoofDmsRadio(guardId: string): boolean;
+  getActiveDmsAlerts(): {
+    guardId: string;
+    guardName: string;
+    remainingSec: number;
+    x: number;
+    z: number;
+    floor: FloorLevel;
+  }[];
+  findInterrogatableCommander(
+    playerX: number,
+    playerZ: number,
+    playerFloor: FloorLevel,
+  ): GuardRuntime | null;
+  startInterrogation(guardId: string): boolean;
+  getAliveGuardCount(): number;
   update(
     dt: number,
     player: PlayerPerceptionInput,
@@ -382,6 +446,16 @@ function createGuardFromDef(
     radioMissedReported: false,
     radioAlertCalled: false,
     lastAlivePos: { x: spawnX, z: spawnZ, floor: def.floor },
+    dmsOfficer: Boolean(def.dmsOfficer),
+    dmsTimeoutSec: def.dmsTimeoutSec ?? DMS_DEFAULT_TIMEOUT_SEC,
+    dmsTimer: 0,
+    dmsActive: false,
+    dmsSpoofed: false,
+    dmsTriggered: false,
+    commander: Boolean(def.commander),
+    interrogated: false,
+    beingInterrogated: false,
+    interrogationTimer: 0,
   };
 }
 
@@ -404,6 +478,7 @@ export function createGuardManager(
   let grids = navGrids ?? buildCompoundNavGrids(compound, resolvedColliders, GUARD_RADIUS);
 
   const guards: GuardRuntime[] = [];
+  const pendingRadioEvents: RadioEvent[] = [];
 
   const isInsideAnyRamp = (x: number, z: number): boolean => {
     for (const r of compound.ramps) {
@@ -416,6 +491,7 @@ export function createGuardManager(
 
   const reset = (rng: () => number = Math.random) => {
     guards.length = 0;
+    pendingRadioEvents.length = 0;
     let radioIdx = 0;
     for (const def of compound.guards) {
       const idx = (def.role ?? 'patrol') === 'radio' ? radioIdx++ : 0;
@@ -667,6 +743,7 @@ export function createGuardManager(
   const neutralizeGuard = (guardId: string): GuardRuntime | null => {
     const g = guards.find((item) => item.id === guardId);
     if (!g || !g.alive) return null;
+    g.lastAlivePos = { x: g.x, z: g.z, floor: g.floor };
     g.alive = false;
     g.hp = 0;
     g.canSeePlayer = false;
@@ -675,6 +752,21 @@ export function createGuardManager(
     g.path = [];
     g.state = 'Patrol';
     g.awareness = 0;
+    g.beingInterrogated = false;
+    g.interrogationTimer = 0;
+    if (g.dmsOfficer && !g.dmsSpoofed && !g.dmsTriggered) {
+      g.dmsActive = true;
+      g.dmsTimer = g.dmsTimeoutSec;
+      pendingRadioEvents.push({
+        kind: 'dmsStarted',
+        guardId: g.id,
+        guardName: g.name,
+        timeoutSec: g.dmsTimeoutSec,
+        x: g.x,
+        z: g.z,
+        floor: g.floor,
+      });
+    }
     return g;
   };
 
@@ -900,11 +992,53 @@ export function createGuardManager(
   ): GuardStepResult => {
     const safeDt = Math.max(0, dt);
     const shots: GuardShotEvent[] = [];
-    const radioEvents: RadioEvent[] = [];
     let highestState: EscalationState = 'Patrol';
+    const radioEvents: RadioEvent[] = pendingRadioEvents.splice(0);
     let anySpotted = false;
+    let interrogationCompletedGuardId: string | null = null;
+    let interrogationInterruptedGuardId: string | null = null;
 
     for (const g of guards) {
+      // Dead-Man's-Switch (DMS) countdown on neutralized officers
+      if (!g.alive && g.dmsOfficer && g.dmsActive && !g.dmsSpoofed && !g.dmsTriggered) {
+        g.dmsTimer -= safeDt;
+        if (g.dmsTimer <= 0) {
+          g.dmsTimer = 0;
+          g.dmsActive = false;
+          g.dmsTriggered = true;
+          const candidates = guards
+            .filter((o) => o.alive && o.id !== g.id && o.role !== 'security')
+            .map((o) => ({
+              guard: o,
+              dist:
+                Math.hypot(o.x - g.lastAlivePos.x, o.z - g.lastAlivePos.z) +
+                (o.floor === g.lastAlivePos.floor ? 0 : 14),
+            }))
+            .sort((a, b) => a.dist - b.dist)
+            .slice(0, 2);
+          const responderIds: string[] = [];
+          for (const c of candidates) {
+            dispatchGuard(
+              c.guard.id,
+              g.lastAlivePos.x,
+              g.lastAlivePos.z,
+              false,
+              g.lastAlivePos.floor,
+            );
+            responderIds.push(c.guard.id);
+          }
+          radioEvents.push({
+            kind: 'dmsExpired',
+            guardId: g.id,
+            guardName: g.name,
+            responderIds,
+            x: g.lastAlivePos.x,
+            z: g.lastAlivePos.z,
+            floor: g.lastAlivePos.floor,
+          });
+        }
+      }
+
       // Radio Officer periodic check-in / missed check-in monitoring
       if (g.role === 'radio') {
         if (g.radioTransmitPulse > 0) {
@@ -954,6 +1088,51 @@ export function createGuardManager(
       }
 
       if (!g.alive) continue;
+
+      // Site Commander held in real-time interrogation or post-interrogation kneeling stun
+      if (g.beingInterrogated) {
+        g.canSeePlayer = false;
+        g.aimProgress = 0;
+        g.aimTarget = null;
+        g.awareness = 0;
+        g.path = [];
+        g.yaw = moveTowardsAngle(
+          g.yaw,
+          Math.atan2(player.x - g.x, player.z - g.z),
+          8.0 * safeDt,
+        );
+        const distToPlayer = Math.hypot(player.x - g.x, player.z - g.z);
+        if (!player.alive || player.floor !== g.floor || distToPlayer > INTERROGATE_CANCEL_DIST) {
+          g.beingInterrogated = false;
+          g.interrogationTimer = 0;
+          g.lastKnownPos = { x: player.x, z: player.z, floor: player.floor };
+          g.investigateTarget = { x: player.x, z: player.z, floor: player.floor };
+          g.awareness = AWARENESS_STAGE1;
+          enterState(g, 'Suspicious');
+          interrogationInterruptedGuardId = g.id;
+          continue;
+        }
+        g.interrogationTimer += safeDt;
+        if (g.interrogationTimer >= INTERROGATE_DURATION_SEC) {
+          g.interrogationTimer = INTERROGATE_DURATION_SEC;
+          g.beingInterrogated = false;
+          g.interrogated = true;
+          g.state = 'Patrol';
+          g.awareness = 0;
+          interrogationCompletedGuardId = g.id;
+        }
+        continue;
+      }
+
+      if (g.interrogated) {
+        // Broken Site Commander stays kneeling/stunned until player performs takedown or shot
+        g.canSeePlayer = false;
+        g.aimProgress = 0;
+        g.aimTarget = null;
+        g.path = [];
+        continue;
+      }
+
       if (g.repathCooldown > 0) {
         g.repathCooldown = Math.max(0, g.repathCooldown - safeDt);
       }
@@ -1382,7 +1561,33 @@ export function createGuardManager(
       }
     }
 
-    return { shots, radioEvents, highestState, anySpotted };
+    // If any other live guard spotted the player in Alert during an active interrogation, interrupt it
+    if (anySpotted) {
+      for (const g of guards) {
+        if (!g.alive || !g.beingInterrogated) continue;
+        const otherSpottedAlert = guards.some(
+          (o) => o.alive && o.id !== g.id && o.canSeePlayer && o.state === 'Alert',
+        );
+        if (otherSpottedAlert) {
+          g.beingInterrogated = false;
+          g.interrogationTimer = 0;
+          g.lastKnownPos = { x: player.x, z: player.z, floor: player.floor };
+          g.investigateTarget = { x: player.x, z: player.z, floor: player.floor };
+          g.awareness = AWARENESS_STAGE2;
+          enterState(g, 'Alert');
+          interrogationInterruptedGuardId = g.id;
+        }
+      }
+    }
+
+    return {
+      shots,
+      radioEvents,
+      highestState,
+      anySpotted,
+      interrogationCompletedGuardId,
+      interrogationInterruptedGuardId,
+    };
   };
 
   return {
@@ -1410,6 +1615,11 @@ export function createGuardManager(
         awareness: g.awareness,
         waypointIndex: g.waypointIndex,
         discoveredEvidenceIds: Array.from(g.discoveredEvidenceIds),
+        dmsTimer: g.dmsTimer,
+        dmsActive: g.dmsActive,
+        dmsSpoofed: g.dmsSpoofed,
+        dmsTriggered: g.dmsTriggered,
+        interrogated: g.interrogated,
       }));
     },
     restoreSnapshot(snap: readonly GuardSnapshotEntry[]) {
@@ -1456,6 +1666,13 @@ export function createGuardManager(
         g.onRamp = false;
         g.stuckAnchor = { x: s.x, z: s.z };
         g.lastAlivePos = { x: s.x, z: s.z, floor: s.floor };
+        g.dmsTimer = s.dmsTimer ?? 0;
+        g.dmsActive = Boolean(s.dmsActive);
+        g.dmsSpoofed = Boolean(s.dmsSpoofed);
+        g.dmsTriggered = Boolean(s.dmsTriggered);
+        g.interrogated = Boolean(s.interrogated);
+        g.beingInterrogated = false;
+        g.interrogationTimer = 0;
       }
     },
     setKeyholder,
@@ -1534,6 +1751,95 @@ export function createGuardManager(
     findLureTargetGuard,
     notifyLure,
     notifyNoise,
+    findSpoofableDmsGuard(playerX, playerZ, playerFloor) {
+      let best: GuardRuntime | null = null;
+      let bestDist = DMS_SPOOF_RANGE;
+      for (const g of guards) {
+        if (g.alive || !g.dmsOfficer || !g.dmsActive || g.dmsSpoofed || g.dmsTriggered) {
+          continue;
+        }
+        if (g.floor !== playerFloor) continue;
+        const d = Math.hypot(playerX - g.x, playerZ - g.z);
+        if (d <= bestDist) {
+          bestDist = d;
+          best = g;
+        }
+      }
+      return best;
+    },
+    spoofDmsRadio(guardId: string) {
+      const g = guards.find((item) => item.id === guardId);
+      if (!g || g.alive || !g.dmsOfficer || !g.dmsActive || g.dmsSpoofed || g.dmsTriggered) {
+        return false;
+      }
+      g.dmsActive = false;
+      g.dmsSpoofed = true;
+      g.dmsTimer = 0;
+      return true;
+    },
+    getActiveDmsAlerts() {
+      const list: {
+        guardId: string;
+        guardName: string;
+        remainingSec: number;
+        x: number;
+        z: number;
+        floor: FloorLevel;
+      }[] = [];
+      for (const g of guards) {
+        if (g.alive || !g.dmsOfficer || !g.dmsActive || g.dmsSpoofed || g.dmsTriggered) {
+          continue;
+        }
+        list.push({
+          guardId: g.id,
+          guardName: g.name,
+          remainingSec: Math.max(0, g.dmsTimer),
+          x: g.lastAlivePos.x,
+          z: g.lastAlivePos.z,
+          floor: g.lastAlivePos.floor,
+        });
+      }
+      list.sort((a, b) => a.remainingSec - b.remainingSec);
+      return list;
+    },
+    findInterrogatableCommander(playerX, playerZ, playerFloor) {
+      let best: GuardRuntime | null = null;
+      let bestDist = INTERROGATE_RANGE;
+      for (const g of guards) {
+        if (!g.alive || !g.commander || g.interrogated || g.beingInterrogated) continue;
+        if (g.state === 'Alert') continue;
+        if (g.floor !== playerFloor) continue;
+        const d = Math.hypot(playerX - g.x, playerZ - g.z);
+        if (d <= bestDist) {
+          bestDist = d;
+          best = g;
+        }
+      }
+      return best;
+    },
+    startInterrogation(guardId: string) {
+      const g = guards.find((item) => item.id === guardId);
+      if (!g || !g.alive || !g.commander || g.interrogated || g.beingInterrogated) {
+        return false;
+      }
+      if (g.state === 'Alert') return false;
+      g.beingInterrogated = true;
+      g.interrogationTimer = 0;
+      g.canSeePlayer = false;
+      g.aimProgress = 0;
+      g.aimTarget = null;
+      g.path = [];
+      g.awareness = 0;
+      g.state = 'Patrol';
+      return true;
+    },
+    getAliveGuardCount() {
+      let count = 0;
+      for (const g of guards) {
+        if (g.alive) count += 1;
+      }
+      return count;
+    },
     update,
   };
 }

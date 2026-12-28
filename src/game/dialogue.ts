@@ -90,6 +90,8 @@ function defaultCharsPerSecForVoice(voice: VoiceId): number {
   if (voice === 'ghost_quiet' || voice === 'voss_cold') return 16;
   if (voice === 'voss_distorted') return 15;
   if (voice === 'guard_whisper') return 18;
+  if (voice === 'commander_shaky') return 28;
+  if (voice === 'hassan') return 23;
   return DEFAULT_CHARS_PER_SEC;
 }
 

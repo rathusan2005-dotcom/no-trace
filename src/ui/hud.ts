@@ -65,6 +65,11 @@ export interface HudState {
   introActive: boolean;
   storyBlocking?: boolean;
   erasedOverride?: boolean;
+  dmsCountdownSec?: number | null;
+  escortHudLabel?: string | null;
+  escortHudAlert?: boolean;
+  escortHoldProgress?: number;
+  downedTitle?: string;
   hudSettings?: HudVisibilitySettings;
   weaponHudActive?: boolean;
   objectiveHudActive?: boolean;
@@ -196,6 +201,10 @@ export function createHud(
       <div class="hud-brand-stack">
         <div class="hud-objective" data-role="objective"></div>
         <div class="hud-location" data-role="location" aria-hidden="true"></div>
+        <div class="hud-mission-pills" data-role="mission-pills">
+          <div class="hud-mission-pill hud-mission-pill--dms" data-role="dms-pill" style="display:none"></div>
+          <div class="hud-mission-pill hud-mission-pill--escort" data-role="escort-pill" style="display:none"></div>
+        </div>
       </div>
       <div class="hud-status">
         ${callbacks.onOpenPause ? `<button type="button" class="hud-badge hud-pause-btn" data-role="pause-btn" title="Pause / Settings (Esc)">ESC</button>` : ''}
@@ -218,7 +227,7 @@ export function createHud(
     <div class="hud-downed" data-role="downed-overlay" aria-hidden="true">
       <div class="hud-downed-card">
         <div class="hud-downed-kicker">INFILTRATION COMPROMISED</div>
-        <div class="hud-downed-title">AGENT DOWN</div>
+        <div class="hud-downed-title" data-role="downed-title">AGENT DOWN</div>
         <div class="hud-downed-prompt">Press <kbd>R</kbd> to restart Compound</div>
       </div>
     </div>
@@ -333,6 +342,9 @@ export function createHud(
   const focusVignetteEl = hud.querySelector<HTMLElement>('[data-role="focus-vignette"]')!;
   const hitFlashEl = hud.querySelector<HTMLElement>('[data-role="hit-flash"]')!;
   const downedEl = hud.querySelector<HTMLElement>('[data-role="downed-overlay"]')!;
+  const downedTitleEl = hud.querySelector<HTMLElement>('[data-role="downed-title"]')!;
+  const dmsPillEl = hud.querySelector<HTMLElement>('[data-role="dms-pill"]')!;
+  const escortPillEl = hud.querySelector<HTMLElement>('[data-role="escort-pill"]')!;
   const extractedEl = hud.querySelector<HTMLElement>('[data-role="extracted-overlay"]')!;
   const extractedCardEl = hud.querySelector<HTMLElement>('[data-role="extracted-card"]')!;
   const extractedKickerEl = hud.querySelector<HTMLElement>('[data-role="extracted-kicker"]')!;
@@ -407,6 +419,7 @@ export function createHud(
   }
   if (extractedDossierEl && callbacks.onOpenDossier) {
     extractedDossierEl.addEventListener('click', () => {
+      if (!lastExtracted) return;
       callbacks.onOpenDossier?.();
     });
   }
@@ -430,6 +443,7 @@ export function createHud(
   }
   if (dossierSwitchEl && nextEntry && callbacks.onSelectCompound) {
     dossierSwitchEl.addEventListener('click', () => {
+      if (!lastExtracted) return;
       callbacks.onSelectCompound?.(nextEntry.id);
     });
   }
@@ -653,13 +667,16 @@ export function createHud(
         state.alive && !state.extracted && !state.introActive && !state.storyBlocking
           ? state.interactPrompt
           : null;
-      const interactKey = prompt ? `${prompt.kind}:${prompt.label}:${prompt.actionable}` : '';
+      const interactKey = prompt
+        ? `${prompt.kind}:${prompt.label}:${prompt.actionable}:${Boolean(prompt.holdKey)}`
+        : '';
       if (interactKey !== lastInteractKey) {
         if (prompt) {
           interactPillEl.classList.add('hud-interact--visible');
           interactPillEl.classList.toggle('hud-interact--locked', !prompt.actionable);
           interactPillEl.setAttribute('aria-hidden', 'false');
           interactKeyEl.style.display = prompt.actionable ? 'inline-block' : 'none';
+          interactKeyEl.textContent = prompt.holdKey ? 'HOLD E' : 'E';
           interactLabelEl.textContent = prompt.label;
         } else {
           interactPillEl.classList.remove('hud-interact--visible');
@@ -681,6 +698,31 @@ export function createHud(
           toastEl.setAttribute('aria-hidden', 'true');
         }
         lastToastKey = toastKey;
+      }
+
+      if (state.downedTitle) {
+        downedTitleEl.textContent = state.downedTitle;
+      } else {
+        downedTitleEl.textContent = 'AGENT DOWN';
+      }
+
+      if (state.alive && !state.extracted && state.dmsCountdownSec != null && state.dmsCountdownSec > 0) {
+        dmsPillEl.style.display = '';
+        dmsPillEl.textContent = `DMS CHECK-IN ${Math.ceil(state.dmsCountdownSec)}s · SPOOF [E]`;
+      } else {
+        dmsPillEl.style.display = 'none';
+      }
+
+      if (state.alive && !state.extracted && state.escortHudLabel) {
+        escortPillEl.style.display = '';
+        const holdPct = Math.round(Math.max(0, Math.min(1, state.escortHoldProgress ?? 0)) * 100);
+        escortPillEl.innerHTML =
+          holdPct > 0
+            ? `${state.escortHudLabel}<div class="hud-escort-hold-track"><div class="hud-escort-hold-fill" style="width:${holdPct}%"></div></div>`
+            : state.escortHudLabel;
+        escortPillEl.classList.toggle('hud-mission-pill--escort-alert', Boolean(state.escortHudAlert));
+      } else {
+        escortPillEl.style.display = 'none';
       }
 
       const activeTool: ActiveTool = state.activeTool ?? 'silenced9mm';

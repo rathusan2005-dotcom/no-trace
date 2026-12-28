@@ -38,6 +38,9 @@ export function resolveMissionMusicBank(
   if (missionId === 'saltgate-annex' || alpineSnow === true) {
     return 'm3';
   }
+  if (missionId === 'dockyard-occupied') {
+    return 'm4';
+  }
   if (
     missionId &&
     /^(m4|mission[-_]?4)\b|voss|finale|ashfall|blackout|command|citadel|headquarters/i.test(
@@ -315,6 +318,23 @@ const VOICE_PROFILES: Record<VoiceId, VoiceProfile> = {
     wave: 'sine',
     lowpass: 920,
     gain: 0.13,
+  },
+  commander_shaky: {
+    baseFreq: 268,
+    variance: 68,
+    duration: 0.036,
+    wave: 'sawtooth',
+    lowpass: 1650,
+    highpass: 240,
+    gain: 0.18,
+  },
+  hassan: {
+    baseFreq: 292,
+    variance: 36,
+    duration: 0.045,
+    wave: 'triangle',
+    lowpass: 1750,
+    gain: 0.18,
   },
 };
 

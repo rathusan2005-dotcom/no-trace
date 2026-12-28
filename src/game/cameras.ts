@@ -46,6 +46,7 @@ export interface CameraRuntime {
   sweepSpeedRad: number;
   fovRad: number;
   range: number;
+  hardened: boolean;
   state: CameraState;
   awareness: number;
   alarmTimer: number;
@@ -71,6 +72,7 @@ export interface CameraDispatchEvent {
   z: number;
   floor: FloorLevel;
   reason: 'player' | 'body' | 'broken';
+  tamperAlarm?: boolean;
 }
 
 export interface CameraStepResult {
@@ -149,6 +151,7 @@ function createCameraFromDef(def: CameraDef): CameraRuntime {
         ? (def.fovDeg * Math.PI) / 180
         : CAMERA_DEFAULT_FOV_RAD,
     range: def.range ?? CAMERA_DEFAULT_RANGE,
+    hardened: Boolean(def.hardened),
     state: 'Active',
     awareness: 0,
     alarmTimer: 0,
@@ -407,7 +410,7 @@ export function createCameraManager(
       cam.awareness = 0;
       cam.alarmTimer = 0;
       cam.calloutTimer = 0;
-      cam.localAlarmPulseTimer = 0;
+      cam.localAlarmPulseTimer = cam.hardened ? 4.5 : 0;
       cam.trackingPlayer = false;
       return {
         cameraId: cam.id,
@@ -415,6 +418,7 @@ export function createCameraManager(
         z: cam.z,
         floor: cam.floor,
         reason: 'broken',
+        tamperAlarm: cam.hardened ? true : undefined,
       };
     },
 

@@ -31,8 +31,10 @@ const COLOR_ALERT = new THREE.Color(0xff2e38);
 const CONE_VERT_SHADER = /* glsl */ `
   attribute float aDistFrac;
   varying float vFrac;
+  varying vec2 vWorldXZ;
   void main() {
     vFrac = aDistFrac;
+    vWorldXZ = position.xz;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
@@ -42,19 +44,36 @@ const CONE_FRAG_SHADER = /* glsl */ `
   uniform float uFocus;
   uniform float uAlertBoost;
   uniform float uCutaway;
+  uniform vec2 uOrigin;
+  uniform vec2 uForward;
+  uniform float uRange;
+  uniform float uHalfFov;
   varying float vFrac;
+  varying vec2 vWorldXZ;
   void main() {
-    // Normal mode: faint near guard, smoothly fading out toward max sight range
-    // Escalation boosts visibility & shifts color without requiring Focus
-    float radialFade = pow(clamp(1.0 - vFrac, 0.0, 1.0), 1.85);
-    float normalPeak = mix(0.10, 0.36, uAlertBoost);
-    float normalAlpha = normalPeak * (0.08 + 0.92 * radialFade);
+    vec2 rel = vWorldXZ - uOrigin;
+    float dist = length(rel);
+    float rFrac = clamp(max(vFrac, dist / max(0.001, uRange)), 0.0, 1.0);
+    vec2 dir = dist > 0.001 ? rel / dist : uForward;
+    float cosAng = clamp(dot(dir, uForward), -1.0, 1.0);
+    float angFrac = clamp(acos(cosAng) / max(0.001, uHalfFov), 0.0, 1.0);
+
+    // Smooth radial brightness: luminous core near guard fading cleanly to rim
+    float coreGlow = exp(-rFrac * 2.5) * 0.45 + pow(1.0 - rFrac, 1.55) * 0.72;
+    float outerFade = smoothstep(1.0, 0.70, rFrac);
+    float normalSide = 1.0 - smoothstep(0.58, 1.0, angFrac);
+    float focusSide = 1.0 - smoothstep(0.84, 1.0, angFrac);
+    float sideSoft = mix(normalSide, focusSide, uFocus);
+
+    float normalPeak = mix(0.15, 0.42, uAlertBoost);
+    float normalAlpha = normalPeak * coreGlow * outerFade * sideSoft;
 
     // Hold-Space Tactical Focus: readable translucent cones across full range
-    float focusAlpha = mix(0.58, 0.46, vFrac * 0.4);
+    float focusAlpha = mix(0.54, 0.36, rFrac * 0.55) * outerFade * sideSoft;
 
+    vec3 col = uColor * (1.0 + 0.36 * exp(-rFrac * 3.0) * sideSoft);
     float alpha = mix(normalAlpha, focusAlpha, uFocus) * uCutaway;
-    gl_FragColor = vec4(uColor, alpha);
+    gl_FragColor = vec4(col, alpha);
   }
 `;
 
@@ -64,6 +83,8 @@ interface StatusMarkerTextures {
   cameraRole: THREE.CanvasTexture | null;
   keyRole: THREE.CanvasTexture | null;
   radioRole: THREE.CanvasTexture | null;
+  dmsRole: THREE.CanvasTexture | null;
+  commanderRole: THREE.CanvasTexture | null;
 }
 
 let cachedMarkers: StatusMarkerTextures | null = null;
@@ -71,7 +92,15 @@ let cachedMarkers: StatusMarkerTextures | null = null;
 function getStatusMarkerTextures(): StatusMarkerTextures {
   if (cachedMarkers) return cachedMarkers;
   if (typeof document === 'undefined') {
-    cachedMarkers = { question: null, exclaim: null, cameraRole: null, keyRole: null, radioRole: null };
+    cachedMarkers = {
+      question: null,
+      exclaim: null,
+      cameraRole: null,
+      keyRole: null,
+      radioRole: null,
+      dmsRole: null,
+      commanderRole: null,
+    };
     return cachedMarkers;
   }
 
@@ -206,12 +235,72 @@ function getStatusMarkerTextures(): StatusMarkerTextures {
     return tex;
   };
 
+  const makeDmsBadge = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 96;
+    canvas.height = 96;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.clearRect(0, 0, 96, 96);
+      ctx.beginPath();
+      ctx.arc(48, 48, 35, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(34, 18, 8, 0.94)';
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#ff922e';
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffd08a';
+      ctx.font = 'bold 26px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('DMS', 48, 49);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  };
+
+  const makeCommanderBadge = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 96;
+    canvas.height = 96;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.clearRect(0, 0, 96, 96);
+      ctx.beginPath();
+      ctx.arc(48, 48, 36, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(42, 12, 16, 0.95)';
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#ffbe44';
+      ctx.stroke();
+
+      // Gold command chevrons
+      ctx.strokeStyle = '#ffe08a';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(30, 50);
+      ctx.lineTo(48, 34);
+      ctx.lineTo(66, 50);
+      ctx.moveTo(30, 64);
+      ctx.lineTo(48, 48);
+      ctx.lineTo(66, 64);
+      ctx.stroke();
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  };
+
   cachedMarkers = {
     question: makeBadge('?', 'rgba(18, 22, 28, 0.9)', '#ffaa33', '#ffd27a'),
     exclaim: makeBadge('!', 'rgba(42, 10, 14, 0.94)', '#ff3540', '#ff6b72'),
     cameraRole: makeCameraBadge(),
     keyRole: makeKeyBadge(),
     radioRole: makeRadioBadge(),
+    dmsRole: makeDmsBadge(),
+    commanderRole: makeCommanderBadge(),
   };
   return cachedMarkers;
 }
@@ -380,6 +469,20 @@ export function createGuardVisual(guardId: string): GuardVisual {
   radioPackGroup.add(radioPack, antenna, radioLed);
   bodyRoot.add(radioPackGroup);
 
+  // --- DMS OFFICER AMBER SHOULDER BEACON ---
+  const dmsBeaconMat = registerMat(new THREE.MeshBasicMaterial({ color: 0xff922e }));
+  const dmsBeacon = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.14), dmsBeaconMat);
+  dmsBeacon.position.set(-0.28, 1.38, 0.04);
+  dmsBeacon.visible = false;
+  bodyRoot.add(dmsBeacon);
+
+  // --- SITE COMMANDER GOLD/CRIMSON SHOULDER STRIPE ---
+  const cmdTrimMat = registerMat(new THREE.MeshBasicMaterial({ color: 0xffbe44 }));
+  const cmdTrim = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.08, 0.44), cmdTrimMat);
+  cmdTrim.position.set(0, 1.33, 0);
+  cmdTrim.visible = false;
+  bodyRoot.add(cmdTrim);
+
   const radioPulseGeo = new THREE.RingGeometry(0.38, 0.5, 28);
   radioPulseGeo.rotateX(-Math.PI / 2);
   const radioPulseMat = new THREE.MeshBasicMaterial({
@@ -442,12 +545,18 @@ export function createGuardVisual(guardId: string): GuardVisual {
   coneGeo.setIndex(coneIndices);
 
   const coneColor = COLOR_PATROL.clone();
+  const coneOrigin = new THREE.Vector2();
+  const coneForward = new THREE.Vector2(0, 1);
   const coneMat = new THREE.ShaderMaterial({
     uniforms: {
       uColor: { value: coneColor },
       uFocus: { value: 0 },
       uAlertBoost: { value: 0 },
       uCutaway: { value: 1 },
+      uOrigin: { value: coneOrigin },
+      uForward: { value: coneForward },
+      uRange: { value: 10 },
+      uHalfFov: { value: 0.6 },
     },
     vertexShader: CONE_VERT_SHADER,
     fragmentShader: CONE_FRAG_SHADER,
@@ -605,7 +714,14 @@ export function createGuardVisual(guardId: string): GuardVisual {
 
       // Radio Officer equipment & expanding emerald radio-wave pulse
       const isRadio = guard.role === 'radio';
+      const isDms = guard.dmsOfficer;
+      const isCommander = guard.commander;
       radioPackGroup.visible = isRadio && showReal;
+      dmsBeacon.visible = isDms && showReal;
+      cmdTrim.visible = isCommander && showReal;
+      if (isDms && showReal) {
+        dmsBeaconMat.color.setHex(Math.sin(pulsePhase * 1.6) > 0 ? 0xffa838 : 0xcc4e12);
+      }
       if (isRadio && guard.radioTransmitPulse > 0 && showReal) {
         const t = 1 - Math.max(0, Math.min(1, guard.radioTransmitPulse / 1.4));
         radioPulseRing.visible = true;
@@ -616,33 +732,8 @@ export function createGuardVisual(guardId: string): GuardVisual {
         radioPulseRing.visible = false;
       }
 
-      // Update role badge (Keyholder takes top priority, then Camera Operator, then Radio Officer)
-      const hasRoleBadge = guard.isKeyholder || guard.role === 'security' || isRadio;
-      if (hasRoleBadge && (showReal || showInstinct || isSpecialIntro)) {
-        const tex = guard.isKeyholder
-          ? markers.keyRole
-          : guard.role === 'security'
-            ? markers.cameraRole
-            : markers.radioRole;
-        if (tex && roleMat.map !== tex) {
-          roleMat.map = tex;
-          roleMat.needsUpdate = true;
-        }
-        roleSprite.visible = true;
-        const badgeHeight = markerSprite.visible ? 3.02 : 2.38;
-        roleSprite.position.set(guard.x, guard.y + badgeHeight, guard.z);
-        const pulse = isSpecialIntro
-          ? 1.45 + 0.22 * Math.sin(pulsePhase * 1.4)
-          : guard.isKeyholder
-            ? 0.88 + 0.08 * Math.sin(pulsePhase * 0.9)
-            : 0.78;
-        roleSprite.scale.set(pulse, pulse, 1);
-        roleMat.opacity = isSpecialIntro
-          ? 1
-          : Math.max(clampedCut, instinctStrength * 0.92);
-      } else {
-        roleSprite.visible = false;
-      }
+      // Role & status badges now render crisply in screen-space via worldMarkersOverlay
+      roleSprite.visible = false;
 
       // Smooth color transition by Escalation State & awareness
       getStateColorTarget(guard.state, guard.awareness, targetColor);
@@ -691,15 +782,17 @@ export function createGuardVisual(guardId: string): GuardVisual {
         recoil = Math.max(0, recoil - safeDt * 6.5);
       }
 
-      const walkBobY = isMoving ? Math.abs(Math.sin(stridePhase)) * 0.032 : 0;
-      const walkRollZ = isMoving ? Math.sin(stridePhase) * 0.032 : 0;
-      const breatheScale = isMoving ? 1 : 1 + Math.sin(stridePhase) * 0.012;
+      const isKneeling = guard.beingInterrogated || guard.interrogated;
+      const walkBobY = isMoving && !isKneeling ? Math.abs(Math.sin(stridePhase)) * 0.032 : 0;
+      const walkRollZ = isMoving && !isKneeling ? Math.sin(stridePhase) * 0.032 : 0;
+      const breatheScale = isKneeling ? 0.72 : isMoving ? 1 : 1 + Math.sin(stridePhase) * 0.012;
 
-      bodyRoot.position.set(guard.x, guard.y + walkBobY, guard.z);
+      bodyRoot.position.set(guard.x, guard.y + walkBobY - (isKneeling ? 0.14 : 0), guard.z);
       bodyRoot.rotation.y = guard.yaw;
       bodyRoot.rotation.z = walkRollZ;
       bodyRoot.scale.set(1, breatheScale, 1);
 
+      rifle.visible = !guard.unarmed && !isKneeling;
       rifle.position.set(0.24, 1.04 + recoil * 0.04, 0.46 - recoil * 0.14);
       rifle.rotation.x = -recoil * 0.22;
 
@@ -718,35 +811,8 @@ export function createGuardVisual(guardId: string): GuardVisual {
         m.castShadow = clampedCut > 0.45;
       }
 
-      // Status marker (? / !)
-      if (guard.state === 'Alert') {
-        markerSprite.visible = true;
-        if (markers.exclaim && markerMat.map !== markers.exclaim) {
-          markerMat.map = markers.exclaim;
-          markerMat.needsUpdate = true;
-        }
-        markerMat.opacity = clampedCut;
-        const pulse = 1 + Math.sin(pulsePhase * 1.4) * 0.08;
-        markerSprite.scale.set(0.78 * pulse, 0.78 * pulse, 1);
-      } else if (
-        guard.state === 'Suspicious' ||
-        guard.state === 'Investigating' ||
-        guard.awareness >= 16
-      ) {
-        markerSprite.visible = true;
-        if (markers.question && markerMat.map !== markers.question) {
-          markerMat.map = markers.question;
-          markerMat.needsUpdate = true;
-        }
-        const visibilityFactor =
-          guard.state === 'Patrol'
-            ? Math.max(0, Math.min(1, (guard.awareness - 14) / 26))
-            : 1;
-        markerMat.opacity = visibilityFactor * clampedCut;
-        markerSprite.scale.set(0.68, 0.68, 1);
-      } else {
-        markerSprite.visible = false;
-      }
+      // Status marker (? / !) now renders crisply in screen-space via worldMarkersOverlay
+      markerSprite.visible = false;
 
       // Rebuild clipped vision cone fan in world space (clipped by cover and smoke clouds)
       const samples = computeVisionConeSamples(
@@ -797,12 +863,16 @@ export function createGuardVisual(guardId: string): GuardVisual {
       coneFracAttr.needsUpdate = true;
       edgePosAttr.needsUpdate = true;
 
+      coneOrigin.set(guard.x, guard.z);
+      coneForward.set(Math.sin(guard.yaw), Math.cos(guard.yaw));
+      coneMat.uniforms.uRange.value = guard.sightRange;
+      coneMat.uniforms.uHalfFov.value = guard.fovRad * 0.5;
       coneMat.uniforms.uFocus.value = focusBlend;
       coneMat.uniforms.uAlertBoost.value = alertBoost;
       coneMat.uniforms.uCutaway.value = clampedCut;
 
-      const normalEdgeOpacity = 0.08 + alertBoost * 0.44;
-      const focusEdgeOpacity = 0.88;
+      const normalEdgeOpacity = alertBoost * 0.34;
+      const focusEdgeOpacity = 0.72;
       edgeMat.opacity =
         (normalEdgeOpacity + (focusEdgeOpacity - normalEdgeOpacity) * focusBlend) *
         clampedCut;

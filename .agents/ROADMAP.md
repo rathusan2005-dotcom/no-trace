@@ -63,10 +63,12 @@
   - Continuous `horror_ambience.mp3` layered over stealth BGM, `footstep_snow_1..3.mp3` surface footsteps, `explosion_small.mp3` (trimmed from `182429__qubodup__explosion.flac`), and spatialized `firing_range_loop.mp3`
   - **Cold Block (`1 HP`, hunched posture, `0 EMP / 0 Smoke`, unarmed)** beside zipped-down body bag, Cells 1–3 dead former Ghosts (`SPECTER`, `WRAITH`, `PHANTOM`), Cell 4 dying Ghost with quiet **`[E] Mercy`** (no flash/alarm/Evidence), and Mess Hall **Wire Cutters** + **Lighter**
   - Split Primary Objectives (**Personnel Admin** `obj-erased` + **War Room** `obj-dockyard`), **3-way Inner Fence breach** (Wire Cutters · Firing Range masked propane tank · hard Main Gate), **Armory Checkpoint 1** (Signature `9MM` + First-Aid Kit in either order), **Weapons Lab** (`[5]` **Recon Drone** + `[6]` 3-round same-floor **Suppressed Sniper** + EMP/Smoke unlock crate), **Gatehouse Overpass**, and idling **Snowcat** extraction (`STATUS: UNLISTED`)
-- [ ] **v3.0.0 BETA 2 — Mission 4: *The Dockyard — Occupied* (Map Revisit & Rescue)**
-  - Transformed `dockyard.json` variant (OIS black containers, heavier amber floods, extra barbed wire, hardened tamper-alarm cameras, dead-man's-switch agents)
-  - Hostage/researcher rescue objective in locked 2F Office (escort or clear-to-extract) → south-gate escape
-- [ ] **v3.0.0 BETA 3 — Mission 5: *OIS Headquarters* ("Zero Trace" Finale)**
+- [x] **v3.0.0 BETA 2 — OIS Black-Site Overhaul, Synced M1–M4 Music & Explosive Drums**
+  - Saltgate Annex architectural rework (`314` props, Security Breezeway, Central Command Skybridge, 2-story War Room tower, live 14.2m Firing Range), unique synced M1–M4 BGM stems, shootable explosive fuel drums across all maps, crisp instanced snow footprints, and zero-alloc `navGrid` perf pass (`196/196` tests)
+- [x] **v3.0.0 BETA 3 — Mission 4: *The Dockyard — Occupied* (Map Revisit & Rescue)**
+  - Transformed `dockyard-occupied.json` (`bounds: -36..26 × -19..34`) with South/West outer perimeter extension (`guardBooth`, `barrierArm`, `oisSuv`, razor-wire fences), matte-black `OIS-04` containers, packed crimson watch post (`3` server racks), clinical `2F Detention Office`, `2` sweeping white LED searchlights, `4` explosive fuel drums, and `4` hardened tamper-alarm cameras
+  - `11` guards (`3` outer + `8` inner incl. `3` DMS officers w/ `18s` spoofable radio & **OIS Site Commander** w/ unpaused real-time `[E] Interrogate` yielding `2F` keycard), **Dr. Hassan** follow/hold/concealed escort AI + `2` static 2F survivors, `clearAllGuardsToExtract` gate, synced `m4_calm` ↔ `m4_tense` BGM, and `3` lore clues (`205/205` tests)
+- [ ] **v3.0.0 BETA 4 — Mission 5: *OIS Headquarters — Level 42* ("Zero Trace" Finale)**
   - New 2 AM glass-and-concrete corporate tower compound (fluorescent teals, amber desk lamps, crimson server rooms, tall rain windows)
   - Hardened layered security (biometric check-ins, hardened cameras, 3 patrol layers)
   - Unarmed Voss office finale (`[E] Takedown` or single silenced shot → silence → `EVIDENCE: 0.` / `CONTRACT: CLOSED.`)

@@ -25,8 +25,8 @@ function makeContext(): PropBuildContext {
 }
 
 describe('buildPropVisual', () => {
-  it('supports all 45 prop kinds (31 baseline + 14 Alpine Saltgate props)', () => {
-    expect(ALL_PROP_KINDS.length).toBe(45);
+  it('supports all 48 prop kinds (31 baseline + 14 Alpine Saltgate + 3 OIS Dockyard props)', () => {
+    expect(ALL_PROP_KINDS.length).toBe(48);
     const ctx = makeContext();
 
     for (const kind of ALL_PROP_KINDS) {
@@ -42,6 +42,7 @@ describe('buildPropVisual', () => {
         color: '#3a4a55',
         floor: 0,
         rotationY: 0.45,
+        stencilText: kind === 'container' ? 'OIS-04' : undefined,
       };
       const group = buildPropVisual(prop, ctx);
       expect(group).toBeInstanceOf(THREE.Group);
@@ -203,5 +204,35 @@ describe('buildPropVisual', () => {
     expect(genReg).toBe(1);
     expect(breakerReg).toBe(1);
     baseCtx.materials.dispose();
+  });
+
+  it('builds oisSuv and snowcat with soft ShaderMaterial headlight cones and stencil/label props cleanly', () => {
+    const ctx = makeContext();
+    for (const kind of ['oisSuv', 'snowcat'] as const) {
+      const g = buildPropVisual(
+        {
+          id: `veh-${kind}`,
+          kind,
+          x: 0,
+          z: 0,
+          width: 2.2,
+          height: 1.8,
+          depth: 4.5,
+          color: '#1b2229',
+          floor: 0,
+          stencilText: kind === 'oisSuv' ? 'OIS' : undefined,
+        },
+        ctx,
+      );
+      let shaderConeCount = 0;
+      g.traverse((o) => {
+        if (o instanceof THREE.Mesh && o.material instanceof THREE.ShaderMaterial) {
+          shaderConeCount += 1;
+          expect(o.castShadow).toBe(false);
+        }
+      });
+      expect(shaderConeCount).toBe(2);
+    }
+    ctx.materials.dispose();
   });
 });

@@ -53,6 +53,17 @@ export const CAMPAIGN_MISSIONS: readonly CampaignMissionDef[] = [
     loreTotal: 5,
     playable: true,
   },
+  {
+    number: '04',
+    id: 'dockyard-occupied',
+    name: 'The Dockyard — Occupied',
+    codename: 'THE TURN',
+    location: 'BERTH 04 · OIS DETENTION BLACK-SITE',
+    briefing:
+      'OIS turned Berth 04 into a fortified holding site for Dr. Hassan and the surviving researchers. Breach the outer checkpoint, interrogate the Site Commander, free Hassan, and clear the yard before extracting.',
+    loreTotal: 3,
+    playable: true,
+  },
 ];
 
 export interface MissionProgress {
@@ -221,6 +232,7 @@ export function resetCampaignProgress(
 }
 
 export function getDefaultSelectedMissionId(progress: CampaignProgress): string {
+  if (progress.missions['saltgate-annex']?.completed) return 'dockyard-occupied';
   if (progress.missions['smugglers-haven']?.completed) return 'saltgate-annex';
   return progress.missions.dockyard?.completed ? 'smugglers-haven' : 'dockyard';
 }

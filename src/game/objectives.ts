@@ -23,7 +23,9 @@ export const LOCKED_DOOR_HINT_RANGE = 2.15;
 export type InteractActionKind =
   | 'hideBody'
   | 'dropBody'
+  | 'interrogate'
   | 'takedown'
+  | 'spoofDms'
   | 'mercy'
   | 'pickupTool'
   | 'breachFence'
@@ -33,6 +35,7 @@ export type InteractActionKind =
   | 'pickupSuppressor'
   | 'pickupAmmo'
   | 'sabotageBreaker'
+  | 'toggleEscort'
   | 'dragBody'
   | 'readLore'
   | 'lockedDoorInfo';
@@ -42,6 +45,7 @@ export interface InteractPrompt {
   label: string;
   targetId: string;
   actionable: boolean;
+  holdKey?: boolean;
 }
 
 export interface KeyholderUnlockEvent {
@@ -100,8 +104,17 @@ export interface ObjectiveController {
     playerFloor: FloorLevel,
     isDisabled: (terminalId: string) => boolean,
   ): TerminalLinkDef | null;
-  checkExtraction(playerX: number, playerZ: number, playerFloor: FloorLevel): boolean;
-  getObjectiveBanner(): string;
+  checkExtraction(
+    playerX: number,
+    playerZ: number,
+    playerFloor: FloorLevel,
+    opts?: { aliveGuards?: number; escortReady?: boolean },
+  ): boolean;
+  getObjectiveBanner(opts?: {
+    aliveGuards?: number;
+    totalGuards?: number;
+    escortState?: string;
+  }): string;
   getSnapshot(): ObjectiveSnapshot;
   restoreSnapshot(snap: ObjectiveSnapshot): void;
   resolveInteractPrompt(ctx: {
@@ -119,6 +132,9 @@ export interface ObjectiveController {
     nearbySuppressor?: SuppressorPickupDef | null;
     interactableBreaker?: BreakerDef | null;
     nearbyLore?: LoreItemDef | null;
+    interrogateTarget?: GuardRuntime | null;
+    spoofDmsTarget?: { id: string; remainingSec: number } | null;
+    escortTarget?: { id: string; state: 'following' | 'holding' | 'spotted' } | null;
     isTerminalDisabled: (terminalId: string) => boolean;
   }): InteractPrompt | null;
 }
@@ -369,8 +385,12 @@ export function createObjectiveController(compound: CompoundData): ObjectiveCont
     findNearbyLockedDoor,
     findInteractableTerminal,
 
-    checkExtraction(playerX: number, playerZ: number, playerFloor: FloorLevel) {
+    checkExtraction(playerX: number, playerZ: number, playerFloor: FloorLevel, opts?: { aliveGuards?: number; escortReady?: boolean }) {
       if (!getAllObjectivesSecured() || extracted || !compound.extraction) return false;
+      if (compound.clearAllGuardsToExtract) {
+        if ((opts?.aliveGuards ?? 0) > 0) return false;
+        if (opts?.escortReady === false) return false;
+      }
       if (playerFloor !== 0) return false;
       const dist = Math.hypot(
         playerX - compound.extraction.x,
@@ -383,8 +403,22 @@ export function createObjectiveController(compound: CompoundData): ObjectiveCont
       return false;
     },
 
-    getObjectiveBanner() {
+    getObjectiveBanner(opts?: { aliveGuards?: number; totalGuards?: number; escortState?: string }) {
       if (extracted) return 'INFILTRATION COMPLETE';
+      if (compound.clearAllGuardsToExtract) {
+        const alive = opts?.aliveGuards ?? compound.guards.length;
+        const total = opts?.totalGuards ?? compound.guards.length;
+        if (!isOfficeUnlocked()) {
+          return `INTERROGATE COMMANDER · UNLOCK ${officeLabel} · HOSTILES ${alive}/${total}`;
+        }
+        if (!getAllObjectivesSecured()) {
+          return `FREE DR. HASSAN (${officeLabel}) · HOSTILES ${alive}/${total}`;
+        }
+        if (alive > 0) {
+          return `CLEAR HOSTILES (${alive} LEFT) · PROTECT DR. HASSAN`;
+        }
+        return `ESCORT DR. HASSAN TO ${extractionLabel}`;
+      }
       if (getAllObjectivesSecured()) return `EXTRACT AT ${extractionLabel}`;
       if (isMultiObjective) {
         const remaining = objectiveList.filter((o) => !securedObjectiveIds.has(o.id));
@@ -436,12 +470,32 @@ export function createObjectiveController(compound: CompoundData): ObjectiveCont
         };
       }
 
-      // 2. Silent Takedown (highest priority when not dragging)
+      // 2. Real-time Site Commander Interrogation (takes precedence over Takedown)
+      if (ctx.interrogateTarget) {
+        return {
+          kind: 'interrogate',
+          label: 'INTERROGATE COMMANDER',
+          targetId: ctx.interrogateTarget.id,
+          actionable: true,
+        };
+      }
+
+      // 2a. Silent Takedown (highest combat priority when not dragging)
       if (ctx.takedownTarget) {
         return {
           kind: 'takedown',
           label: 'SILENT TAKEDOWN',
           targetId: ctx.takedownTarget.id,
+          actionable: true,
+        };
+      }
+
+      // 2b. Urgent DMS radio spoof on neutralized officer
+      if (ctx.spoofDmsTarget) {
+        return {
+          kind: 'spoofDms',
+          label: `SPOOF DMS RADIO (${Math.ceil(ctx.spoofDmsTarget.remainingSec)}s)`,
+          targetId: ctx.spoofDmsTarget.id,
           actionable: true,
         };
       }
@@ -572,6 +626,20 @@ export function createObjectiveController(compound: CompoundData): ObjectiveCont
           label: `READ ${ctx.nearbyLore.label.toUpperCase()}`,
           targetId: ctx.nearbyLore.id,
           actionable: true,
+        };
+      }
+
+      // 6c. Dr. Hassan Hold-E toggle (lowest actionable priority so Tap-E never shadows world interactions)
+      if (ctx.escortTarget) {
+        return {
+          kind: 'toggleEscort',
+          label:
+            ctx.escortTarget.state === 'holding'
+              ? 'FOLLOW ME · DR. HASSAN'
+              : 'HOLD POSITION · DR. HASSAN',
+          targetId: ctx.escortTarget.id,
+          actionable: true,
+          holdKey: true,
         };
       }
 

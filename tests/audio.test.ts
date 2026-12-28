@@ -174,6 +174,7 @@ describe('audio', () => {
     expect(resolveMissionMusicBank('smugglers-haven')).toBe('m1_2');
     expect(resolveMissionMusicBank('saltgate-annex')).toBe('m3');
     expect(resolveMissionMusicBank('custom-snow', true)).toBe('m3');
+    expect(resolveMissionMusicBank('dockyard-occupied')).toBe('m4');
     expect(resolveMissionMusicBank('mission-4')).toBe('m4');
     expect(resolveMissionMusicBank('voss-compound')).toBe('m4');
     expect(resolveMissionMusicBank(undefined)).toBe('m1_2');

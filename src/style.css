@@ -199,7 +199,6 @@ canvas {
 
 .hud-dossier-switch {
   margin-top: 14px;
-  pointer-events: auto;
   cursor: pointer;
   font-family: inherit;
   font-size: 11px;
@@ -210,6 +209,14 @@ canvas {
   border: 1px solid rgba(108, 224, 240, 0.55);
   color: #9ceeff;
   transition: background 140ms ease, border-color 140ms ease;
+}
+
+.hud-extracted--visible .hud-dossier-switch {
+  pointer-events: auto;
+}
+
+.hud-extracted:not(.hud-extracted--visible) * {
+  pointer-events: none !important;
 }
 
 .hud-dossier-switch:hover {
@@ -446,12 +453,15 @@ canvas {
   background: rgba(8, 6, 9, 0.62);
   backdrop-filter: blur(3px);
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
   transition: opacity 200ms ease-out;
 }
 
 .hud-downed--visible {
   opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 
 .hud-downed-card {
@@ -770,12 +780,15 @@ button.hud-loadout-pill:hover {
   background: rgba(6, 12, 16, 0.66);
   backdrop-filter: blur(4px);
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
   transition: opacity 220ms ease-out;
 }
 
 .hud-extracted--visible {
   opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 
 .hud-extracted-card {
@@ -1942,7 +1955,8 @@ button.hud-loadout-pill:hover {
   pointer-events: none;
 }
 
-.hud-bottom-right--hidden button {
+.hud-bottom-right--hidden button,
+.hud-bottom-right--hidden button.hud-loadout-pill {
   pointer-events: none;
 }
 
@@ -2315,4 +2329,244 @@ button.hud-loadout-pill:hover {
 
 .settings-done-btn:hover {
   background: rgba(32, 96, 114, 0.95);
+}
+
+.hud-mission-pills {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.hud-mission-pill {
+  display: inline-block;
+  width: fit-content;
+  padding: 5px 10px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  background: rgba(11, 17, 24, 0.88);
+  border: 1px solid rgba(148, 179, 198, 0.28);
+  backdrop-filter: blur(4px);
+}
+
+.hud-mission-pill--dms {
+  border-color: rgba(255, 146, 46, 0.8);
+  color: #ffd08a;
+  background: rgba(38, 18, 6, 0.9);
+}
+
+.hud-mission-pill--escort {
+  border-color: rgba(78, 242, 184, 0.65);
+  color: #b5ffe3;
+  background: rgba(8, 28, 24, 0.88);
+}
+
+.hud-mission-pill--escort-alert {
+  border-color: rgba(255, 53, 64, 0.9);
+  color: #ff9ba0;
+  background: rgba(48, 10, 14, 0.92);
+}
+
+.hud-escort-hold-track {
+  margin-top: 3px;
+  height: 3px;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.hud-escort-hold-fill {
+  height: 100%;
+  width: 0%;
+  background: #4ef2b8;
+  transition: width 40ms linear;
+}
+
+/* Crisp native-resolution screen-space world markers (unaffected by Retro pixelation) */
+.world-markers-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+  z-index: 8;
+}
+
+.world-marker-item {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  will-change: transform, opacity;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.world-marker-badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-weight: 800;
+  font-size: 13px;
+  line-height: 1;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.72);
+  border: 2px solid transparent;
+}
+
+.world-marker-badge--question {
+  background: rgba(18, 22, 28, 0.94);
+  border-color: #ffaa33;
+  color: #ffd27a;
+}
+
+.world-marker-badge--exclaim {
+  background: rgba(46, 10, 14, 0.96);
+  border-color: #ff3540;
+  color: #ff7a82;
+}
+
+.world-marker-badge--key {
+  background: rgba(34, 24, 8, 0.96);
+  border-color: #ffbe44;
+  color: #ffe08a;
+}
+
+.world-marker-badge--camera {
+  background: rgba(32, 12, 18, 0.95);
+  border-color: #ff575f;
+  color: #ff9aa0;
+}
+
+.world-marker-badge--radio {
+  background: rgba(10, 30, 24, 0.95);
+  border-color: #47d996;
+  color: #9ef5cb;
+}
+
+.world-marker-badge--dms {
+  width: auto;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  background: rgba(38, 18, 6, 0.95);
+  border-color: #ff922e;
+  color: #ffd08a;
+}
+
+.world-marker-badge--commander {
+  background: rgba(44, 12, 16, 0.96);
+  border-color: #ffbe44;
+  color: #ffe08a;
+}
+
+.world-marker-badge svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+
+.world-marker-pill {
+  padding: 2px 7px;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  border: 1px solid;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.72);
+}
+
+.world-marker-pill--follow {
+  background: rgba(8, 28, 24, 0.92);
+  border-color: #4ef2b8;
+  color: #b5ffe3;
+}
+
+.world-marker-pill--hold {
+  background: rgba(10, 22, 30, 0.92);
+  border-color: #5ec2d4;
+  color: #b8ecff;
+}
+
+.world-marker-pill--exposed {
+  background: rgba(36, 22, 8, 0.94);
+  border-color: #ffaa33;
+  color: #ffd98a;
+}
+
+.world-marker-pill--spotted {
+  background: rgba(48, 8, 12, 0.96);
+  border-color: #ff3540;
+  color: #ff9ba0;
+}
+
+.deploy-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: rgba(4, 7, 12, 0.97);
+  color: #dbe8f2;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  transition: opacity 220ms ease;
+  pointer-events: auto;
+}
+
+.deploy-veil--hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.deploy-veil-kicker {
+  font-size: 11px;
+  letter-spacing: 0.24em;
+  color: #5ec2d4;
+}
+
+.deploy-veil-title {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #edf5fc;
+}
+
+.deploy-veil-bar {
+  width: 210px;
+  height: 2px;
+  margin-top: 8px;
+  background: rgba(94, 194, 212, 0.18);
+  overflow: hidden;
+  position: relative;
+}
+
+.deploy-veil-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, #5ec2d4, transparent);
+  animation: deployVeilSweep 0.9s linear infinite;
+}
+
+@keyframes deployVeilSweep {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(240%);
+  }
 }

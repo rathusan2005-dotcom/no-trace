@@ -172,7 +172,7 @@ export function createLoadoutController(
     hasPendingSuppressor = false;
     hasWireCutters = false;
     hasLighter = false;
-    hasReconDrone = false;
+    hasReconDrone = Boolean(!startsUnarmed && compound.loadout?.hasReconDrone);
     hasSniper = false;
     sniperAmmo = 0;
 

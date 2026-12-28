@@ -165,7 +165,10 @@ export type PropKind =
   | 'barbedWireFence'
   | 'weaponRack'
   | 'medKit'
-  | 'tempDisplay';
+  | 'tempDisplay'
+  | 'guardBooth'
+  | 'barrierArm'
+  | 'oisSuv';
 
 export interface PropDef {
   id: string;
@@ -187,6 +190,7 @@ export interface PropDef {
   accentColor?: string;
   noiseMaskRadius?: number;
   explosive?: boolean;
+  stencilText?: string;
 }
 
 export interface LightDef {
@@ -240,6 +244,9 @@ export interface GuardSpawnDef {
   unarmed?: boolean;
   dropsWeapon?: boolean;
   firingRangeTarget?: { x: number; z: number };
+  dmsOfficer?: boolean;
+  dmsTimeoutSec?: number;
+  commander?: boolean;
 }
 
 export interface CameraDef {
@@ -255,6 +262,7 @@ export interface CameraDef {
   sweepSpeedDeg?: number;
   terminalId?: string;
   buildingId?: string;
+  hardened?: boolean;
 }
 
 export interface LockedDoorDef {
@@ -332,7 +340,9 @@ export type VoiceId =
   | 'voss_cold'
   | 'voss_distorted'
   | 'guard_nervous'
-  | 'guard_whisper';
+  | 'guard_whisper'
+  | 'commander_shaky'
+  | 'hassan';
 
 export type LoreKind =
   | 'manifest'
@@ -474,6 +484,25 @@ export interface CheckpointDef {
   yaw: number;
 }
 
+export interface EscortNpcDef {
+  id: string;
+  name: string;
+  x: number;
+  z: number;
+  floor: FloorLevel;
+  doorId?: string;
+  buildingId?: string;
+}
+
+export interface StaticSurvivorDef {
+  id: string;
+  x: number;
+  z: number;
+  floor: FloorLevel;
+  yaw?: number;
+  buildingId?: string;
+}
+
 export interface CompoundData {
   id: string;
   name: string;
@@ -508,6 +537,7 @@ export interface CompoundData {
     startsUnarmed?: boolean;
     silencedAmmo?: number;
     loudAmmo?: number;
+    hasReconDrone?: boolean;
   };
   ammoBoxes?: AmmoBoxDef[];
   suppressorPickups?: SuppressorPickupDef[];
@@ -517,6 +547,9 @@ export interface CompoundData {
   searchlights?: SearchlightDef[];
   mercyNpc?: MercyNpcDef;
   checkpoint?: CheckpointDef;
+  clearAllGuardsToExtract?: boolean;
+  escortNpc?: EscortNpcDef;
+  staticSurvivors?: StaticSurvivorDef[];
   extractionSummaryOverride?: {
     statusLabel: string;
   };

@@ -29,6 +29,7 @@ describe('campaign progress persistence', () => {
       'dockyard',
       'smugglers-haven',
       'saltgate-annex',
+      'dockyard-occupied',
     ]);
 
     const initial = loadCampaignProgress(store);
@@ -72,6 +73,18 @@ describe('campaign progress persistence', () => {
     const m3 = CAMPAIGN_MISSIONS.find((m) => m.id === 'saltgate-annex')!;
     expect(m3.playable).toBe(true);
     expect(m3.loreTotal).toBe(5);
+
+    recordMissionCompletion(
+      'saltgate-annex',
+      { rating: 'UNSEEN', elapsedSeconds: 300 },
+      [],
+      store,
+    );
+    p = loadCampaignProgress(store);
+    expect(getDefaultSelectedMissionId(p)).toBe('dockyard-occupied');
+    const m4 = CAMPAIGN_MISSIONS.find((m) => m.id === 'dockyard-occupied')!;
+    expect(m4.playable).toBe(true);
+    expect(m4.loreTotal).toBe(3);
 
     resetCampaignProgress(store);
     const cleared = loadCampaignProgress(store);

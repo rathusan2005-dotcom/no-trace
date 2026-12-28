@@ -33,8 +33,10 @@ const COLOR_LOOPED = new THREE.Color(0x4ef2ff);
 const CAM_CONE_VERT = /* glsl */ `
   attribute float aDistFrac;
   varying float vFrac;
+  varying vec2 vWorldXZ;
   void main() {
     vFrac = aDistFrac;
+    vWorldXZ = position.xz;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
@@ -44,14 +46,32 @@ const CAM_CONE_FRAG = /* glsl */ `
   uniform float uFocus;
   uniform float uAlertBoost;
   uniform float uCutaway;
+  uniform vec2 uOrigin;
+  uniform vec2 uForward;
+  uniform float uRange;
+  uniform float uHalfFov;
   varying float vFrac;
+  varying vec2 vWorldXZ;
   void main() {
-    float radialFade = pow(clamp(1.0 - vFrac, 0.0, 1.0), 1.65);
-    float normalPeak = mix(0.11, 0.38, uAlertBoost);
-    float normalAlpha = normalPeak * (0.08 + 0.92 * radialFade);
-    float focusAlpha = mix(0.56, 0.44, vFrac * 0.4);
+    vec2 rel = vWorldXZ - uOrigin;
+    float dist = length(rel);
+    float rFrac = clamp(max(vFrac, dist / max(0.001, uRange)), 0.0, 1.0);
+    vec2 dir = dist > 0.001 ? rel / dist : uForward;
+    float cosAng = clamp(dot(dir, uForward), -1.0, 1.0);
+    float angFrac = clamp(acos(cosAng) / max(0.001, uHalfFov), 0.0, 1.0);
+
+    float coreGlow = exp(-rFrac * 2.4) * 0.45 + pow(1.0 - rFrac, 1.45) * 0.72;
+    float outerFade = smoothstep(1.0, 0.70, rFrac);
+    float normalSide = 1.0 - smoothstep(0.56, 1.0, angFrac);
+    float focusSide = 1.0 - smoothstep(0.84, 1.0, angFrac);
+    float sideSoft = mix(normalSide, focusSide, uFocus);
+
+    float normalPeak = mix(0.16, 0.44, uAlertBoost);
+    float normalAlpha = normalPeak * coreGlow * outerFade * sideSoft;
+    float focusAlpha = mix(0.52, 0.34, rFrac * 0.55) * outerFade * sideSoft;
+    vec3 col = uColor * (1.0 + 0.36 * exp(-rFrac * 2.9) * sideSoft);
     float alpha = mix(normalAlpha, focusAlpha, uFocus) * uCutaway;
-    gl_FragColor = vec4(uColor, alpha);
+    gl_FragColor = vec4(col, alpha);
   }
 `;
 
@@ -150,6 +170,25 @@ export function createCameraVisual(camDef: CameraRuntime): CameraVisual {
   led.position.set(0, -0.04, 0.46);
   headPivot.add(led);
 
+  if (camDef.hardened) {
+    const collarMat = new THREE.MeshStandardMaterial({
+      color: 0xb82430,
+      roughness: 0.4,
+      metalness: 0.55,
+      emissive: 0x4a0b10,
+      emissiveIntensity: 0.85,
+    });
+    const collar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.25, 0.14), collarMat);
+    collar.position.set(0, -0.04, 0.36);
+    headPivot.add(collar);
+    const led2 = new THREE.Mesh(
+      new THREE.BoxGeometry(0.06, 0.05, 0.06),
+      new THREE.MeshBasicMaterial({ color: 0xff3540 }),
+    );
+    led2.position.set(0.09, 0.05, 0.45);
+    headPivot.add(led2);
+  }
+
   // Sparking broken-camera visual (6 glowing jittering shards + rising smoke puffs)
   const sparkGroup = new THREE.Group();
   sparkGroup.visible = false;
@@ -231,12 +270,18 @@ export function createCameraVisual(camDef: CameraRuntime): CameraVisual {
   coneGeo.setIndex(coneIndices);
 
   const coneColor = COLOR_ACTIVE.clone();
+  const coneOrigin = new THREE.Vector2();
+  const coneForward = new THREE.Vector2(0, 1);
   const coneMat = new THREE.ShaderMaterial({
     uniforms: {
       uColor: { value: coneColor },
       uFocus: { value: 0 },
       uAlertBoost: { value: 0 },
       uCutaway: { value: 1 },
+      uOrigin: { value: coneOrigin },
+      uForward: { value: coneForward },
+      uRange: { value: 10 },
+      uHalfFov: { value: 0.6 },
     },
     vertexShader: CAM_CONE_VERT,
     fragmentShader: CAM_CONE_FRAG,
@@ -425,6 +470,10 @@ export function createCameraVisual(camDef: CameraRuntime): CameraVisual {
       coneFracAttr.needsUpdate = true;
       edgePosAttr.needsUpdate = true;
 
+      coneOrigin.set(cam.x, cam.z);
+      coneForward.set(Math.sin(cam.currentYaw), Math.cos(cam.currentYaw));
+      coneMat.uniforms.uRange.value = cam.range;
+      coneMat.uniforms.uHalfFov.value = cam.fovRad * 0.5;
       coneMat.uniforms.uFocus.value = focusBlend;
       coneMat.uniforms.uAlertBoost.value = alertBoost;
       coneMat.uniforms.uCutaway.value = isLooped
@@ -432,9 +481,9 @@ export function createCameraVisual(camDef: CameraRuntime): CameraVisual {
         : clampedCut;
 
       const normalEdge = isLooped
-        ? 0.38
-        : 0.14 + alertBoost * 0.48;
-      edgeMat.opacity = (normalEdge + (0.85 - normalEdge) * focusBlend) * clampedCut;
+        ? 0.32
+        : alertBoost * 0.36;
+      edgeMat.opacity = (normalEdge + (0.72 - normalEdge) * focusBlend) * clampedCut;
     },
 
     dispose() {
@@ -462,7 +511,9 @@ export function createCameraVisual(camDef: CameraRuntime): CameraVisual {
 export function createGlobalAlarmBeacons(compound: CompoundData): GlobalAlarmBeaconsVisual {
   const root = new THREE.Group();
   root.name = 'global-alarm-beacons';
-  root.visible = false;
+  // Keep root & PointLights permanently visible so triggering Global Alarm never changes
+  // NUM_POINT_LIGHTS or forces a synchronous shader recompile across the entire scene.
+  root.visible = true;
 
   const anchorPositions: [number, number, number][] = [
     [-12.2, 5.2, 2.8],
@@ -501,6 +552,7 @@ export function createGlobalAlarmBeacons(compound: CompoundData): GlobalAlarmBea
 
   interface BeaconUnit {
     pivot: THREE.Group;
+    visuals: THREE.Group;
     light: THREE.PointLight;
     phaseOffset: number;
   }
@@ -511,21 +563,25 @@ export function createGlobalAlarmBeacons(compound: CompoundData): GlobalAlarmBea
     const pivot = new THREE.Group();
     pivot.position.set(x, y, z);
 
+    const visuals = new THREE.Group();
+    visuals.visible = false;
+
     const bulb = new THREE.Mesh(bulbGeo, bulbMat);
-    pivot.add(bulb);
+    visuals.add(bulb);
 
     const beamA = new THREE.Mesh(beamGeo, beamMat);
     beamA.rotation.x = 0.32;
     const beamB = new THREE.Mesh(beamGeo, beamMat);
     beamB.rotation.y = Math.PI;
     beamB.rotation.x = 0.32;
-    pivot.add(beamA, beamB);
+    visuals.add(beamA, beamB);
 
     const light = new THREE.PointLight(0xff202c, 0, 26, 1.5);
-    pivot.add(light);
+    light.visible = true;
+    pivot.add(visuals, light);
 
     root.add(pivot);
-    units.push({ pivot, light, phaseOffset: i * 1.4 });
+    units.push({ pivot, visuals, light, phaseOffset: i * 1.4 });
   }
 
   let blend = 0;
@@ -540,11 +596,13 @@ export function createGlobalAlarmBeacons(compound: CompoundData): GlobalAlarmBea
       blend += (target - blend) * (1 - Math.exp(-5 * safeDt));
       if (blend < 0.01 && !active) {
         blend = 0;
-        root.visible = false;
+        for (const u of units) {
+          u.visuals.visible = false;
+          u.light.intensity = 0;
+        }
         return;
       }
 
-      root.visible = true;
       angle += safeDt * 2.85;
       const pulse = 0.72 + 0.28 * Math.sin(angle * 2.1);
 
@@ -552,6 +610,7 @@ export function createGlobalAlarmBeacons(compound: CompoundData): GlobalAlarmBea
       bulbMat.opacity = 0.92 * blend;
 
       for (const u of units) {
+        u.visuals.visible = true;
         u.pivot.rotation.y = angle + u.phaseOffset;
         u.light.intensity = 62 * blend * pulse;
       }

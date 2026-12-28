@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { CutawayLayer, PropDef, PropKind } from '../types/compound';
-import type { MaterialRegistry } from './materials';
+import { PBR_EXTRA_ASSETS, type MaterialRegistry } from './materials';
 
 export function isExplosiveDrumProp(
   p: Pick<PropDef, 'kind' | 'color' | 'explosive'>,
@@ -64,7 +64,237 @@ export const ALL_PROP_KINDS: readonly PropKind[] = [
   'weaponRack',
   'medKit',
   'tempDisplay',
+  'guardBooth',
+  'barrierArm',
+  'oisSuv',
 ] as const;
+
+const stencilTextureCache = new Map<string, THREE.CanvasTexture>();
+let cachedBayHazardTexture: THREE.CanvasTexture | null = null;
+let cachedBayHeaderTexture: THREE.CanvasTexture | null = null;
+let cachedCrateLabelTexture: THREE.CanvasTexture | null = null;
+
+const STENCIL_SUBLINES: Record<string, string> = {
+  'OIS-04': 'SECTOR 04 // RESTRICTED CARGO',
+  SECURE: 'CLASS-A CONTAINMENT',
+  'BERTH 04': 'HARBOR OPS // NO ACCESS',
+  OIS: 'INTERNAL SECURITY',
+};
+
+function getStencilDecalTexture(text: string): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const cached = stencilTextureCache.get(text);
+  if (cached) return cached;
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 160;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, 512, 160);
+    // Crisp corner tactical brackets
+    ctx.strokeStyle = 'rgba(236, 246, 255, 0.86)';
+    ctx.lineWidth = 4;
+    const b = 18;
+    const m = 12;
+    ctx.beginPath();
+    ctx.moveTo(m, m + b); ctx.lineTo(m, m); ctx.lineTo(m + b, m);
+    ctx.moveTo(512 - m - b, m); ctx.lineTo(512 - m, m); ctx.lineTo(512 - m, m + b);
+    ctx.moveTo(m, 160 - m - b); ctx.lineTo(m, 160 - m); ctx.lineTo(m + b, 160 - m);
+    ctx.moveTo(512 - m - b, 160 - m); ctx.lineTo(512 - m, 160 - m); ctx.lineTo(512 - m, 160 - m - b);
+    ctx.stroke();
+
+    // Bold stenciled title
+    ctx.fillStyle = 'rgba(244, 250, 255, 0.96)';
+    ctx.font = 'bold 84px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 256, 70);
+
+    // Narrow horizontal stencil-bridge cut through letters for industrial realism
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillRect(42, 67, 428, 5);
+    ctx.globalCompositeOperation = 'source-over';
+
+    // Divider bar & micro-code subline
+    ctx.fillStyle = 'rgba(232, 244, 252, 0.78)';
+    ctx.fillRect(58, 114, 396, 3);
+    ctx.font = 'bold 18px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillStyle = 'rgba(224, 238, 248, 0.84)';
+    ctx.fillText(STENCIL_SUBLINES[text] ?? 'RESTRICTED // OIS LOGISTICS', 256, 136);
+
+    // Subtle weathered paint distress flecks
+    ctx.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 48; i++) {
+      const fx = ((i * 73 + text.length * 19) % 440) + 36;
+      const fy = ((i * 41 + text.length * 37) % 120) + 20;
+      ctx.fillRect(fx, fy, 3 + (i % 4), 2);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  stencilTextureCache.set(text, tex);
+  return tex;
+}
+
+function getBayShutterHazardTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  if (cachedBayHazardTexture) return cachedBayHazardTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#12161b';
+    ctx.fillRect(0, 0, 512, 64);
+    ctx.fillStyle = '#e3a528';
+    for (let i = -64; i < 576; i += 44) {
+      ctx.beginPath();
+      ctx.moveTo(i, 64);
+      ctx.lineTo(i + 22, 64);
+      ctx.lineTo(i + 54, 0);
+      ctx.lineTo(i + 32, 0);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // Crisp top safety border line
+    ctx.fillStyle = '#f2c44c';
+    ctx.fillRect(0, 0, 512, 5);
+    ctx.fillStyle = 'rgba(12, 16, 20, 0.32)';
+    for (let i = 0; i < 60; i++) {
+      ctx.fillRect((i * 37) % 512, (i * 19) % 64, 5, 3);
+    }
+  }
+  cachedBayHazardTexture = new THREE.CanvasTexture(canvas);
+  cachedBayHazardTexture.colorSpace = THREE.SRGBColorSpace;
+  cachedBayHazardTexture.wrapS = THREE.RepeatWrapping;
+  cachedBayHazardTexture.anisotropy = 4;
+  return cachedBayHazardTexture;
+}
+
+function getBayHeaderStencilTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  if (cachedBayHeaderTexture) return cachedBayHeaderTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, 512, 96);
+    ctx.fillStyle = 'rgba(14, 19, 25, 0.72)';
+    ctx.fillRect(36, 12, 440, 72);
+    ctx.strokeStyle = 'rgba(240, 192, 64, 0.9)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(36, 12, 440, 72);
+    ctx.fillStyle = 'rgba(244, 249, 255, 0.95)';
+    ctx.font = 'bold 40px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('BAY 04 // KEEP CLEAR', 256, 50);
+  }
+  cachedBayHeaderTexture = new THREE.CanvasTexture(canvas);
+  cachedBayHeaderTexture.colorSpace = THREE.SRGBColorSpace;
+  cachedBayHeaderTexture.anisotropy = 4;
+  return cachedBayHeaderTexture;
+}
+
+function getCrateLabelTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  if (cachedCrateLabelTexture) return cachedCrateLabelTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, 256, 256);
+    // Semi-translucent amber packing tape strips across center seam
+    ctx.fillStyle = 'rgba(198, 152, 86, 0.72)';
+    ctx.fillRect(0, 110, 256, 36);
+    ctx.fillRect(112, 0, 32, 256);
+    ctx.strokeStyle = 'rgba(128, 92, 42, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(0, 110, 256, 36);
+
+    // Off-white shipping manifest label
+    ctx.fillStyle = 'rgba(232, 236, 240, 0.92)';
+    ctx.fillRect(28, 22, 132, 78);
+    ctx.strokeStyle = '#182026';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(28, 22, 132, 78);
+
+    // Label header & handling text
+    ctx.fillStyle = '#14191e';
+    ctx.font = 'bold 14px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillText('OIS CARGO', 38, 42);
+    ctx.font = 'bold 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillText('FRAGILE // SEC-4', 38, 56);
+
+    // Crisp barcode bars
+    for (let x = 38; x < 148; x += 6) {
+      const bw = x % 12 === 0 ? 4 : 2;
+      ctx.fillRect(x, 64, bw, 28);
+    }
+
+    // Dual up-arrows stencil in lower corner
+    ctx.fillStyle = 'rgba(236, 244, 248, 0.8)';
+    for (const ax of [190, 218]) {
+      ctx.beginPath();
+      ctx.moveTo(ax, 178);
+      ctx.lineTo(ax - 9, 194);
+      ctx.lineTo(ax - 3, 194);
+      ctx.lineTo(ax - 3, 214);
+      ctx.lineTo(ax + 3, 214);
+      ctx.lineTo(ax + 3, 194);
+      ctx.lineTo(ax + 9, 194);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillRect(178, 220, 52, 4);
+  }
+  cachedCrateLabelTexture = new THREE.CanvasTexture(canvas);
+  cachedCrateLabelTexture.colorSpace = THREE.SRGBColorSpace;
+  cachedCrateLabelTexture.anisotropy = 4;
+  return cachedCrateLabelTexture;
+}
+
+function createSoftHeadlightConeMaterial(colorHex: number, opacity = 0.12): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color(colorHex) },
+      uOpacity: { value: opacity },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
+      void main() {
+        vUv = uv;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vNormalView = normalize(normalMatrix * normal);
+        vViewDir = normalize(-mvPos.xyz);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
+      void main() {
+        float vert = smoothstep(0.0, 0.48, vUv.y) * smoothstep(1.0, 0.88, vUv.y);
+        float edge = pow(abs(dot(normalize(vNormalView), normalize(vViewDir))), 1.7);
+        float alpha = vert * edge * uOpacity;
+        gl_FragColor = vec4(uColor, alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+}
 
 export interface PropBuildContext {
   materials: MaterialRegistry;
@@ -206,6 +436,58 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
         );
         stripe.position.y = y0 + singleH * 0.62;
         reg(stripe, bandMat, 0, 1, false, false);
+
+        if (p.stencilText) {
+          const stencilTex = getStencilDecalTexture(p.stencilText);
+          if (stencilTex) {
+            const decalMat = new THREE.MeshBasicMaterial({
+              map: stencilTex,
+              color: new THREE.Color(0xf0f7ff).multiplyScalar(1.18),
+              transparent: true,
+              depthWrite: false,
+              polygonOffset: true,
+              polygonOffsetFactor: -2,
+              polygonOffsetUnits: -2,
+            });
+            const span = longAlongX ? p.width : p.depth;
+            const decalW = Math.min(span * 0.72, 4.6);
+            const decalH = decalW * 0.3;
+            const decalGeo = new THREE.PlaneGeometry(decalW, decalH);
+            if (longAlongX) {
+              const front = new THREE.Mesh(decalGeo, decalMat);
+              front.position.set(0, y0 + singleH * 0.48, p.depth / 2 + 0.03);
+              const back = new THREE.Mesh(decalGeo, decalMat);
+              back.position.set(0, y0 + singleH * 0.48, -p.depth / 2 - 0.03);
+              back.rotation.y = Math.PI;
+              group.add(front, back);
+            } else {
+              const east = new THREE.Mesh(decalGeo, decalMat);
+              east.position.set(p.width / 2 + 0.03, y0 + singleH * 0.48, 0);
+              east.rotation.y = Math.PI / 2;
+              const west = new THREE.Mesh(decalGeo, decalMat);
+              west.position.set(-p.width / 2 - 0.03, y0 + singleH * 0.48, 0);
+              west.rotation.y = -Math.PI / 2;
+              group.add(east, west);
+            }
+
+            // Crisp roof-top stencil for top-down orthographic readability
+            if (i === stacks - 1) {
+              const topW = Math.min(span * 0.66, 4.2);
+              const topH = Math.min((longAlongX ? p.depth : p.width) * 0.68, topW * 0.36);
+              const topDecal = new THREE.Mesh(
+                new THREE.PlaneGeometry(topW, topH),
+                decalMat,
+              );
+              topDecal.rotation.x = -Math.PI / 2;
+              if (!longAlongX) {
+                topDecal.rotation.z = Math.PI / 2;
+              }
+              topDecal.position.set(0, y0 + singleH - 0.01, 0);
+              topDecal.castShadow = false;
+              group.add(topDecal);
+            }
+          }
+        }
       }
       break;
     }
@@ -642,6 +924,35 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
       strapB.position.y = p.height / 2;
       reg(strapA, strapMat, 0, 1, false, false);
       reg(strapB, strapMat, 0, 1, false, false);
+
+      // Procedural packing tape & shipping manifest label decals
+      const crateLabelTex = getCrateLabelTexture();
+      if (crateLabelTex) {
+        const labelMat = new THREE.MeshStandardMaterial({
+          map: crateLabelTex,
+          roughness: 0.72,
+          metalness: 0.04,
+          transparent: true,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+        });
+        const topLabel = new THREE.Mesh(
+          new THREE.PlaneGeometry(p.width * 0.92, p.depth * 0.92),
+          labelMat,
+        );
+        topLabel.rotation.x = -Math.PI / 2;
+        topLabel.position.set(0, p.height + 0.012, 0);
+        reg(topLabel, labelMat, 0, 1, false, true);
+
+        const frontLabel = new THREE.Mesh(
+          new THREE.PlaneGeometry(Math.min(p.width * 0.85, 1.05), Math.min(p.height * 0.82, 0.9)),
+          labelMat,
+        );
+        frontLabel.position.set(0, p.height * 0.52, p.depth / 2 + 0.016);
+        reg(frontLabel, labelMat, 0, 1, false, false);
+      }
       break;
     }
 
@@ -1028,6 +1339,47 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
         track.position.set(sx * (p.width / 2 + 0.02), p.height / 2, 0);
         reg(track, trackMat, 0.65, 1, false, false);
       }
+
+      // Procedural diagonal hazard stripe rail along lower lip & header stencil
+      const hazTex = getBayShutterHazardTexture();
+      if (hazTex) {
+        const hazMat = new THREE.MeshStandardMaterial({
+          map: hazTex,
+          roughness: 0.62,
+          metalness: 0.15,
+          transparent: true,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+        });
+        const stripeH = Math.min(0.28, p.height * 0.34);
+        const stripeGeo = new THREE.PlaneGeometry(p.width * 0.96, stripeH);
+        const hazFront = new THREE.Mesh(stripeGeo, hazMat);
+        hazFront.position.set(0, stripeH * 0.52, p.depth / 2 + 0.02);
+        const hazBack = new THREE.Mesh(stripeGeo, hazMat);
+        hazBack.position.set(0, stripeH * 0.52, -p.depth / 2 - 0.02);
+        hazBack.rotation.y = Math.PI;
+        reg(hazFront, hazMat, 0, 1, false, false);
+        reg(hazBack, hazMat, 0, 1, false, false);
+      }
+      const headerTex = getBayHeaderStencilTexture();
+      if (headerTex && p.height >= 0.65) {
+        const headerMat = new THREE.MeshBasicMaterial({
+          map: headerTex,
+          color: new THREE.Color(0xf2f7fc).multiplyScalar(1.08),
+          transparent: true,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+        });
+        const headerW = Math.min(p.width * 0.78, 2.8);
+        const headerH = Math.min(p.height * 0.44, headerW * 0.19);
+        const headerFront = new THREE.Mesh(new THREE.PlaneGeometry(headerW, headerH), headerMat);
+        headerFront.position.set(0, p.height * 0.74, p.depth / 2 + 0.025);
+        reg(headerFront, headerMat, 0, 1, false, false);
+      }
       break;
     }
 
@@ -1268,12 +1620,16 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
     case 'oilStain': {
       const stainMat = new THREE.MeshStandardMaterial({
         color: p.color ?? '#0b1016',
-        roughness: 0.18,
-        metalness: 0.38,
+        roughness: 0.16,
+        metalness: 0.42,
         transparent: true,
-        opacity: 0.68,
+        opacity: 0.7,
         depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
       });
+      ctx.materials.applyPbrSet(stainMat, PBR_EXTRA_ASSETS.leak19, 1, 1, 0.5, false);
       const blobs: [number, number, number, number][] = [
         [0, 0, 0.48, 0.42],
         [0.24, -0.14, 0.3, 0.26],
@@ -1614,16 +1970,9 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
       cab.position.set(0, p.height * 0.82, p.depth * 0.12);
       reg(cab, glassMat, 0.75);
 
-      // Lightweight idling white headlights (emissive lenses + additive beam cones; zero global SpotLight cost)
-      const lensMat = new THREE.MeshBasicMaterial({ color: 0xf4f9ff });
-      const beamMat = new THREE.MeshBasicMaterial({
-        color: 0xe6f3ff,
-        transparent: true,
-        opacity: 0.14,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-      });
+      // Lightweight idling white headlights (emissive lenses + soft fresnel gradient cones; zero global SpotLight cost)
+      const lensMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xf4f9ff).multiplyScalar(1.4) });
+      const beamMat = createSoftHeadlightConeMaterial(0xe6f3ff, 0.16);
       for (const sx of [-0.62, 0.62]) {
         const lens = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.08), lensMat);
         lens.position.set(sx, p.height * 0.5, p.depth * 0.45);
@@ -1805,6 +2154,185 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
       );
       screen.position.y = p.height * 0.5;
       group.add(screen);
+      break;
+    }
+
+    case 'guardBooth': {
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0x3b4752, roughness: 0.85, metalness: 0.12 });
+      const base = new THREE.Mesh(new THREE.BoxGeometry(p.width, 0.24, p.depth), baseMat);
+      base.position.y = 0.12;
+      reg(base, baseMat, 0.85);
+
+      const frameMat = new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.62, metalness: 0.42 });
+      const lowerWall = new THREE.Mesh(new THREE.BoxGeometry(p.width * 0.94, 0.96, p.depth * 0.94), frameMat);
+      lowerWall.position.y = 0.72;
+      reg(lowerWall, frameMat, 0.88);
+
+      const glassMat = new THREE.MeshStandardMaterial({
+        color: 0x305868,
+        emissive: 0xffb357,
+        emissiveIntensity: 0.35,
+        roughness: 0.22,
+        metalness: 0.72,
+      });
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(p.width * 0.88, 0.92, p.depth * 0.88), glassMat);
+      glass.position.y = 1.66;
+      reg(glass, glassMat, 0.78, 1, false, false);
+
+      const roofMat = new THREE.MeshStandardMaterial({ color: 0x1e2830, roughness: 0.7, metalness: 0.35 });
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(p.width + 0.36, 0.22, p.depth + 0.36), roofMat);
+      roof.position.y = p.height - 0.11;
+      reg(roof, roofMat, 0.92);
+
+      const beaconMat = new THREE.MeshBasicMaterial({ color: p.accentColor ?? 0xff3b30 });
+      const beacon = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.22), beaconMat);
+      beacon.position.y = p.height + 0.08;
+      group.add(beacon);
+      break;
+    }
+
+    case 'barrierArm': {
+      const pedMat = new THREE.MeshStandardMaterial({ color: 0xd99b26, roughness: 0.55, metalness: 0.35 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x161d24, roughness: 0.68, metalness: 0.45 });
+      const longAlongX = p.width >= p.depth;
+      const ped = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.08, 0.46), pedMat);
+      ped.position.set(longAlongX ? -p.width * 0.44 : 0, 0.54, longAlongX ? 0 : -p.depth * 0.44);
+      reg(ped, pedMat, 0.88, 1, false, true);
+
+      const armSpan = longAlongX ? p.width : p.depth;
+      const armSegments = Math.max(4, Math.round(armSpan / 0.7));
+      const segLen = armSpan / armSegments;
+      for (let i = 0; i < armSegments; i++) {
+        const segMat = i % 2 === 0 ? pedMat : darkMat;
+        const offset = -armSpan * 0.5 + segLen * (i + 0.5);
+        const seg = new THREE.Mesh(
+          new THREE.BoxGeometry(
+            longAlongX ? segLen - 0.02 : 0.14,
+            0.16,
+            longAlongX ? 0.14 : segLen - 0.02,
+          ),
+          segMat,
+        );
+        seg.position.set(longAlongX ? offset : 0, 0.96, longAlongX ? 0 : offset);
+        reg(seg, segMat, 0, 1, false, false);
+      }
+      break;
+    }
+
+    case 'oisSuv': {
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: p.color,
+        roughness: 0.34,
+        metalness: 0.52,
+      });
+      const glassMat = new THREE.MeshStandardMaterial({
+        color: 0x0b1219,
+        roughness: 0.14,
+        metalness: 0.86,
+      });
+      const wheelMat = new THREE.MeshStandardMaterial({
+        color: 0x0c0f14,
+        roughness: 0.88,
+        metalness: 0.15,
+      });
+      const longAlongX = p.width >= p.depth;
+      const chassisH = p.height * 0.48;
+      const cabinH = p.height * 0.44;
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(p.width, chassisH, p.depth), bodyMat);
+      chassis.position.y = 0.28 + chassisH * 0.5;
+      reg(chassis, bodyMat, 0.92);
+
+      const cabinW = longAlongX ? p.width * 0.68 : p.width * 0.88;
+      const cabinD = longAlongX ? p.depth * 0.88 : p.depth * 0.68;
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(cabinW, cabinH, cabinD), glassMat);
+      cabin.position.set(
+        longAlongX ? -p.width * 0.08 : 0,
+        0.28 + chassisH + cabinH * 0.5,
+        longAlongX ? 0 : -p.depth * 0.08,
+      );
+      reg(cabin, glassMat, 0.86);
+
+      const roofCap = new THREE.Mesh(
+        new THREE.BoxGeometry(cabinW + 0.06, 0.12, cabinD + 0.06),
+        bodyMat,
+      );
+      roofCap.position.set(
+        cabin.position.x,
+        0.28 + chassisH + cabinH + 0.05,
+        cabin.position.z,
+      );
+      reg(roofCap, bodyMat, 0.84, 1, false, true);
+
+      // Chunky tires
+      const wxOff = longAlongX ? p.width * 0.34 : p.width * 0.46;
+      const wzOff = longAlongX ? p.depth * 0.46 : p.depth * 0.34;
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const w = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.48, 0.46), wheelMat);
+          w.position.set(sx * wxOff, 0.24, sz * wzOff);
+          reg(w, wheelMat, 0.6, 1, false, true);
+        }
+      }
+
+      // Headlights & taillights + soft volumetric fresnel headlight cones
+      const headMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xeef6ff).multiplyScalar(1.5) });
+      const tailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xd93232).multiplyScalar(1.7) });
+      const coneGeo = new THREE.ConeGeometry(1.15, 4.6, 16, 1, true);
+      const coneMat = createSoftHeadlightConeMaterial(0xdceeff, 0.13);
+      for (const side of [-1, 1]) {
+        const hl = new THREE.Mesh(
+          new THREE.BoxGeometry(longAlongX ? 0.08 : 0.28, 0.16, longAlongX ? 0.28 : 0.08),
+          headMat,
+        );
+        const tl = new THREE.Mesh(
+          new THREE.BoxGeometry(longAlongX ? 0.08 : 0.3, 0.16, longAlongX ? 0.3 : 0.08),
+          tailMat,
+        );
+        const cone = new THREE.Mesh(coneGeo, coneMat);
+        if (longAlongX) {
+          hl.position.set(p.width * 0.5 + 0.02, 0.56, side * p.depth * 0.3);
+          tl.position.set(-p.width * 0.5 - 0.02, 0.62, side * p.depth * 0.32);
+          cone.rotation.z = Math.PI / 2;
+          cone.position.set(p.width * 0.5 + 2.3, 0.48, side * p.depth * 0.3);
+        } else {
+          hl.position.set(side * p.width * 0.3, 0.56, p.depth * 0.5 + 0.02);
+          tl.position.set(side * p.width * 0.32, 0.62, -p.depth * 0.5 - 0.02);
+          cone.rotation.x = -Math.PI / 2;
+          cone.position.set(side * p.width * 0.3, 0.48, p.depth * 0.5 + 2.3);
+        }
+        group.add(hl, tl, cone);
+      }
+
+      // Crisp white OIS side stencil
+      const stencilTex = getStencilDecalTexture(p.stencilText ?? 'OIS');
+      if (stencilTex) {
+        const dm = new THREE.MeshBasicMaterial({
+          map: stencilTex,
+          color: new THREE.Color(0xf0f7ff).multiplyScalar(1.18),
+          transparent: true,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+        });
+        const dg = new THREE.PlaneGeometry(1.5, 0.44);
+        if (longAlongX) {
+          const s1 = new THREE.Mesh(dg, dm);
+          s1.position.set(-0.2, 0.68, p.depth / 2 + 0.03);
+          const s2 = new THREE.Mesh(dg, dm);
+          s2.position.set(-0.2, 0.68, -p.depth / 2 - 0.03);
+          s2.rotation.y = Math.PI;
+          group.add(s1, s2);
+        } else {
+          const s1 = new THREE.Mesh(dg, dm);
+          s1.position.set(p.width / 2 + 0.03, 0.68, -0.2);
+          s1.rotation.y = Math.PI / 2;
+          const s2 = new THREE.Mesh(dg, dm);
+          s2.position.set(-p.width / 2 - 0.03, 0.68, -0.2);
+          s2.rotation.y = -Math.PI / 2;
+          group.add(s1, s2);
+        }
+      }
       break;
     }
   }
