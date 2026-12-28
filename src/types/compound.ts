@@ -12,7 +12,7 @@ export type DoorUnlockMode =
   | 'pickup'
   | 'terminal-or-pickup';
 
-export type CompoundTheme = 'noirRain' | 'alpineSnow';
+export type CompoundTheme = 'noirRain' | 'alpineSnow' | 'corporateHighrise';
 
 export type MaterialKey =
   | 'asphaltWet'
@@ -30,7 +30,11 @@ export type MaterialKey =
   | 'tileInterior'
   | 'snowPacked'
   | 'snowDrift'
-  | 'frostedConcrete';
+  | 'frostedConcrete'
+  | 'polishedSlate'
+  | 'officeCarpet'
+  | 'walnutWood'
+  | 'brushedMetal';
 
 export interface GroundZoneDef {
   id: string;
@@ -86,6 +90,10 @@ export interface WallDef {
   buildingId?: string;
   cutawayLayer?: CutawayLayer;
   isRailing?: boolean;
+  /** When true, renders as see-through reflective glass (solid collider, blocksSight defaults to false). */
+  glass?: boolean;
+  /** Optional explicit sight-blocking override. */
+  blocksSight?: boolean;
   /** When false, renders visually (e.g. upper skyline crowns) with no collision or sight block. */
   solid?: boolean;
 }
@@ -168,7 +176,16 @@ export type PropKind =
   | 'tempDisplay'
   | 'guardBooth'
   | 'barrierArm'
-  | 'oisSuv';
+  | 'oisSuv'
+  | 'oisLogoWall'
+  | 'receptionDesk'
+  | 'turnstile'
+  | 'cubicleDesk'
+  | 'conferenceTable'
+  | 'officeSofa'
+  | 'vossDesk'
+  | 'upsCore'
+  | 'elevatorBank';
 
 export interface PropDef {
   id: string;
@@ -247,6 +264,7 @@ export interface GuardSpawnDef {
   dmsOfficer?: boolean;
   dmsTimeoutSec?: number;
   commander?: boolean;
+  vossTarget?: boolean;
 }
 
 export interface CameraDef {
@@ -431,12 +449,12 @@ export interface ToolPickupDef {
 
 export interface FenceBreachDef {
   id: string;
-  kind: 'wireCut' | 'propane';
+  kind: 'wireCut' | 'propane' | 'hatch';
   wallId: string;
   x: number;
   z: number;
   floor: FloorLevel;
-  requiresTool: 'wireCutters' | 'lighter';
+  requiresTool?: 'wireCutters' | 'lighter' | 'none';
   fuseSec?: number;
   noiseMaskZoneId?: string;
   openWidth?: number;
@@ -503,6 +521,14 @@ export interface StaticSurvivorDef {
   buildingId?: string;
 }
 
+export interface Mission5BurnDef {
+  upsCorePropId: string;
+  upsX: number;
+  upsZ: number;
+  vossOfficeBounds: RectBounds;
+  airlockDoorId: string;
+}
+
 export interface CompoundData {
   id: string;
   name: string;
@@ -550,6 +576,7 @@ export interface CompoundData {
   clearAllGuardsToExtract?: boolean;
   escortNpc?: EscortNpcDef;
   staticSurvivors?: StaticSurvivorDef[];
+  mission5Burn?: Mission5BurnDef;
   extractionSummaryOverride?: {
     statusLabel: string;
   };

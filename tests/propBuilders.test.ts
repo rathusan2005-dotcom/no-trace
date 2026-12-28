@@ -25,8 +25,8 @@ function makeContext(): PropBuildContext {
 }
 
 describe('buildPropVisual', () => {
-  it('supports all 48 prop kinds (31 baseline + 14 Alpine Saltgate + 3 OIS Dockyard props)', () => {
-    expect(ALL_PROP_KINDS.length).toBe(48);
+  it('supports all 57 prop kinds (48 baseline + 9 OIS Level 42 corporate props)', () => {
+    expect(ALL_PROP_KINDS.length).toBe(57);
     const ctx = makeContext();
 
     for (const kind of ALL_PROP_KINDS) {

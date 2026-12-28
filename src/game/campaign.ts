@@ -64,6 +64,17 @@ export const CAMPAIGN_MISSIONS: readonly CampaignMissionDef[] = [
     loreTotal: 3,
     playable: true,
   },
+  {
+    number: '05',
+    id: 'ois-hq-level42',
+    name: 'OIS Headquarters — Level 42',
+    codename: 'ZERO TRACE',
+    location: 'OIS TOWER · FLOOR 42',
+    briefing:
+      'Infiltrate the 42nd floor of OIS Headquarters at 2 AM in heavy rain. Breach the service hatch, slip past glass sightlines and hardened cameras, confront Voss in his corner office, and burn Level 42 before escaping to the service elevator.',
+    loreTotal: 3,
+    playable: true,
+  },
 ];
 
 export interface MissionProgress {
@@ -232,6 +243,7 @@ export function resetCampaignProgress(
 }
 
 export function getDefaultSelectedMissionId(progress: CampaignProgress): string {
+  if (progress.missions['dockyard-occupied']?.completed) return 'ois-hq-level42';
   if (progress.missions['saltgate-annex']?.completed) return 'dockyard-occupied';
   if (progress.missions['smugglers-haven']?.completed) return 'saltgate-annex';
   return progress.missions.dockyard?.completed ? 'smugglers-haven' : 'dockyard';

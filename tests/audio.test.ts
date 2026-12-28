@@ -39,6 +39,15 @@ describe('audio', () => {
     };
     expect(detectPlayerSurface(dockyard.spawn.x, dockyard.spawn.z, 0, 0, snowCompound)).toBe('snow');
     expect(detectPlayerSurface(insideX, insideZ, 0, 0, snowCompound)).toBe('concrete');
+
+    // Corporate officeCarpet zone detects 'carpet'
+    const carpetCompound: CompoundData = {
+      ...dockyard,
+      groundZones: [
+        { id: 'gz-carpet', x: 0, z: 0, width: 10, depth: 10, material: 'officeCarpet' },
+      ],
+    };
+    expect(detectPlayerSurface(0, 0, 0, 0, carpetCompound)).toBe('carpet');
   });
 
   it('safely no-ops in headless/Node environments and tracks mute state', () => {
@@ -175,6 +184,7 @@ describe('audio', () => {
     expect(resolveMissionMusicBank('saltgate-annex')).toBe('m3');
     expect(resolveMissionMusicBank('custom-snow', true)).toBe('m3');
     expect(resolveMissionMusicBank('dockyard-occupied')).toBe('m4');
+    expect(resolveMissionMusicBank('ois-hq-level42')).toBe('m5');
     expect(resolveMissionMusicBank('mission-4')).toBe('m4');
     expect(resolveMissionMusicBank('voss-compound')).toBe('m4');
     expect(resolveMissionMusicBank(undefined)).toBe('m1_2');

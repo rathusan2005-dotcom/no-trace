@@ -483,6 +483,21 @@ export function createGuardVisual(guardId: string): GuardVisual {
   cmdTrim.visible = false;
   bodyRoot.add(cmdTrim);
 
+  // --- DIRECTOR VOSS EXECUTIVE SUIT ACCENTS (white shirt collar, crimson tie, silver hair) ---
+  const vossCollarMat = registerMat(new THREE.MeshBasicMaterial({ color: 0xecf0f4 }));
+  const vossCollar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.1), vossCollarMat);
+  vossCollar.position.set(0, 1.28, 0.18);
+  vossCollar.visible = false;
+  const vossTieMat = registerMat(new THREE.MeshBasicMaterial({ color: 0xa8262b }));
+  const vossTie = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.36, 0.06), vossTieMat);
+  vossTie.position.set(0, 1.06, 0.21);
+  vossTie.visible = false;
+  const vossHairMat = registerMat(new THREE.MeshStandardMaterial({ color: 0x9aa4ae, roughness: 0.75 }));
+  const vossHair = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.4), vossHairMat);
+  vossHair.position.set(0, 1.72, -0.02);
+  vossHair.visible = false;
+  bodyRoot.add(vossCollar, vossTie, vossHair);
+
   const radioPulseGeo = new THREE.RingGeometry(0.38, 0.5, 28);
   radioPulseGeo.rotateX(-Math.PI / 2);
   const radioPulseMat = new THREE.MeshBasicMaterial({
@@ -671,6 +686,14 @@ export function createGuardVisual(guardId: string): GuardVisual {
   let hasLastPos = false;
   let stridePhase = Math.random() * Math.PI * 2;
   let recoil = 0;
+  let coneDirty = true;
+  let lastConeX = NaN;
+  let lastConeZ = NaN;
+  let lastConeYaw = NaN;
+  let lastConeRange = NaN;
+  let lastConeFov = NaN;
+  let lastConeSmokeCount = -1;
+  let lastConeColliderLen = -1;
 
   return {
     guardId,
@@ -716,9 +739,15 @@ export function createGuardVisual(guardId: string): GuardVisual {
       const isRadio = guard.role === 'radio';
       const isDms = guard.dmsOfficer;
       const isCommander = guard.commander;
-      radioPackGroup.visible = isRadio && showReal;
-      dmsBeacon.visible = isDms && showReal;
-      cmdTrim.visible = isCommander && showReal;
+      const isVoss = guard.vossTarget;
+      radioPackGroup.visible = isRadio && showReal && !isVoss;
+      dmsBeacon.visible = isDms && showReal && !isVoss;
+      cmdTrim.visible = isCommander && showReal && !isVoss;
+      vossCollar.visible = isVoss && showReal;
+      vossTie.visible = isVoss && showReal;
+      vossHair.visible = isVoss && showReal;
+      visor.visible = !isVoss;
+      ring.visible = !isVoss;
       if (isDms && showReal) {
         dmsBeaconMat.color.setHex(Math.sin(pulsePhase * 1.6) > 0 ? 0xffa838 : 0xcc4e12);
       }
@@ -755,8 +784,8 @@ export function createGuardVisual(guardId: string): GuardVisual {
       }
 
       bodyRoot.visible = showReal;
-      coneMesh.visible = showReal;
-      edgeLine.visible = showReal;
+      coneMesh.visible = showReal && !isVoss;
+      edgeLine.visible = showReal && !isVoss;
       if (!showReal) {
         aimLine.visible = false;
         return;
@@ -811,57 +840,92 @@ export function createGuardVisual(guardId: string): GuardVisual {
         m.castShadow = clampedCut > 0.45;
       }
 
+      if (isVoss) {
+        vestMat.color.setHex(0x14181e);
+        vestMat.emissiveIntensity = 0.14;
+        helmetMat.color.setHex(0xd6bca6);
+        helmetMat.emissiveIntensity = 0.08;
+        coneMesh.visible = false;
+        edgeLine.visible = false;
+        aimLine.visible = false;
+        return;
+      }
+
       // Status marker (? / !) now renders crisply in screen-space via worldMarkersOverlay
       markerSprite.visible = false;
 
-      // Rebuild clipped vision cone fan in world space (clipped by cover and smoke clouds)
-      const samples = computeVisionConeSamples(
-        guard.x,
-        guard.z,
-        guard.yaw,
-        guard.fovRad,
-        guard.sightRange,
-        CONE_SEGMENTS,
-        colliders,
-        guard.floor,
-        'full',
-        smokeClouds,
-      );
-      const coneY = guard.y + 0.045;
+      // Rebuild clipped vision cone fan in world space only when guard or scene occluders change
+      const smokeCount = smokeClouds ? smokeClouds.length : 0;
+      const moved =
+        Math.abs(guard.x - lastConeX) > 0.004 ||
+        Math.abs(guard.z - lastConeZ) > 0.004 ||
+        Math.abs(guard.yaw - lastConeYaw) > 0.002;
+      if (
+        coneDirty ||
+        moved ||
+        guard.sightRange !== lastConeRange ||
+        guard.fovRad !== lastConeFov ||
+        smokeCount > 0 ||
+        smokeCount !== lastConeSmokeCount ||
+        colliders.length !== lastConeColliderLen
+      ) {
+        coneDirty = false;
+        lastConeX = guard.x;
+        lastConeZ = guard.z;
+        lastConeYaw = guard.yaw;
+        lastConeRange = guard.sightRange;
+        lastConeFov = guard.fovRad;
+        lastConeSmokeCount = smokeCount;
+        lastConeColliderLen = colliders.length;
 
-      // Origin vertex
-      conePositions[0] = guard.x;
-      conePositions[1] = coneY;
-      conePositions[2] = guard.z;
-      coneDistFracs[0] = 0;
+        const samples = computeVisionConeSamples(
+          guard.x,
+          guard.z,
+          guard.yaw,
+          guard.fovRad,
+          guard.sightRange,
+          CONE_SEGMENTS,
+          colliders,
+          guard.floor,
+          'full',
+          smokeClouds,
+        );
+        const coneY = guard.y + 0.045;
 
-      // Edge line starts at origin
-      edgePositions[0] = guard.x;
-      edgePositions[1] = coneY + 0.008;
-      edgePositions[2] = guard.z;
+        // Origin vertex
+        conePositions[0] = guard.x;
+        conePositions[1] = coneY;
+        conePositions[2] = guard.z;
+        coneDistFracs[0] = 0;
 
-      for (let i = 0; i < samples.length; i++) {
-        const s = samples[i];
-        const vi = (i + 1) * 3;
-        conePositions[vi] = s.x;
-        conePositions[vi + 1] = coneY;
-        conePositions[vi + 2] = s.z;
-        coneDistFracs[i + 1] = s.frac;
+        // Edge line starts at origin
+        edgePositions[0] = guard.x;
+        edgePositions[1] = coneY + 0.008;
+        edgePositions[2] = guard.z;
 
-        edgePositions[vi] = s.x;
-        edgePositions[vi + 1] = coneY + 0.008;
-        edgePositions[vi + 2] = s.z;
+        for (let i = 0; i < samples.length; i++) {
+          const s = samples[i];
+          const vi = (i + 1) * 3;
+          conePositions[vi] = s.x;
+          conePositions[vi + 1] = coneY;
+          conePositions[vi + 2] = s.z;
+          coneDistFracs[i + 1] = s.frac;
+
+          edgePositions[vi] = s.x;
+          edgePositions[vi + 1] = coneY + 0.008;
+          edgePositions[vi + 2] = s.z;
+        }
+
+        // Close edge loop back to origin
+        const closeIdx = (samples.length + 1) * 3;
+        edgePositions[closeIdx] = guard.x;
+        edgePositions[closeIdx + 1] = coneY + 0.008;
+        edgePositions[closeIdx + 2] = guard.z;
+
+        conePosAttr.needsUpdate = true;
+        coneFracAttr.needsUpdate = true;
+        edgePosAttr.needsUpdate = true;
       }
-
-      // Close edge loop back to origin
-      const closeIdx = (samples.length + 1) * 3;
-      edgePositions[closeIdx] = guard.x;
-      edgePositions[closeIdx + 1] = coneY + 0.008;
-      edgePositions[closeIdx + 2] = guard.z;
-
-      conePosAttr.needsUpdate = true;
-      coneFracAttr.needsUpdate = true;
-      edgePosAttr.needsUpdate = true;
 
       coneOrigin.set(guard.x, guard.z);
       coneForward.set(Math.sin(guard.yaw), Math.cos(guard.yaw));

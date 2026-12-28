@@ -65,6 +65,7 @@ export interface HudState {
   introActive: boolean;
   storyBlocking?: boolean;
   erasedOverride?: boolean;
+  finaleEndingOverride?: boolean;
   dmsCountdownSec?: number | null;
   escortHudLabel?: string | null;
   escortHudAlert?: boolean;
@@ -606,25 +607,32 @@ export function createHud(
 
       const summary = state.runSummary;
       const erasedOverride = Boolean(state.erasedOverride);
+      const finaleOverride = Boolean(state.finaleEndingOverride);
       const statusOverride = state.statusOverride ?? '';
       const summaryKey = summary
-        ? `${erasedOverride}:${statusOverride}:${summary.rating}:${summary.formattedTime}:${summary.alertsTriggered}:${summary.unhiddenBodies}:${summary.camerasDestroyed}:${summary.shotsFired}`
+        ? `${erasedOverride}:${finaleOverride}:${statusOverride}:${summary.rating}:${summary.formattedTime}:${summary.alertsTriggered}:${summary.unhiddenBodies}:${summary.camerasDestroyed}:${summary.shotsFired}`
         : '';
       if (summary && summaryKey !== lastSummaryKey) {
         extractedCardEl.classList.toggle(
           'hud-extracted-card--no-trace',
-          !erasedOverride && summary.rating === 'NO_TRACE',
+          finaleOverride || (!erasedOverride && summary.rating === 'NO_TRACE'),
         );
         extractedCardEl.classList.toggle(
           'hud-extracted-card--unseen',
-          !erasedOverride && summary.rating === 'UNSEEN',
+          !finaleOverride && !erasedOverride && summary.rating === 'UNSEEN',
         );
         extractedCardEl.classList.toggle(
           'hud-extracted-card--compromised',
-          erasedOverride || summary.rating === 'COMPROMISED',
+          !finaleOverride && (erasedOverride || summary.rating === 'COMPROMISED'),
         );
         extractedCardEl.classList.toggle('hud-extracted-card--erased', erasedOverride);
-        if (erasedOverride) {
+        if (finaleOverride) {
+          extractedKickerEl.textContent = 'ZERO TRACE · CONTRACT CLOSED';
+          extractedRatingEl.textContent = 'CONTRACT: CLOSED.';
+          extractedSubtitleEl.textContent = `EVIDENCE: TOTAL LOSS. · ${summary.title}`;
+          extractedNoteEl.textContent = 'OIS TOWER LEVEL 42 — DESTROYED.';
+          if (dossierSwitchEl) dossierSwitchEl.style.display = '';
+        } else if (erasedOverride) {
           extractedKickerEl.textContent = `FILE CLOSED · ${compoundName.toUpperCase()}`;
           extractedRatingEl.textContent = 'ERASED.';
           extractedSubtitleEl.textContent = `ACTUAL RATING: ${summary.title} · BETRAYED BY OIS`;

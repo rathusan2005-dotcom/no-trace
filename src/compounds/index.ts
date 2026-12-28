@@ -1,5 +1,6 @@
 import dockyardOccupiedRaw from './dockyard-occupied.json';
 import dockyardRaw from './dockyard.json';
+import oisHqLevel42Raw from './ois-hq-level42.json';
 import saltgateAnnexRaw from './saltgate-annex.json';
 import smugglersHavenRaw from './smugglers-haven.json';
 import type { CompoundData } from '../types/compound';
@@ -14,6 +15,7 @@ const smugglersHaven = smugglersHavenRaw as unknown as CompoundData;
 const dockyard = dockyardRaw as unknown as CompoundData;
 const saltgateAnnex = saltgateAnnexRaw as unknown as CompoundData;
 const dockyardOccupied = dockyardOccupiedRaw as unknown as CompoundData;
+const oisHqLevel42 = oisHqLevel42Raw as unknown as CompoundData;
 
 export const DEFAULT_COMPOUND_ID = 'smugglers-haven';
 
@@ -22,6 +24,7 @@ export const COMPOUNDS: readonly CompoundRegistryEntry[] = [
   { id: dockyard.id, name: dockyard.name, data: dockyard },
   { id: saltgateAnnex.id, name: saltgateAnnex.name, data: saltgateAnnex },
   { id: dockyardOccupied.id, name: dockyardOccupied.name, data: dockyardOccupied },
+  { id: oisHqLevel42.id, name: oisHqLevel42.name, data: oisHqLevel42 },
 ];
 
 export function getCompoundById(id: string | null | undefined): CompoundData {

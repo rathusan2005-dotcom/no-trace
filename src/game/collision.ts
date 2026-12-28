@@ -24,6 +24,9 @@ const NON_SIGHT_BLOCKING_PROPS: ReadonlySet<PropKind> = new Set<PropKind>([
   'bodyBag',
   'rangeTarget',
   'barbedWireFence',
+  'conferenceTable',
+  'oisLogoWall',
+  'elevatorBank',
 ]);
 
 const FLAT_DECAL_PROPS: ReadonlySet<PropKind> = new Set<PropKind>([
@@ -49,7 +52,7 @@ export function extractCompoundColliders(compound: CompoundData): AABBCollider[]
       maxZ: w.z + w.depth / 2,
       floor: w.floor,
       height: w.height,
-      blocksSight: !w.isRailing,
+      blocksSight: w.blocksSight ?? (!w.isRailing && !w.glass),
     });
   }
 

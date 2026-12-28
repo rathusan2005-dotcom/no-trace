@@ -22,7 +22,7 @@ export interface BreachPromptCandidate {
   id: string;
   label: string;
   actionable: boolean;
-  kind: 'wireCut' | 'propane';
+  kind: 'wireCut' | 'propane' | 'hatch';
 }
 
 export interface BreachDetonationEvent {
@@ -50,6 +50,7 @@ export interface BreachManager {
     inventory: { hasWireCutters: boolean; hasLighter: boolean },
   ): BreachPromptCandidate | null;
   triggerWireCut(breachId: string): boolean;
+  triggerHatchOpen(breachId: string): boolean;
   startPropaneFuse(breachId: string): boolean;
   hitByBullet(x: number, z: number, floor: FloorLevel): string | null;
   update(dt: number): BreachDetonationEvent[];
@@ -116,6 +117,15 @@ export function createBreachManager(
       }
       if (!best) return null;
 
+      if (best.def.kind === 'hatch') {
+        return {
+          id: best.def.id,
+          label: 'OPEN SERVICE HATCH',
+          actionable: true,
+          kind: 'hatch',
+        };
+      }
+
       if (best.def.kind === 'wireCut') {
         if (inventory.hasWireCutters) {
           return {
@@ -153,6 +163,15 @@ export function createBreachManager(
     triggerWireCut(breachId) {
       const r = runtimes.find((b) => b.def.id === breachId);
       if (!r || r.def.kind !== 'wireCut' || r.state === 'open') return false;
+      r.state = 'open';
+      r.fuseRemaining = 0;
+      setWallActive(r.def.wallId, false);
+      return true;
+    },
+
+    triggerHatchOpen(breachId) {
+      const r = runtimes.find((b) => b.def.id === breachId);
+      if (!r || r.def.kind !== 'hatch' || r.state === 'open') return false;
       r.state = 'open';
       r.fuseRemaining = 0;
       setWallActive(r.def.wallId, false);

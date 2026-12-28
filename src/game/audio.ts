@@ -6,14 +6,17 @@ import type {
   VoiceId,
 } from '../types/compound';
 
-export type SurfaceType = 'asphalt' | 'concrete' | 'metal' | 'snow';
+export type SurfaceType = 'asphalt' | 'concrete' | 'metal' | 'snow' | 'carpet';
 export type FootstepIntensity = 'crouch' | 'walk' | 'sprint' | 'drag';
 export type AudioRatingTone = 'no_trace' | 'unseen' | 'compromised';
 
-export type MissionMusicBank = 'm1' | 'm1_2' | 'm3' | 'm4';
+export type MissionMusicBank = 'm1' | 'm1_2' | 'm3' | 'm4' | 'm5';
 
 export interface AudioAmbienceState {
   missionId?: string;
+  m5Phase?: 'stealth' | 'voss' | 'escape';
+  quietRain?: boolean;
+  noFoghorn?: boolean;
   inOuterCamp?: boolean;
   searchlightAlarmActive?: boolean;
   insideBuilding: boolean;
@@ -35,6 +38,9 @@ export function resolveMissionMusicBank(
   missionId?: string,
   alpineSnow?: boolean,
 ): MissionMusicBank {
+  if (missionId === 'ois-hq-level42') {
+    return 'm5';
+  }
   if (missionId === 'saltgate-annex' || alpineSnow === true) {
     return 'm3';
   }
@@ -156,18 +162,20 @@ export function detectPlayerSurface(
       return 'metal';
     }
   }
+  // Check explicit groundZones first so corporate carpet/slate/grating map accurately
+  for (const gz of compound.groundZones ?? []) {
+    const hw = gz.width * 0.5;
+    const hd = gz.depth * 0.5;
+    if (x < gz.x - hw || x > gz.x + hw || z < gz.z - hd || z > gz.z + hd) continue;
+    if (gz.material === 'officeCarpet') return 'carpet';
+    if (gz.material === 'metalGrating' || gz.material === 'brushedMetal') return 'metal';
+    if (gz.material === 'polishedSlate') return 'concrete';
+    if (gz.material === 'snowPacked' || gz.material === 'snowDrift') return 'snow';
+  }
   for (const b of compound.buildings) {
     const fp = b.footprint;
     if (x >= fp.minX && x <= fp.maxX && z >= fp.minZ && z <= fp.maxZ) {
       return 'concrete';
-    }
-  }
-  for (const gz of compound.groundZones ?? []) {
-    if (gz.material !== 'snowPacked' && gz.material !== 'snowDrift') continue;
-    const hw = gz.width * 0.5;
-    const hd = gz.depth * 0.5;
-    if (x >= gz.x - hw && x <= gz.x + hw && z >= gz.z - hd && z <= gz.z + hd) {
-      return 'snow';
     }
   }
   if (compound.theme === 'alpineSnow') {
@@ -391,6 +399,9 @@ export function createGameAudio(): GameAudioController {
   let m3AlertBgm: HTMLAudioElement | null = null;
   let m4CalmBgm: HTMLAudioElement | null = null;
   let m4TenseBgm: HTMLAudioElement | null = null;
+  let m5StealthBgm: HTMLAudioElement | null = null;
+  let m5VossBgm: HTMLAudioElement | null = null;
+  let m5EscapeBgm: HTMLAudioElement | null = null;
   let horrorBgm: HTMLAudioElement | null = null;
   let completeBgm: HTMLAudioElement | null = null;
   let bgmUnlocked = false;
@@ -471,6 +482,28 @@ export function createGameAudio(): GameAudioController {
     }
   };
 
+  const ensureM5Elements = () => {
+    if (disposed || typeof Audio === 'undefined') return;
+    if (!m5StealthBgm) {
+      m5StealthBgm = new Audio('/audio/bgm/m5_stealth.mp3');
+      m5StealthBgm.loop = true;
+      m5StealthBgm.preload = 'none';
+      m5StealthBgm.volume = 0;
+    }
+    if (!m5VossBgm) {
+      m5VossBgm = new Audio('/audio/bgm/m5_voss.mp3');
+      m5VossBgm.loop = true;
+      m5VossBgm.preload = 'none';
+      m5VossBgm.volume = 0;
+    }
+    if (!m5EscapeBgm) {
+      m5EscapeBgm = new Audio('/audio/bgm/m5_escape.mp3');
+      m5EscapeBgm.loop = true;
+      m5EscapeBgm.preload = 'none';
+      m5EscapeBgm.volume = 0;
+    }
+  };
+
   const ensureBgmElements = () => {
     if (disposed || typeof Audio === 'undefined') return;
     if (!horrorBgm) {
@@ -497,6 +530,9 @@ export function createGameAudio(): GameAudioController {
     m1TenseBgm?.pause();
     m4CalmBgm?.pause();
     m4TenseBgm?.pause();
+    m5StealthBgm?.pause();
+    m5VossBgm?.pause();
+    m5EscapeBgm?.pause();
   };
 
   const syncStemToLeader = (leader: HTMLAudioElement | null, follower: HTMLAudioElement | null) => {
@@ -1230,20 +1266,26 @@ export function createGameAudio(): GameAudioController {
       // Modulate continuous ambience if AudioContext is running
       if (ctx && ctx.state === 'running' && rainFilter && rainGain && humGain && focusFilter) {
         const now = ctx.currentTime;
-        const targetRainCutoff = state.alpineSnow
-          ? state.insideBuilding
-            ? 320
-            : 680
-          : state.insideBuilding
-            ? 520
-            : 1620;
-        const targetRainGain = state.alpineSnow
-          ? state.insideBuilding
-            ? 0.045
-            : 0.085
-          : state.insideBuilding
-            ? realRainSource ? 0.14 : 0.036
-            : realRainSource ? 0.28 : 0.068;
+        const targetRainCutoff = state.quietRain
+          ? 420
+          : state.alpineSnow
+            ? state.insideBuilding
+              ? 320
+              : 680
+            : state.insideBuilding
+              ? 520
+              : 1620;
+        const targetRainGain = state.quietRain
+          ? realRainSource
+            ? 0.032
+            : 0.011
+          : state.alpineSnow
+            ? state.insideBuilding
+              ? 0.045
+              : 0.085
+            : state.insideBuilding
+              ? realRainSource ? 0.14 : 0.036
+              : realRainSource ? 0.28 : 0.068;
         rainFilter.frequency.setTargetAtTime(targetRainCutoff, now, 0.22);
         rainGain.gain.setTargetAtTime(targetRainGain, now, 0.22);
 
@@ -1296,9 +1338,42 @@ export function createGameAudio(): GameAudioController {
 
         const baseLevel = (state.insideBuilding ? 0.19 : 0.24) * effectiveMusic;
 
-        if (bank === 'm1') {
+        if (bank === 'm5') {
+          ensureM5Elements();
+          lerpBgmVolume(m1CalmBgm, 0, dt, false);
+          lerpBgmVolume(m1TenseBgm, 0, dt, false);
+          lerpBgmVolume(stealthBgm, 0, dt, false);
+          lerpBgmVolume(tenseBgm, 0, dt, false);
+          lerpBgmVolume(m3CalmBgm, 0, dt, false);
+          lerpBgmVolume(m3MidBgm, 0, dt, false);
+          lerpBgmVolume(m3AlertBgm, 0, dt, false);
+          lerpBgmVolume(m4CalmBgm, 0, dt, false);
+          lerpBgmVolume(m4TenseBgm, 0, dt, false);
+          const m5Phase = state.m5Phase ?? 'stealth';
+          lerpBgmVolume(
+            m5StealthBgm,
+            musicActive && m5Phase === 'stealth' ? baseLevel : 0,
+            dt,
+            musicActive && m5Phase === 'stealth',
+          );
+          lerpBgmVolume(
+            m5VossBgm,
+            musicActive && m5Phase === 'voss' ? 0.26 * effectiveMusic : 0,
+            dt,
+            musicActive && m5Phase === 'voss',
+          );
+          lerpBgmVolume(
+            m5EscapeBgm,
+            musicActive && m5Phase === 'escape' ? 0.3 * effectiveMusic : 0,
+            dt,
+            musicActive && m5Phase === 'escape',
+          );
+        } else if (bank === 'm1') {
           // Mission 1 (The Dockyard): "No Trace" ↔ "Hunted Layer" 2-stem crossfade
           ensureM1Elements();
+          lerpBgmVolume(m5StealthBgm, 0, dt, false);
+          lerpBgmVolume(m5VossBgm, 0, dt, false);
+          lerpBgmVolume(m5EscapeBgm, 0, dt, false);
           lerpBgmVolume(stealthBgm, 0, dt, false);
           lerpBgmVolume(tenseBgm, 0, dt, false);
           lerpBgmVolume(m3CalmBgm, 0, dt, false);
@@ -1320,6 +1395,9 @@ export function createGameAudio(): GameAudioController {
           lerpBgmVolume(tenseBgm, 0, dt, false);
           lerpBgmVolume(m4CalmBgm, 0, dt, false);
           lerpBgmVolume(m4TenseBgm, 0, dt, false);
+          lerpBgmVolume(m5StealthBgm, 0, dt, false);
+          lerpBgmVolume(m5VossBgm, 0, dt, false);
+          lerpBgmVolume(m5EscapeBgm, 0, dt, false);
 
           const targets = computeM3StemTargetWeights({
             escalation: state.escalation,
@@ -1354,6 +1432,9 @@ export function createGameAudio(): GameAudioController {
           lerpBgmVolume(m3CalmBgm, 0, dt, false);
           lerpBgmVolume(m3MidBgm, 0, dt, false);
           lerpBgmVolume(m3AlertBgm, 0, dt, false);
+          lerpBgmVolume(m5StealthBgm, 0, dt, false);
+          lerpBgmVolume(m5VossBgm, 0, dt, false);
+          lerpBgmVolume(m5EscapeBgm, 0, dt, false);
           if (musicActive) {
             syncStemToLeader(m4CalmBgm, m4TenseBgm);
           }
@@ -1369,6 +1450,9 @@ export function createGameAudio(): GameAudioController {
           lerpBgmVolume(m3AlertBgm, 0, dt, false);
           lerpBgmVolume(m4CalmBgm, 0, dt, false);
           lerpBgmVolume(m4TenseBgm, 0, dt, false);
+          lerpBgmVolume(m5StealthBgm, 0, dt, false);
+          lerpBgmVolume(m5VossBgm, 0, dt, false);
+          lerpBgmVolume(m5EscapeBgm, 0, dt, false);
           if (musicActive) {
             syncStemToLeader(stealthBgm, tenseBgm);
           }
@@ -1377,7 +1461,7 @@ export function createGameAudio(): GameAudioController {
         }
 
         const horrorTarget =
-          (muted || !state.alive || state.extracted
+          (muted || !state.alive || state.extracted || bank === 'm5'
             ? 0
             : state.alpineSnow || bank === 'm3'
               ? state.globalAlarmActive
@@ -1394,8 +1478,8 @@ export function createGameAudio(): GameAudioController {
         lerpBgmVolume(completeBgm, completeTarget, dt);
       }
 
-      // Distant harbor foghorn timer (skip in Alpine mountain compounds)
-      if (!state.alpineSnow) {
+      // Distant harbor foghorn timer (skip in Alpine mountain compounds & M5 high-rise)
+      if (!state.alpineSnow && !state.noFoghorn && resolveMissionMusicBank(state.missionId, state.alpineSnow) !== 'm5') {
         foghornTimer -= dt;
         if (foghornTimer <= 0) {
           if (!state.extracted) {
@@ -1490,16 +1574,29 @@ export function createGameAudio(): GameAudioController {
           ? 'footstep_metal'
           : surface === 'concrete'
             ? 'footstep_concrete'
-            : surface === 'snow'
+            : surface === 'snow' || surface === 'carpet'
               ? 'footstep_snow'
               : 'footstep_asphalt';
+      const carpetScale = surface === 'carpet' ? 0.42 : 1.0;
       if (
         playSample(audio, sfxGain, sampleGroup, {
-          gain: sampleVolMap[intensity],
-          rate: intensity === 'crouch' ? 0.86 : intensity === 'sprint' ? 1.08 : 1.0,
+          gain: sampleVolMap[intensity] * carpetScale,
+          rate:
+            surface === 'carpet'
+              ? 0.78
+              : intensity === 'crouch'
+                ? 0.86
+                : intensity === 'sprint'
+                  ? 1.08
+                  : 1.0,
           rateJitter: 0.09,
           gainJitter: 0.14,
-          lowpass: intensity === 'crouch' ? 1400 : undefined,
+          lowpass:
+            surface === 'carpet'
+              ? 680
+              : intensity === 'crouch'
+                ? 1400
+                : undefined,
         })
       ) {
         return;
@@ -2640,6 +2737,9 @@ export function createGameAudio(): GameAudioController {
         if (m1TenseBgm) m1TenseBgm.volume = 0;
         if (m4CalmBgm) m4CalmBgm.volume = 0;
         if (m4TenseBgm) m4TenseBgm.volume = 0;
+        if (m5StealthBgm) m5StealthBgm.volume = 0;
+        if (m5VossBgm) m5VossBgm.volume = 0;
+        if (m5EscapeBgm) m5EscapeBgm.volume = 0;
         if (horrorBgm) horrorBgm.volume = 0;
         if (completeBgm) completeBgm.volume = 0;
       }
@@ -2778,6 +2878,21 @@ export function createGameAudio(): GameAudioController {
         m4TenseBgm.pause();
         m4TenseBgm.src = '';
         m4TenseBgm = null;
+      }
+      if (m5StealthBgm) {
+        m5StealthBgm.pause();
+        m5StealthBgm.src = '';
+        m5StealthBgm = null;
+      }
+      if (m5VossBgm) {
+        m5VossBgm.pause();
+        m5VossBgm.src = '';
+        m5VossBgm = null;
+      }
+      if (m5EscapeBgm) {
+        m5EscapeBgm.pause();
+        m5EscapeBgm.src = '';
+        m5EscapeBgm = null;
       }
       if (horrorBgm) {
         horrorBgm.pause();

@@ -18,6 +18,10 @@ export const ALL_MATERIAL_KEYS: readonly MaterialKey[] = [
   'snowPacked',
   'snowDrift',
   'frostedConcrete',
+  'polishedSlate',
+  'officeCarpet',
+  'walnutWood',
+  'brushedMetal',
 ] as const;
 
 export interface PbrAssetPaths {
@@ -108,6 +112,31 @@ export const PBR_MATERIAL_ASSETS: Partial<Record<MaterialKey, PbrAssetPaths>> = 
     metalness: '/textures/hazard-sign/metalness.jpg',
     defaultNormalScale: 0.45,
   },
+  polishedSlate: {
+    color: '/textures/marble-slate/color.jpg',
+    normal: '/textures/marble-slate/normal.jpg',
+    roughness: '/textures/marble-slate/roughness.jpg',
+    defaultNormalScale: 0.42,
+  },
+  officeCarpet: {
+    color: '/textures/carpet/color.jpg',
+    normal: '/textures/carpet/normal.jpg',
+    roughness: '/textures/carpet/roughness.jpg',
+    defaultNormalScale: 0.55,
+  },
+  walnutWood: {
+    color: '/textures/walnut-wood/color.jpg',
+    normal: '/textures/walnut-wood/normal.jpg',
+    roughness: '/textures/walnut-wood/roughness.jpg',
+    defaultNormalScale: 0.48,
+  },
+  brushedMetal: {
+    color: '/textures/brushed-metal/color.jpg',
+    normal: '/textures/brushed-metal/normal.jpg',
+    roughness: '/textures/brushed-metal/roughness.jpg',
+    metalness: '/textures/brushed-metal/metalness.jpg',
+    defaultNormalScale: 0.38,
+  },
 };
 
 export const PBR_EXTRA_ASSETS = {
@@ -178,6 +207,7 @@ export interface SurfaceMaterialOptions {
   side?: THREE.Side;
   wetPuddles?: boolean;
   pbrVariant?: PbrVariantKey;
+  shared?: boolean;
 }
 
 export interface MaterialRegistry {
@@ -1143,6 +1173,158 @@ function buildFrostedConcrete(): TextureSet {
   };
 }
 
+function buildPolishedSlate(): TextureSet {
+  const size = 256;
+  const base = createCanvas(size, size);
+  const bump = createCanvas(size, size);
+  if (base && bump) {
+    const [, ctx] = base;
+    const [, bctx] = bump;
+    const gNoise = createPeriodicNoiseGrid(12, 9311);
+    const bImg = ctx.createImageData(size, size);
+    const mImg = bctx.createImageData(size, size);
+    const bd = bImg.data;
+    const md = mImg.data;
+    const tile = 64;
+    for (let y = 0; y < size; y++) {
+      const ly = y % tile;
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const lx = x % tile;
+        const u = x / size;
+        const n = samplePeriodic(gNoise, 12, u, v);
+        const vein = Math.pow(Math.max(0, Math.sin((u * 3.1 + v * 2.2 + n * 1.4) * Math.PI)), 8);
+        const grout = lx < 2 || ly < 2;
+        const s = grout ? 16 : 38 + n * 24 + vein * 34;
+        const idx = (y * size + x) * 4;
+        bd[idx] = Math.round(s * 0.85);
+        bd[idx + 1] = Math.round(s * 0.98);
+        bd[idx + 2] = Math.round(s * 1.08);
+        bd[idx + 3] = 255;
+        const mv = grout ? 60 : Math.round(170 + vein * 20);
+        md[idx] = mv; md[idx + 1] = mv; md[idx + 2] = mv; md[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(bImg, 0, 0);
+    bctx.putImageData(mImg, 0, 0);
+  }
+  return {
+    map: base ? toTexture(base[0], true) : null,
+    bumpMap: bump ? toTexture(bump[0], false) : null,
+    defaultColor: 0x7a92a4,
+    defaultRoughness: 0.22,
+    defaultMetalness: 0.14,
+    defaultBumpScale: 0.015,
+  };
+}
+
+function buildOfficeCarpet(): TextureSet {
+  const size = 256;
+  const base = createCanvas(size, size);
+  const bump = createCanvas(size, size);
+  if (base && bump) {
+    const [, ctx] = base;
+    const [, bctx] = bump;
+    const gFine = createPeriodicNoiseGrid(48, 7213);
+    const gMacro = createPeriodicNoiseGrid(8, 3541);
+    const bImg = ctx.createImageData(size, size);
+    const mImg = bctx.createImageData(size, size);
+    const bd = bImg.data;
+    const md = mImg.data;
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const n = samplePeriodic(gFine, 48, u, v) * 0.65 + samplePeriodic(gMacro, 8, u, v) * 0.35;
+        const s = 42 + n * 24;
+        const idx = (y * size + x) * 4;
+        bd[idx] = Math.round(s * 0.9);
+        bd[idx + 1] = Math.round(s * 0.98);
+        bd[idx + 2] = Math.round(s * 1.1);
+        bd[idx + 3] = 255;
+        const mv = Math.round(110 + n * 70);
+        md[idx] = mv; md[idx + 1] = mv; md[idx + 2] = mv; md[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(bImg, 0, 0);
+    bctx.putImageData(mImg, 0, 0);
+  }
+  return {
+    map: base ? toTexture(base[0], true) : null,
+    bumpMap: bump ? toTexture(bump[0], false) : null,
+    defaultColor: 0x627080,
+    defaultRoughness: 0.94,
+    defaultMetalness: 0.02,
+    defaultBumpScale: 0.028,
+  };
+}
+
+function buildWalnutWood(): TextureSet {
+  const size = 256;
+  const base = createCanvas(size, size);
+  const bump = createCanvas(size, size);
+  if (base && bump) {
+    const [, ctx] = base;
+    const [, bctx] = bump;
+    const gGrain = createPeriodicNoiseGrid(16, 4871);
+    const slats = 16;
+    const sw = size / slats;
+    for (let i = 0; i < slats; i++) {
+      const shade = 0.85 + samplePeriodic(gGrain, 16, i / slats, 0.3) * 0.3;
+      const r = Math.round(122 * shade);
+      const g = Math.round(74 * shade);
+      const b = Math.round(38 * shade);
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(i * sw, 0, sw - 2, size);
+      ctx.fillStyle = '#1d120a';
+      ctx.fillRect(i * sw + sw - 2, 0, 2, size);
+      bctx.fillStyle = 'rgb(200,200,200)';
+      bctx.fillRect(i * sw, 0, sw - 2, size);
+      bctx.fillStyle = 'rgb(40,40,40)';
+      bctx.fillRect(i * sw + sw - 2, 0, 2, size);
+    }
+  }
+  return {
+    map: base ? toTexture(base[0], true) : null,
+    bumpMap: bump ? toTexture(bump[0], false) : null,
+    defaultColor: 0xd0a276,
+    defaultRoughness: 0.58,
+    defaultMetalness: 0.06,
+    defaultBumpScale: 0.036,
+  };
+}
+
+function buildBrushedMetal(): TextureSet {
+  const size = 256;
+  const base = createCanvas(size, size);
+  const bump = createCanvas(size, size);
+  if (base && bump) {
+    const [, ctx] = base;
+    const [, bctx] = bump;
+    const rand = makeRng(6421);
+    ctx.fillStyle = '#4e5b68';
+    ctx.fillRect(0, 0, size, size);
+    bctx.fillStyle = 'rgb(128,128,128)';
+    bctx.fillRect(0, 0, size, size);
+    for (let y = 0; y < size; y++) {
+      const v = Math.round(68 + rand() * 34);
+      ctx.fillStyle = `rgba(${v},${v + 8},${v + 16},0.45)`;
+      ctx.fillRect(0, y, size, 1);
+      const bv = Math.round(108 + rand() * 44);
+      bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bctx.fillRect(0, y, size, 1);
+    }
+  }
+  return {
+    map: base ? toTexture(base[0], true) : null,
+    bumpMap: bump ? toTexture(bump[0], false) : null,
+    defaultColor: 0x8ea0b2,
+    defaultRoughness: 0.34,
+    defaultMetalness: 0.78,
+    defaultBumpScale: 0.02,
+  };
+}
+
 const BUILDERS: Record<MaterialKey, () => TextureSet> = {
   asphaltWet: buildAsphaltWet,
   corrugatedSteel: buildCorrugatedSteel,
@@ -1160,6 +1342,10 @@ const BUILDERS: Record<MaterialKey, () => TextureSet> = {
   snowPacked: buildSnowPacked,
   snowDrift: buildSnowDrift,
   frostedConcrete: buildFrostedConcrete,
+  polishedSlate: buildPolishedSlate,
+  officeCarpet: buildOfficeCarpet,
+  walnutWood: buildWalnutWood,
+  brushedMetal: buildBrushedMetal,
 };
 
 function attachWetPuddleShader(
@@ -1292,6 +1478,7 @@ export function createMaterialRegistry(): MaterialRegistry {
   const repeatCache = new Map<string, THREE.CanvasTexture>();
   const ownedTextures: THREE.Texture[] = [];
   const pbrRepeatCache = new Map<string, THREE.Texture>();
+  const sharedMatCache = new Map<string, THREE.MeshStandardMaterial>();
   const pendingLoads: Promise<void>[] = [];
   const contactShadow = buildContactShadow();
   if (contactShadow) ownedTextures.push(contactShadow);
@@ -1426,36 +1613,56 @@ export function createMaterialRegistry(): MaterialRegistry {
       const set = getSet(key);
       const rx = options.repeatX ?? 1;
       const ry = options.repeatY ?? 1;
+      const resolvedColor = options.color ?? set.defaultColor;
+      const resolvedRoughness = options.roughness ?? set.defaultRoughness;
+      const resolvedMetalness = options.metalness ?? set.defaultMetalness;
+      const resolvedBump = options.bumpScale ?? set.defaultBumpScale ?? 0.04;
+      const resolvedTransparent = options.transparent ?? set.transparent ?? false;
+      const resolvedOpacity = options.opacity ?? 1;
+      const resolvedSide = options.side ?? set.side ?? THREE.FrontSide;
+      const assets = options.pbrVariant
+        ? PBR_EXTRA_ASSETS[options.pbrVariant]
+        : PBR_MATERIAL_ASSETS[key];
+      const resolvedNormalScale = options.normalScale ?? assets?.defaultNormalScale ?? '';
+      const sharedKey = options.shared
+        ? `${key}|${String(resolvedColor)}|${rx}x${ry}|${resolvedRoughness}|${resolvedMetalness}|${resolvedBump}|${resolvedNormalScale}|${resolvedTransparent ? 1 : 0}|${resolvedOpacity}|${resolvedSide}|${options.wetPuddles ? 1 : 0}|${options.pbrVariant ?? ''}`
+        : null;
+      if (sharedKey) {
+        const cached = sharedMatCache.get(sharedKey);
+        if (cached) return cached;
+      }
+
       const map = withRepeat(key, 'map', set.map, rx, ry);
       const bumpMap = withRepeat(key, 'bumpMap', set.bumpMap, rx, ry);
       const roughnessMap = withRepeat(key, 'roughnessMap', set.roughnessMap, rx, ry);
       const alphaMap = withRepeat(key, 'alphaMap', set.alphaMap, rx, ry);
 
       const mat = new THREE.MeshStandardMaterial({
-        color: options.color ?? set.defaultColor,
+        color: resolvedColor,
         ...(map ? { map } : {}),
         ...(bumpMap
-          ? { bumpMap, bumpScale: options.bumpScale ?? set.defaultBumpScale ?? 0.04 }
+          ? { bumpMap, bumpScale: resolvedBump }
           : {}),
         ...(roughnessMap ? { roughnessMap } : {}),
         ...(alphaMap ? { alphaMap } : {}),
-        roughness: options.roughness ?? set.defaultRoughness,
-        metalness: options.metalness ?? set.defaultMetalness,
-        transparent: options.transparent ?? set.transparent ?? false,
-        opacity: options.opacity ?? 1,
-        side: options.side ?? set.side ?? THREE.FrontSide,
+        roughness: resolvedRoughness,
+        metalness: resolvedMetalness,
+        transparent: resolvedTransparent,
+        opacity: resolvedOpacity,
+        side: resolvedSide,
       });
 
       if (options.wetPuddles) {
         attachWetPuddleShader(mat, timeUniform);
       }
 
-      const assets = options.pbrVariant
-        ? PBR_EXTRA_ASSETS[options.pbrVariant]
-        : PBR_MATERIAL_ASSETS[key];
       if (assets) {
         const useAlpha = key === 'chainLink';
         applyPbrSet(mat, assets, rx, ry, options.normalScale ?? assets.defaultNormalScale, useAlpha);
+      }
+
+      if (sharedKey) {
+        sharedMatCache.set(sharedKey, mat);
       }
 
       return mat;
@@ -1484,6 +1691,7 @@ export function createMaterialRegistry(): MaterialRegistry {
       ownedTextures.length = 0;
       pendingLoads.length = 0;
       pbrRepeatCache.clear();
+      sharedMatCache.clear();
       repeatCache.clear();
       sets.clear();
     },

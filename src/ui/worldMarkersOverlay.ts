@@ -93,7 +93,17 @@ export function createWorldMarkersOverlay(
   layer.setAttribute('aria-hidden', 'true');
   container.appendChild(layer);
 
-  const pool = new Map<string, { el: HTMLElement; inner: HTMLElement; key: string }>();
+  const pool = new Map<
+    string,
+    {
+      el: HTMLElement;
+      inner: HTMLElement;
+      key: string;
+      lastDisplay: string;
+      lastOpacity: string;
+      lastTransform: string;
+    }
+  >();
   const projected = new THREE.Vector3();
 
   return {
@@ -120,7 +130,14 @@ export function createWorldMarkersOverlay(
             const inner = document.createElement('div');
             el.appendChild(inner);
             layer.appendChild(el);
-            slot = { el, inner, key: '' };
+            slot = {
+              el,
+              inner,
+              key: '',
+              lastDisplay: '',
+              lastOpacity: '',
+              lastTransform: '',
+            };
             pool.set(item.id, slot);
           }
 
@@ -133,15 +150,27 @@ export function createWorldMarkersOverlay(
           }
 
           const sc = item.scale ?? 1;
-          slot.el.style.display = 'flex';
-          slot.el.style.opacity = String(Math.max(0, Math.min(1, item.opacity)).toFixed(2));
-          slot.el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -100%) scale(${sc.toFixed(2)})`;
+          const opacityStr = Math.max(0, Math.min(1, item.opacity)).toFixed(2);
+          const transformStr = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%) scale(${sc.toFixed(2)})`;
+          if (slot.lastDisplay !== 'flex') {
+            slot.el.style.display = 'flex';
+            slot.lastDisplay = 'flex';
+          }
+          if (slot.lastOpacity !== opacityStr) {
+            slot.el.style.opacity = opacityStr;
+            slot.lastOpacity = opacityStr;
+          }
+          if (slot.lastTransform !== transformStr) {
+            slot.el.style.transform = transformStr;
+            slot.lastTransform = transformStr;
+          }
         }
       }
 
       for (const [id, slot] of pool) {
-        if (!seen.has(id)) {
+        if (!seen.has(id) && slot.lastDisplay !== 'none') {
           slot.el.style.display = 'none';
+          slot.lastDisplay = 'none';
         }
       }
     },

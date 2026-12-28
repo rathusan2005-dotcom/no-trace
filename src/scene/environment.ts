@@ -18,6 +18,10 @@ export const HDRI_ENVIRONMENT_ASSETS: Record<
     url: '/textures/hdri/night-alpine.jpg',
     intensity: 0.48,
   },
+  corporateHighrise: {
+    url: '/textures/hdri/night-noir.jpg',
+    intensity: 0.52,
+  },
 };
 
 const envTextureCache = new Map<string, Promise<THREE.Texture | null>>();
@@ -27,11 +31,12 @@ function createProceduralNightEnv(theme: CompoundTheme): THREE.DataTexture {
   const h = 8;
   const data = new Uint8Array(w * h * 4);
   const isSnow = theme === 'alpineSnow';
+  const isCorporate = theme === 'corporateHighrise';
 
   // Equirectangular vertical gradient: sky (top rows) -> horizon -> ground (bottom rows)
-  const sky = isSnow ? [142, 178, 224] : [58, 108, 148];
-  const horizon = isSnow ? [78, 104, 138] : [26, 46, 66];
-  const ground = isSnow ? [42, 62, 84] : [10, 20, 30];
+  const sky = isSnow ? [142, 178, 224] : isCorporate ? [74, 118, 156] : [58, 108, 148];
+  const horizon = isSnow ? [78, 104, 138] : isCorporate ? [38, 62, 86] : [26, 46, 66];
+  const ground = isSnow ? [42, 62, 84] : isCorporate ? [18, 28, 40] : [10, 20, 30];
 
   for (let y = 0; y < h; y++) {
     const v = y / (h - 1); // 0 = bottom, 1 = top

@@ -36,6 +36,7 @@ export type InteractActionKind =
   | 'pickupAmmo'
   | 'sabotageBreaker'
   | 'toggleEscort'
+  | 'triggerBurn'
   | 'dragBody'
   | 'readLore'
   | 'lockedDoorInfo';
@@ -135,6 +136,7 @@ export interface ObjectiveController {
     interrogateTarget?: GuardRuntime | null;
     spoofDmsTarget?: { id: string; remainingSec: number } | null;
     escortTarget?: { id: string; state: 'following' | 'holding' | 'spotted' } | null;
+    nearbyBurnTarget?: { id: string; label: string } | null;
     isTerminalDisabled: (terminalId: string) => boolean;
   }): InteractPrompt | null;
 }
@@ -470,11 +472,14 @@ export function createObjectiveController(compound: CompoundData): ObjectiveCont
         };
       }
 
-      // 2. Real-time Site Commander Interrogation (takes precedence over Takedown)
+      // 2. Real-time Site Commander / Chief of Security Interrogation (takes precedence over Takedown)
       if (ctx.interrogateTarget) {
         return {
           kind: 'interrogate',
-          label: 'INTERROGATE COMMANDER',
+          label:
+            compound.id === 'ois-hq-level42'
+              ? 'INTERROGATE CHIEF'
+              : 'INTERROGATE COMMANDER',
           targetId: ctx.interrogateTarget.id,
           actionable: true,
         };
@@ -484,8 +489,18 @@ export function createObjectiveController(compound: CompoundData): ObjectiveCont
       if (ctx.takedownTarget) {
         return {
           kind: 'takedown',
-          label: 'SILENT TAKEDOWN',
+          label: ctx.takedownTarget.vossTarget ? 'EXECUTE VOSS' : 'SILENT TAKEDOWN',
           targetId: ctx.takedownTarget.id,
+          actionable: true,
+        };
+      }
+
+      // 2a-ii. Mission 5 Burn Level 42 incendiary UPS trigger
+      if (ctx.nearbyBurnTarget) {
+        return {
+          kind: 'triggerBurn',
+          label: ctx.nearbyBurnTarget.label,
+          targetId: ctx.nearbyBurnTarget.id,
           actionable: true,
         };
       }

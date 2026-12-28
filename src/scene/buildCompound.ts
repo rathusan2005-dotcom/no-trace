@@ -341,36 +341,135 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   const centerX = (compound.bounds.minX + compound.bounds.maxX) / 2;
   const centerZ = (compound.bounds.minZ + compound.bounds.maxZ) / 2;
 
-  // Darker perimeter surround outside the playable compound bounds (cracked asphalt PBR + puddles on rain maps)
   const isSnowTheme = compound.theme === 'alpineSnow';
-  const outerMat = materials.createSurfaceMaterial('asphaltWet', {
-    color: 0x465868,
-    repeatX: 11,
-    repeatY: 10,
-    roughness: 1.0,
-    metalness: 0.14,
-    pbrVariant: 'asphaltCracked',
-    wetPuddles: !isSnowTheme,
-  });
-  const outerGround = new THREE.Mesh(
-    new THREE.PlaneGeometry(outerGroundW, outerGroundD),
-    outerMat,
-  );
-  outerGround.name = 'ground-exterior-surround';
-  outerGround.rotation.x = -Math.PI / 2;
-  outerGround.position.set(centerX, -0.008, centerZ);
-  outerGround.receiveShadow = true;
-  root.add(outerGround);
+  const isCorporateTheme = compound.theme === 'corporateHighrise';
+  let skylineUnitGeo: THREE.BoxGeometry | null = null;
+  let skylineTowerMat: THREE.MeshBasicMaterial | null = null;
+  let skylineWindowMat: THREE.MeshBasicMaterial | null = null;
+  let glassBarGeo: THREE.BoxGeometry | null = null;
+  let glassFrameMat: THREE.MeshStandardMaterial | null = null;
+  let sharedGlassPaneMat: THREE.MeshBasicMaterial | null = null;
+
+  if (isCorporateTheme) {
+    // Deep midnight city void + distant noir skyscraper silhouettes surrounding Level 42
+    const voidFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(outerGroundW + 120, outerGroundD + 120),
+      new THREE.MeshBasicMaterial({ color: 0x03060c }),
+    );
+    voidFloor.name = 'skyline-void-floor';
+    voidFloor.rotation.x = -Math.PI / 2;
+    voidFloor.position.set(centerX, -18, centerZ);
+    root.add(voidFloor);
+
+    const skylineGroup = new THREE.Group();
+    skylineGroup.name = 'skyline-towers';
+    skylineUnitGeo = new THREE.BoxGeometry(1, 1, 1);
+    skylineTowerMat = new THREE.MeshBasicMaterial({ color: 0x0d1929 });
+    skylineWindowMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const winPalette = [
+      new THREE.Color(0xffb55e).multiplyScalar(1.35),
+      new THREE.Color(0x52cbe0).multiplyScalar(1.25),
+      new THREE.Color(0xd44b7a).multiplyScalar(1.2),
+    ];
+
+    const towerRings: [number, number, number, number, number][] = [
+      [-52, -32, 12, 15, 11], [-28, -36, 15, 18, 12], [-4, -38, 13, 14, 10], [20, -35, 16, 17, 13], [46, -30, 14, 16, 12],
+      [-56, -4, 13, 17, 14], [52, -2, 14, 18, 12],
+      [-54, 24, 15, 16, 12], [-30, 34, 13, 14, 11], [-4, 36, 16, 15, 12], [22, 34, 14, 17, 11], [48, 28, 16, 15, 13],
+      [-70, -18, 16, 19, 14], [68, -18, 16, 19, 14], [-72, 14, 15, 17, 13], [66, 14, 15, 16, 14],
+      [-18, -50, 18, 19, 13], [14, -50, 18, 18, 13], [-16, 50, 17, 18, 13], [18, 48, 16, 17, 13],
+    ];
+    const towerBodies = new THREE.InstancedMesh(skylineUnitGeo, skylineTowerMat, towerRings.length);
+    towerBodies.name = 'skyline-tower-bodies';
+    towerBodies.castShadow = false;
+    towerBodies.receiveShadow = false;
+    const towerWindows = new THREE.InstancedMesh(
+      skylineUnitGeo,
+      skylineWindowMat,
+      towerRings.length * 2,
+    );
+    towerWindows.name = 'skyline-tower-windows';
+    towerWindows.castShadow = false;
+    towerWindows.receiveShadow = false;
+
+    const skylineDummy = new THREE.Object3D();
+    for (let i = 0; i < towerRings.length; i++) {
+      const [ox, oz, tw, th, td] = towerRings[i];
+      skylineDummy.position.set(centerX + ox, -18 + th / 2, centerZ + oz);
+      skylineDummy.rotation.set(0, 0, 0);
+      skylineDummy.scale.set(tw, th, td);
+      skylineDummy.updateMatrix();
+      towerBodies.setMatrixAt(i, skylineDummy.matrix);
+
+      const stripColor = winPalette[i % winPalette.length];
+      for (let row = 0; row < 2; row++) {
+        const winIdx = i * 2 + row;
+        skylineDummy.position.set(centerX + ox, -18 + th * (0.45 + row * 0.28), centerZ + oz);
+        skylineDummy.scale.set(tw * 0.62, 0.28, td + 0.08);
+        skylineDummy.updateMatrix();
+        towerWindows.setMatrixAt(winIdx, skylineDummy.matrix);
+        towerWindows.setColorAt(winIdx, stripColor);
+      }
+    }
+    towerBodies.instanceMatrix.needsUpdate = true;
+    towerWindows.instanceMatrix.needsUpdate = true;
+    if (towerWindows.instanceColor) towerWindows.instanceColor.needsUpdate = true;
+    skylineGroup.add(towerBodies, towerWindows);
+    root.add(skylineGroup);
+
+    // Underside structural slab edge framing Level 42 in the sky
+    const plinthMat = materials.createSurfaceMaterial('brushedMetal', {
+      color: 0x202c38,
+      repeatX: 6,
+      repeatY: 1,
+      roughness: 0.45,
+      metalness: 0.65,
+    });
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(boundsW + 0.4, 1.4, boundsD + 0.4), plinthMat);
+    plinth.position.set(centerX, -0.71, centerZ);
+    plinth.castShadow = false;
+    plinth.receiveShadow = false;
+    addInkEdges(plinth, undefined, undefined, 0.65);
+    root.add(plinth);
+  } else {
+    // Darker perimeter surround outside the playable compound bounds (cracked asphalt PBR + puddles on rain maps)
+    const outerMat = materials.createSurfaceMaterial('asphaltWet', {
+      color: 0x465868,
+      repeatX: 11,
+      repeatY: 10,
+      roughness: 1.0,
+      metalness: 0.14,
+      pbrVariant: 'asphaltCracked',
+      wetPuddles: !isSnowTheme,
+    });
+    const outerGround = new THREE.Mesh(
+      new THREE.PlaneGeometry(outerGroundW, outerGroundD),
+      outerMat,
+    );
+    outerGround.name = 'ground-exterior-surround';
+    outerGround.rotation.x = -Math.PI / 2;
+    outerGround.position.set(centerX, -0.008, centerZ);
+    outerGround.receiveShadow = true;
+    root.add(outerGround);
+  }
 
   // Playable compound ground slightly darker (~5%) than before with wet rain puddle mask
-  const groundMat = materials.createSurfaceMaterial('asphaltWet', {
-    color: 0xa8bac8,
-    repeatX: 9,
-    repeatY: 8,
-    roughness: 1.0,
-    metalness: 0.18,
-    wetPuddles: !isSnowTheme,
-  });
+  const groundMat = isCorporateTheme
+    ? materials.createSurfaceMaterial('polishedSlate', {
+        color: 0x7890a4,
+        repeatX: 10,
+        repeatY: 6,
+        roughness: 0.24,
+        metalness: 0.14,
+      })
+    : materials.createSurfaceMaterial('asphaltWet', {
+        color: 0xa8bac8,
+        repeatX: 9,
+        repeatY: 8,
+        roughness: 1.0,
+        metalness: 0.18,
+        wetPuddles: !isSnowTheme,
+      });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(boundsW, boundsD), groundMat);
   ground.name = 'ground-asphalt';
   ground.rotation.x = -Math.PI / 2;
@@ -388,7 +487,7 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       repeatX: Math.max(1, Math.round(gz.width / 6)),
       repeatY: Math.max(1, Math.round(gz.depth / 6)),
     });
-    if (zoneAlphaMap) {
+    if (zoneAlphaMap && !isCorporateTheme) {
       zoneMat.alphaMap = zoneAlphaMap;
       zoneMat.transparent = true;
       zoneMat.depthWrite = false;
@@ -448,9 +547,113 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       })
     : null;
 
+  const glassBarMatrices: THREE.Matrix4[] = [];
+  const glassBarDummy = new THREE.Object3D();
+  const ensureGlassMaterials = () => {
+    if (!glassBarGeo) glassBarGeo = new THREE.BoxGeometry(1, 1, 1);
+    if (!glassFrameMat) {
+      glassFrameMat = new THREE.MeshStandardMaterial({
+        color: 0x384a58,
+        roughness: 0.34,
+        metalness: 0.62,
+      });
+    }
+    if (!sharedGlassPaneMat) {
+      sharedGlassPaneMat = new THREE.MeshBasicMaterial({
+        color: 0x6ec8e6,
+        transparent: true,
+        opacity: 0.16,
+        depthWrite: false,
+      });
+    }
+  };
+
   const buildWall = (w: WallDef) => {
     const baseY = w.y ?? 0;
     const isFence = w.material === 'chainLink' || w.id.startsWith('fence-');
+    const isCutaway = Boolean(w.buildingId && w.cutawayLayer && w.cutawayLayer !== 'always');
+
+    if (w.glass) {
+      ensureGlassMaterials();
+      const longAlongX = w.width >= w.depth;
+      const span = longAlongX ? w.width : w.depth;
+
+      const paneW = longAlongX ? w.width : Math.min(0.08, w.width);
+      const paneD = longAlongX ? Math.min(0.08, w.depth) : w.depth;
+      const paneMat = isCutaway ? sharedGlassPaneMat!.clone() : sharedGlassPaneMat!;
+      const pane = new THREE.Mesh(
+        new THREE.BoxGeometry(paneW, Math.max(0.2, w.height - 0.28), paneD),
+        paneMat,
+      );
+      pane.name = `wall-glass-${w.id}`;
+      pane.position.set(w.x, baseY + w.height * 0.5, w.z);
+      pane.castShadow = false;
+      pane.receiveShadow = false;
+      registerCutaway(pane, paneMat, w.buildingId, w.cutawayLayer, 0.16);
+      root.add(pane);
+      trackWallObj(w.id, pane);
+
+      const mullionCount = Math.max(2, Math.floor(span / 3.6) + 1);
+      const mW = longAlongX ? 0.09 : Math.max(0.16, w.width);
+      const mD = longAlongX ? Math.max(0.16, w.depth) : 0.09;
+
+      if (isCutaway) {
+        const frameMat = glassFrameMat!.clone();
+        const sill = new THREE.Mesh(glassBarGeo!, frameMat);
+        sill.position.set(w.x, baseY + 0.07, w.z);
+        sill.scale.set(w.width, 0.14, w.depth);
+        sill.receiveShadow = true;
+        registerCutaway(sill, frameMat, w.buildingId, w.cutawayLayer, 1);
+        root.add(sill);
+        trackWallObj(w.id, sill);
+
+        const header = new THREE.Mesh(glassBarGeo!, frameMat);
+        header.position.set(w.x, baseY + w.height - 0.07, w.z);
+        header.scale.set(w.width, 0.14, w.depth);
+        registerCutaway(header, frameMat, w.buildingId, w.cutawayLayer, 1);
+        root.add(header);
+        trackWallObj(w.id, header);
+
+        for (let i = 0; i < mullionCount; i++) {
+          const t = mullionCount === 1 ? 0 : i / (mullionCount - 1) - 0.5;
+          const m = new THREE.Mesh(glassBarGeo!, frameMat);
+          m.position.set(
+            w.x + (longAlongX ? t * (span - 0.09) : 0),
+            baseY + w.height * 0.5,
+            w.z + (longAlongX ? 0 : t * (span - 0.09)),
+          );
+          m.scale.set(mW, w.height, mD);
+          registerCutaway(m, frameMat, w.buildingId, w.cutawayLayer, 1);
+          root.add(m);
+          trackWallObj(w.id, m);
+        }
+      } else {
+        glassBarDummy.rotation.set(0, 0, 0);
+        // Sill
+        glassBarDummy.position.set(w.x, baseY + 0.07, w.z);
+        glassBarDummy.scale.set(w.width, 0.14, w.depth);
+        glassBarDummy.updateMatrix();
+        glassBarMatrices.push(glassBarDummy.matrix.clone());
+        // Header
+        glassBarDummy.position.set(w.x, baseY + w.height - 0.07, w.z);
+        glassBarDummy.scale.set(w.width, 0.14, w.depth);
+        glassBarDummy.updateMatrix();
+        glassBarMatrices.push(glassBarDummy.matrix.clone());
+        // Mullions
+        for (let i = 0; i < mullionCount; i++) {
+          const t = mullionCount === 1 ? 0 : i / (mullionCount - 1) - 0.5;
+          glassBarDummy.position.set(
+            w.x + (longAlongX ? t * (span - 0.09) : 0),
+            baseY + w.height * 0.5,
+            w.z + (longAlongX ? 0 : t * (span - 0.09)),
+          );
+          glassBarDummy.scale.set(mW, w.height, mD);
+          glassBarDummy.updateMatrix();
+          glassBarMatrices.push(glassBarDummy.matrix.clone());
+        }
+      }
+      return;
+    }
 
     if (isFence) {
       const baseHeight = 0.65;
@@ -460,6 +663,7 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
         repeatY: 1,
         roughness: 0.9,
         metalness: 0.05,
+        shared: !isCutaway,
       });
       const baseMesh = new THREE.Mesh(
         new THREE.BoxGeometry(w.width, baseHeight, w.depth),
@@ -580,6 +784,7 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
           roughness: 0.76,
           metalness: 0.18,
           bumpScale: 0.032,
+          shared: !isCutaway,
         });
 
     const mesh = new THREE.Mesh(
@@ -616,6 +821,21 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
 
   for (const w of compound.walls) {
     buildWall(w);
+  }
+  if (glassBarMatrices.length > 0 && glassBarGeo && glassFrameMat) {
+    const glassFrameBars = new THREE.InstancedMesh(
+      glassBarGeo,
+      glassFrameMat,
+      glassBarMatrices.length,
+    );
+    glassFrameBars.name = 'glass-frame-bars';
+    glassFrameBars.castShadow = false;
+    glassFrameBars.receiveShadow = true;
+    for (let i = 0; i < glassBarMatrices.length; i++) {
+      glassFrameBars.setMatrixAt(i, glassBarMatrices[i]);
+    }
+    glassFrameBars.instanceMatrix.needsUpdate = true;
+    root.add(glassFrameBars);
   }
 
   // --- SLABS (UPPER FLOORS, ROOFS & NON-CUTAWAY BRIDGES) ---
@@ -899,17 +1119,17 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
   const decals = buildCompoundDecals(compound, materials);
   root.add(decals.root);
 
-  // --- NOIR / ALPINE LIGHTING RIG ---
+  // --- NOIR / ALPINE / CORPORATE LIGHTING RIG ---
   const hemi = new THREE.HemisphereLight(
-    isSnowTheme ? 0x9abbe0 : 0x3b7ca8,
-    isSnowTheme ? 0x223850 : 0x0d1b28,
-    isSnowTheme ? 0.86 : 0.62,
+    isSnowTheme ? 0x9abbe0 : isCorporateTheme ? 0x649ec0 : 0x3b7ca8,
+    isSnowTheme ? 0x223850 : isCorporateTheme ? 0x162634 : 0x0d1b28,
+    isSnowTheme ? 0.86 : isCorporateTheme ? 0.68 : 0.62,
   );
   root.add(hemi);
 
   const moonKey = new THREE.DirectionalLight(
-    isSnowTheme ? 0xcde4ff : 0x84b8da,
-    isSnowTheme ? 0.92 : 0.7,
+    isSnowTheme ? 0xcde4ff : isCorporateTheme ? 0x9ec8e6 : 0x84b8da,
+    isSnowTheme ? 0.92 : isCorporateTheme ? 0.78 : 0.7,
   );
   const halfSpan =
     Math.max(
@@ -935,8 +1155,8 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
 
   // Cool Prussian-blue rim light opposite camera azimuth to separate dark matte silhouettes
   const rimLight = new THREE.DirectionalLight(
-    isSnowTheme ? 0x8cc4f0 : 0x4ea3d8,
-    isSnowTheme ? 0.42 : 0.62,
+    isSnowTheme ? 0x8cc4f0 : isCorporateTheme ? 0x5cb0e2 : 0x4ea3d8,
+    isSnowTheme ? 0.42 : isCorporateTheme ? 0.58 : 0.62,
   );
   rimLight.name = 'prussian-rim-light';
   rimLight.position.set(centerX - 24, 16, centerZ - 26);
@@ -1096,7 +1316,7 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       spot.position.set(l.x, l.y, l.z);
       spot.target.position.set(tx, 0, tz);
       // Cap shadow-casting SpotLights so shadow passes stay fast and under MAX_TEXTURE_IMAGE_UNITS(16)
-      if (shadowSpotCount < MAX_SHADOW_SODIUM_LIGHTS) {
+      if (!isCorporateTheme && shadowSpotCount < MAX_SHADOW_SODIUM_LIGHTS) {
         shadowSpotCount += 1;
         spot.castShadow = true;
         spot.shadow.mapSize.set(512, 512);
@@ -1601,6 +1821,12 @@ export function buildCompoundScene(compound: CompoundData): BuiltCompoundScene {
       razorCoilMat?.dispose();
       razorBracketGeo?.dispose();
       razorBracketMat?.dispose();
+      skylineUnitGeo?.dispose();
+      skylineTowerMat?.dispose();
+      skylineWindowMat?.dispose();
+      glassBarGeo?.dispose();
+      glassFrameMat?.dispose();
+      sharedGlassPaneMat?.dispose();
       shaftTexture?.dispose();
       zoneAlphaMap?.dispose();
     },

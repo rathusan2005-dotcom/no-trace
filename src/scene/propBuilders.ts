@@ -67,12 +67,46 @@ export const ALL_PROP_KINDS: readonly PropKind[] = [
   'guardBooth',
   'barrierArm',
   'oisSuv',
+  'oisLogoWall',
+  'receptionDesk',
+  'turnstile',
+  'cubicleDesk',
+  'conferenceTable',
+  'officeSofa',
+  'vossDesk',
+  'upsCore',
+  'elevatorBank',
 ] as const;
 
 const stencilTextureCache = new Map<string, THREE.CanvasTexture>();
 let cachedBayHazardTexture: THREE.CanvasTexture | null = null;
 let cachedBayHeaderTexture: THREE.CanvasTexture | null = null;
 let cachedCrateLabelTexture: THREE.CanvasTexture | null = null;
+let cachedOisLogoTexture: THREE.CanvasTexture | null = null;
+
+function getOisLogoTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  if (cachedOisLogoTexture) return cachedOisLogoTexture;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 192;
+  const cx = c.getContext('2d');
+  if (cx) {
+    cx.clearRect(0, 0, 512, 192);
+    cx.fillStyle = '#e8fbff';
+    cx.font = 'bold 132px ui-sans-serif, system-ui, sans-serif';
+    cx.textAlign = 'center';
+    cx.textBaseline = 'middle';
+    cx.fillText('OIS', 256, 88);
+    cx.fillStyle = 'rgba(150, 232, 248, 0.85)';
+    cx.font = 'bold 20px ui-monospace, SFMono-Regular, Menlo, monospace';
+    cx.fillText('LEVEL 42 · INTERNAL SECURITY', 256, 158);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  cachedOisLogoTexture = t;
+  return t;
+}
 
 const STENCIL_SUBLINES: Record<string, string> = {
   'OIS-04': 'SECTOR 04 // RESTRICTED CARGO',
@@ -352,8 +386,13 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
     'bodyBag',
     'tempDisplay',
     'snowDrift',
+    'oisLogoWall',
+    'turnstile',
+    'elevatorBank',
+    'officeSofa',
   ]);
   const propCastsShadow = !nonShadowKinds.has(p.kind);
+  const isStatic = !(p.buildingId && p.cutawayLayer && p.cutawayLayer !== 'always');
 
   const reg = (
     mesh: THREE.Mesh,
@@ -398,6 +437,7 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
             roughness: 0.68,
             metalness: 0.34,
             bumpScale: 0.08,
+            shared: isStatic,
           },
         );
         const body = new THREE.Mesh(
@@ -897,7 +937,7 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
     case 'crate': {
       const woodMat = ctx.materials.createSurfaceMaterial(
         p.material ?? 'wornWoodPlank',
-        { color: p.color, roughness: 0.86, metalness: 0.06 },
+        { color: p.color, roughness: 0.86, metalness: 0.06, shared: isStatic },
       );
       const body = new THREE.Mesh(
         new THREE.BoxGeometry(p.width, p.height, p.depth),
@@ -1161,7 +1201,7 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
     case 'pillar': {
       const mat = ctx.materials.createSurfaceMaterial(
         p.material ?? 'agedStone',
-        { color: p.color, roughness: 0.88, metalness: 0.06 },
+        { color: p.color, roughness: 0.88, metalness: 0.06, shared: isStatic },
       );
       const shaft = new THREE.Mesh(
         new THREE.BoxGeometry(p.width * 0.86, p.height, p.depth * 0.86),
@@ -1213,7 +1253,7 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
     case 'woodenWardrobe': {
       const woodMat = ctx.materials.createSurfaceMaterial(
         p.material ?? 'wornWoodPlank',
-        { color: p.color, roughness: 0.84, metalness: 0.04 },
+        { color: p.color, roughness: 0.84, metalness: 0.04, shared: isStatic },
       );
       const cabinet = new THREE.Mesh(
         new THREE.BoxGeometry(p.width, p.height, p.depth),
@@ -1316,6 +1356,7 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
           repeatY: 1,
           roughness: 0.6,
           metalness: 0.42,
+          shared: isStatic,
         },
       );
       const panel = new THREE.Mesh(
@@ -2333,6 +2374,327 @@ export function buildPropVisual(p: PropDef, ctx: PropBuildContext): THREE.Group 
           group.add(s1, s2);
         }
       }
+      break;
+    }
+
+    case 'oisLogoWall': {
+      const backMat = ctx.materials.createSurfaceMaterial('brushedMetal', {
+        color: p.color ?? '#1e2833',
+        roughness: 0.36,
+        metalness: 0.72,
+        shared: isStatic,
+      });
+      const back = new THREE.Mesh(
+        new THREE.BoxGeometry(p.width, p.height, p.depth),
+        backMat,
+      );
+      back.position.y = p.height * 0.5;
+      reg(back, backMat, 0.85, 1, false, true);
+
+      const tex = getOisLogoTexture();
+      if (tex) {
+        const logoMat = new THREE.MeshBasicMaterial({
+          map: tex,
+          color: new THREE.Color(0x9eeeff).multiplyScalar(1.85),
+          transparent: true,
+          depthWrite: false,
+        });
+        const longAlongX = p.width >= p.depth;
+        const signGeo = new THREE.PlaneGeometry(
+          Math.max(1.8, (longAlongX ? p.width : p.depth) * 0.78),
+          Math.max(0.9, p.height * 0.56),
+        );
+        const sign = new THREE.Mesh(signGeo, logoMat);
+        if (longAlongX) {
+          sign.position.set(0, p.height * 0.58, p.depth * 0.5 + 0.03);
+        } else {
+          sign.position.set(p.width * 0.5 + 0.03, p.height * 0.58, 0);
+          sign.rotation.y = Math.PI / 2;
+        }
+        group.add(sign);
+      }
+      break;
+    }
+
+    case 'receptionDesk': {
+      const counterMat = ctx.materials.createSurfaceMaterial('polishedSlate', {
+        color: p.color ?? '#22303c',
+        roughness: 0.25,
+        metalness: 0.2,
+        shared: isStatic,
+      });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(p.width, p.height, p.depth), counterMat);
+      body.position.y = p.height * 0.5;
+      reg(body, counterMat, 0.88);
+
+      const ledMat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(p.accentColor ?? '#48e2f5').multiplyScalar(1.6),
+      });
+      const kick = new THREE.Mesh(
+        new THREE.BoxGeometry(p.width + 0.04, 0.08, p.depth + 0.04),
+        ledMat,
+      );
+      kick.position.y = 0.09;
+      group.add(kick);
+
+      const screenMat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(0x52daf2).multiplyScalar(1.65),
+      });
+      for (const s of [-0.28, 0.28]) {
+        const mon = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.3, 0.06), screenMat);
+        mon.position.set(s * p.width, p.height + 0.22, -0.1);
+        group.add(mon);
+      }
+      break;
+    }
+
+    case 'turnstile': {
+      const steelMat = ctx.materials.createSurfaceMaterial('brushedMetal', {
+        color: p.color ?? '#586c7e',
+        roughness: 0.32,
+        metalness: 0.82,
+        shared: isStatic,
+      });
+      const padMat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(p.accentColor ?? '#48e2f5').multiplyScalar(1.65),
+      });
+      const glassMat = new THREE.MeshStandardMaterial({
+        color: 0x5ed2e8,
+        roughness: 0.1,
+        metalness: 0.5,
+        transparent: true,
+        opacity: 0.45,
+      });
+      const base = new THREE.Mesh(new THREE.BoxGeometry(p.width, p.height, p.depth * 0.38), steelMat);
+      base.position.y = p.height * 0.5;
+      reg(base, steelMat, 0.82, 1, false, true);
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.18), padMat);
+      pad.position.set(p.width * 0.32, p.height + 0.02, 0);
+      group.add(pad);
+      const paddle = new THREE.Mesh(new THREE.BoxGeometry(0.06, p.height * 0.72, p.depth * 0.55), glassMat);
+      paddle.position.set(0, p.height * 0.44, p.depth * 0.34);
+      group.add(paddle);
+      break;
+    }
+
+    case 'cubicleDesk': {
+      const partMat = ctx.materials.createSurfaceMaterial('officeCarpet', {
+        color: p.color ?? '#3b4856',
+        roughness: 0.92,
+        metalness: 0.04,
+        shared: isStatic,
+      });
+      const topMat = new THREE.MeshStandardMaterial({
+        color: 0x687a8c,
+        roughness: 0.58,
+        metalness: 0.12,
+      });
+      // Opaque half-height divider wall (crouch cover)
+      const divider = new THREE.Mesh(new THREE.BoxGeometry(p.width, p.height, 0.14), partMat);
+      divider.position.set(0, p.height * 0.5, -p.depth * 0.42);
+      reg(divider, partMat, 0.85);
+      const sideDiv = new THREE.Mesh(new THREE.BoxGeometry(0.12, p.height, p.depth * 0.65), partMat);
+      sideDiv.position.set(-p.width * 0.46, p.height * 0.5, -p.depth * 0.14);
+      reg(sideDiv, partMat, 0.8);
+
+      const desk = new THREE.Mesh(new THREE.BoxGeometry(p.width * 0.92, 0.09, p.depth * 0.52), topMat);
+      desk.position.set(0, 0.76, -p.depth * 0.12);
+      reg(desk, topMat, 0.65, 1, false, true);
+
+      const screenMat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(p.accentColor ?? '#62d4f0').multiplyScalar(1.55),
+      });
+      for (const ox of [-0.26, 0.26]) {
+        const mon = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.05), screenMat);
+        mon.position.set(ox, 1.0, -p.depth * 0.24);
+        group.add(mon);
+      }
+
+      const chairMat = new THREE.MeshStandardMaterial({ color: 0x222c36, roughness: 0.8 });
+      const chair = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.48), chairMat);
+      chair.position.set(0.08, 0.24, p.depth * 0.28);
+      reg(chair, chairMat, 0.55, 1, false, true);
+      break;
+    }
+
+    case 'conferenceTable': {
+      const topMat = new THREE.MeshStandardMaterial({
+        color: 0x2c3f50,
+        roughness: 0.16,
+        metalness: 0.62,
+      });
+      const legMat = ctx.materials.createSurfaceMaterial('brushedMetal', {
+        color: 0x546676,
+        roughness: 0.35,
+        metalness: 0.78,
+        shared: isStatic,
+      });
+      const top = new THREE.Mesh(new THREE.BoxGeometry(p.width, 0.1, p.depth), topMat);
+      top.position.y = p.height;
+      reg(top, topMat, 0.82, 1, true, true);
+      for (const sx of [-0.36, 0.36]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, p.height, p.depth * 0.6), legMat);
+        leg.position.set(sx * p.width, p.height * 0.5, 0);
+        reg(leg, legMat, 0.5, 1, false, true);
+      }
+      const chairMat = new THREE.MeshStandardMaterial({ color: 0x24303a, roughness: 0.78 });
+      const count = Math.max(2, Math.round(p.width / 1.25));
+      for (let i = 0; i < count; i++) {
+        const cx = -p.width * 0.4 + (i / Math.max(1, count - 1)) * p.width * 0.8;
+        for (const sz of [-1, 1]) {
+          const ch = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.52, 0.42), chairMat);
+          ch.position.set(cx, 0.26, sz * (p.depth * 0.68));
+          reg(ch, chairMat, 0.4, 1, false, true);
+        }
+      }
+      break;
+    }
+
+    case 'officeSofa': {
+      const leatherMat = new THREE.MeshStandardMaterial({
+        color: p.color ?? '#222b34',
+        roughness: 0.68,
+        metalness: 0.12,
+      });
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(p.width, p.height * 0.5, p.depth * 0.85), leatherMat);
+      seat.position.y = p.height * 0.25;
+      reg(seat, leatherMat, 0.78, 1, false, true);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(p.width, p.height * 0.88, p.depth * 0.24), leatherMat);
+      back.position.set(0, p.height * 0.44, -p.depth * 0.34);
+      reg(back, leatherMat, 0.78, 1, false, true);
+      // Side architectural planter accent
+      const potMat = new THREE.MeshStandardMaterial({ color: 0x2c363e, roughness: 0.7 });
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x2b5944, roughness: 0.86 });
+      const pot = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.52, 0.55), potMat);
+      pot.position.set(p.width * 0.62, 0.26, -p.depth * 0.1);
+      const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.9, 6), leafMat);
+      leaf.position.set(p.width * 0.62, 0.92, -p.depth * 0.1);
+      group.add(pot, leaf);
+      break;
+    }
+
+    case 'vossDesk': {
+      const woodMat = ctx.materials.createSurfaceMaterial('walnutWood', {
+        color: p.color ?? '#7a4b2a',
+        roughness: 0.48,
+        metalness: 0.08,
+        shared: isStatic,
+      });
+      const top = new THREE.Mesh(new THREE.BoxGeometry(p.width, 0.14, p.depth), woodMat);
+      top.position.y = p.height - 0.07;
+      reg(top, woodMat, 0.88);
+      for (const sz of [-0.36, 0.36]) {
+        const ped = new THREE.Mesh(new THREE.BoxGeometry(p.width * 0.78, p.height - 0.14, p.depth * 0.18), woodMat);
+        ped.position.set(0, (p.height - 0.14) * 0.5, sz * p.depth);
+        reg(ped, woodMat, 0.75);
+      }
+
+      // Warm glowing amber brass desk lamp (signature focal light of Layer 3!)
+      const brassMat = new THREE.MeshStandardMaterial({ color: 0xd9a13b, roughness: 0.28, metalness: 0.85 });
+      const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.06, 10), brassMat);
+      lampBase.position.set(-p.width * 0.15, p.height + 0.03, p.depth * 0.28);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.38, 8), brassMat);
+      stem.position.set(-p.width * 0.15, p.height + 0.22, p.depth * 0.28);
+      const shadeMat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(0xffbe55).multiplyScalar(2.0),
+      });
+      const shade = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.22, 12), shadeMat);
+      shade.position.set(-p.width * 0.15, p.height + 0.46, p.depth * 0.28);
+      group.add(lampBase, stem, shade);
+
+      // Highlighted Fort Mercer dossier folder
+      const folderMat = new THREE.MeshStandardMaterial({
+        color: 0xe8d5a8,
+        emissive: 0x3b2810,
+        emissiveIntensity: 0.35,
+        roughness: 0.75,
+      });
+      const folder = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.54), folderMat);
+      folder.position.set(p.width * 0.12, p.height + 0.025, -p.depth * 0.18);
+      folder.rotation.y = 0.22;
+      group.add(folder);
+      const tabMat = new THREE.MeshBasicMaterial({ color: 0xd93832 });
+      const tab = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.045, 0.1), tabMat);
+      tab.position.set(p.width * 0.12 + 0.16, p.height + 0.028, -p.depth * 0.18 - 0.18);
+      group.add(tab);
+      break;
+    }
+
+    case 'upsCore': {
+      const bodyMat = ctx.materials.createSurfaceMaterial('brushedMetal', {
+        color: p.color ?? '#2b1a1c',
+        roughness: 0.4,
+        metalness: 0.72,
+        shared: isStatic,
+      });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(p.width, p.height, p.depth), bodyMat);
+      body.position.y = p.height * 0.5;
+      reg(body, bodyMat, 0.92);
+
+      const pipeMat = new THREE.MeshStandardMaterial({ color: 0xb83028, roughness: 0.38, metalness: 0.58 });
+      for (const ox of [-0.3, 0.3]) {
+        const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, p.height * 0.9, 10), pipeMat);
+        tank.position.set(ox * p.width, p.height * 0.45, p.depth * 0.5 + 0.14);
+        reg(tank, pipeMat, 0.65, 1, false, true);
+      }
+
+      const warnMat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(p.accentColor ?? '#ff5226').multiplyScalar(1.9),
+      });
+      const strip = new THREE.Mesh(
+        new THREE.BoxGeometry(p.width * 0.86, 0.12, p.depth + 0.04),
+        warnMat,
+      );
+      strip.position.y = p.height * 0.78;
+      group.add(strip);
+
+      const beacon = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.18, 0.26), warnMat);
+      beacon.position.y = p.height + 0.09;
+      group.add(beacon);
+
+      const hazMat = ctx.materials.createSurfaceMaterial('hazardTrim', {
+        color: '#ffffff',
+        repeatX: 2,
+        repeatY: 1,
+      });
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(p.width + 0.04, 0.18, p.depth + 0.04), hazMat);
+      trim.position.y = 0.09;
+      group.add(trim);
+      break;
+    }
+
+    case 'elevatorBank': {
+      const frameMat = ctx.materials.createSurfaceMaterial('brushedMetal', {
+        color: p.color ?? '#40505e',
+        roughness: 0.32,
+        metalness: 0.82,
+        shared: isStatic,
+      });
+      const doorMat = new THREE.MeshStandardMaterial({
+        color: 0x3a4a58,
+        roughness: 0.26,
+        metalness: 0.88,
+      });
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(p.width, p.height, p.depth), frameMat);
+      frame.position.y = p.height * 0.5;
+      reg(frame, frameMat, 0.85, 1, false, true);
+
+      const seam = new THREE.Mesh(
+        new THREE.BoxGeometry(p.width + 0.04, p.height * 0.82, p.depth * 0.06),
+        doorMat,
+      );
+      seam.position.set(0, p.height * 0.42, 0);
+      group.add(seam);
+
+      const indicatorMat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(p.accentColor ?? '#48e2f5').multiplyScalar(1.75),
+      });
+      const header = new THREE.Mesh(
+        new THREE.BoxGeometry(p.width * 0.35, 0.16, p.depth * 0.46),
+        indicatorMat,
+      );
+      header.position.y = p.height * 0.92;
+      group.add(header);
       break;
     }
   }

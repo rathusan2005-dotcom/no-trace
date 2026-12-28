@@ -101,7 +101,96 @@ export function getMissionIntroLines(compoundId: string): DialogueLine[] {
       },
     ];
   }
+  if (compoundId === 'ois-hq-level42') {
+    return [
+      {
+        id: 'm5-intro-1',
+        speaker: 'GHOST',
+        voice: 'ghost_quiet',
+        text: 'Forty-two stories up. Every lock on this floor was built for me.',
+        anchor: { kind: 'player' },
+        tone: 'whisper',
+        charsPerSec: 20,
+        holdSec: 3.2,
+      },
+    ];
+  }
   return [];
+}
+
+export function getM5ChiefInterrogationLines(guardId: string): DialogueLine[] {
+  return [
+    {
+      id: 'm5-chief-1',
+      speaker: 'GHOST',
+      voice: 'ghost_quiet',
+      text: 'Biometric airlock. Open it.',
+      anchor: { kind: 'player' },
+      tone: 'whisper',
+      charsPerSec: 22,
+      holdSec: 1.4,
+    },
+    {
+      id: 'm5-chief-2',
+      speaker: 'CHIEF OF SECURITY',
+      voice: 'commander_shaky',
+      text: "P-Protocol override's on my key—Executive Wing's open! Don't—",
+      anchor: { kind: 'guard', guardId },
+      tone: 'normal',
+      charsPerSec: 28,
+      holdSec: 2.2,
+    },
+  ];
+}
+
+export function getVossConfrontationLines(vossGuardId: string): DialogueLine[] {
+  return [
+    {
+      id: 'm5-voss-1',
+      speaker: 'VOSS',
+      voice: 'voss_cold',
+      text: 'Hardened cameras. Biometric check-ins. Three patrol layers.',
+      anchor: { kind: 'guard', guardId: vossGuardId },
+      tone: 'normal',
+      charsPerSec: 22,
+      holdSec: 2.4,
+    },
+    {
+      id: 'm5-voss-2',
+      speaker: 'VOSS',
+      voice: 'voss_cold',
+      text: 'I wrote the protocol myself. How did you get in?',
+      anchor: { kind: 'guard', guardId: vossGuardId },
+      tone: 'normal',
+      charsPerSec: 22,
+      holdSec: 2.4,
+    },
+    {
+      id: 'm5-voss-3',
+      speaker: 'GHOST',
+      voice: 'ghost_quiet',
+      text: 'You taught me to leave zero trace.',
+      anchor: { kind: 'player' },
+      tone: 'whisper',
+      charsPerSec: 20,
+      holdSec: 2.8,
+    },
+  ];
+}
+
+export function getM5BurnPivotLines(): DialogueLine[] {
+  return [
+    {
+      id: 'm5-pivot-1',
+      speaker: 'GHOST',
+      voice: 'ghost_quiet',
+      text: 'Not this time. Nobody replaces me.',
+      anchor: { kind: 'player' },
+      tone: 'whisper',
+      charsPerSec: 18,
+      holdSec: 3.2,
+    },
+  ];
 }
 
 export function getCommanderInterrogationLines(guardId: string): DialogueLine[] {

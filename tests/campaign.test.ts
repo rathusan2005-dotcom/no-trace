@@ -30,6 +30,7 @@ describe('campaign progress persistence', () => {
       'smugglers-haven',
       'saltgate-annex',
       'dockyard-occupied',
+      'ois-hq-level42',
     ]);
 
     const initial = loadCampaignProgress(store);
@@ -85,6 +86,18 @@ describe('campaign progress persistence', () => {
     const m4 = CAMPAIGN_MISSIONS.find((m) => m.id === 'dockyard-occupied')!;
     expect(m4.playable).toBe(true);
     expect(m4.loreTotal).toBe(3);
+
+    recordMissionCompletion(
+      'dockyard-occupied',
+      { rating: 'NO_TRACE', elapsedSeconds: 360 },
+      [],
+      store,
+    );
+    p = loadCampaignProgress(store);
+    expect(getDefaultSelectedMissionId(p)).toBe('ois-hq-level42');
+    const m5 = CAMPAIGN_MISSIONS.find((m) => m.id === 'ois-hq-level42')!;
+    expect(m5.playable).toBe(true);
+    expect(m5.loreTotal).toBe(3);
 
     resetCampaignProgress(store);
     const cleared = loadCampaignProgress(store);

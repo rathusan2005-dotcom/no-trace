@@ -229,6 +229,7 @@ export interface GuardRuntime {
   interrogated: boolean;
   beingInterrogated: boolean;
   interrogationTimer: number;
+  vossTarget: boolean;
 }
 
 export interface GuardSnapshotEntry {
@@ -456,6 +457,7 @@ function createGuardFromDef(
     interrogated: false,
     beingInterrogated: false,
     interrogationTimer: 0,
+    vossTarget: Boolean(def.vossTarget),
   };
 }
 
@@ -1088,6 +1090,19 @@ export function createGuardManager(
       }
 
       if (!g.alive) continue;
+
+      // Director Voss stays calm & unarmed at his desk, turning smoothly to face Ghost inside his office
+      if (g.vossTarget) {
+        g.state = 'Patrol';
+        g.awareness = 0;
+        g.aimProgress = 0;
+        g.aimTarget = null;
+        if (player.alive && Math.hypot(player.x - g.x, player.z - g.z) <= 10.5) {
+          const desiredYaw = Math.atan2(player.x - g.x, player.z - g.z);
+          g.yaw = moveTowardsAngle(g.yaw, desiredYaw, safeDt * 4.2);
+        }
+        continue;
+      }
 
       // Site Commander held in real-time interrogation or post-interrogation kneeling stun
       if (g.beingInterrogated) {

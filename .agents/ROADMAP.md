@@ -68,14 +68,19 @@
 - [x] **v3.0.0 BETA 3 — Mission 4: *The Dockyard — Occupied* (Map Revisit & Rescue)**
   - Transformed `dockyard-occupied.json` (`bounds: -36..26 × -19..34`) with South/West outer perimeter extension (`guardBooth`, `barrierArm`, `oisSuv`, razor-wire fences), matte-black `OIS-04` containers, packed crimson watch post (`3` server racks), clinical `2F Detention Office`, `2` sweeping white LED searchlights, `4` explosive fuel drums, and `4` hardened tamper-alarm cameras
   - `11` guards (`3` outer + `8` inner incl. `3` DMS officers w/ `18s` spoofable radio & **OIS Site Commander** w/ unpaused real-time `[E] Interrogate` yielding `2F` keycard), **Dr. Hassan** follow/hold/concealed escort AI + `2` static 2F survivors, `clearAllGuardsToExtract` gate, synced `m4_calm` ↔ `m4_tense` BGM, and `3` lore clues (`205/205` tests)
-- [ ] **v3.0.0 BETA 4 — Mission 5: *OIS Headquarters — Level 42* ("Zero Trace" Finale)**
-  - New 2 AM glass-and-concrete corporate tower compound (fluorescent teals, amber desk lamps, crimson server rooms, tall rain windows)
-  - Hardened layered security (biometric check-ins, hardened cameras, 3 patrol layers)
-  - Unarmed Voss office finale (`[E] Takedown` or single silenced shot → silence → `EVIDENCE: 0.` / `CONTRACT: CLOSED.`)
+- [x] **v3.0.0 — Mission 5: *OIS Headquarters — Level 42* ("Zero Trace" Finale)** *(storyboard vision: `docs/superpowers/specs/2026-12-28-mission-5-ois-hq-vision.md`)*
+  - 2 AM glass-and-concrete corporate tower compound with instanced skyline backdrop, 4 tone-lifted corporate PBR surfaces (`polishedSlate`, `officeCarpet`, `walnutWood`, `brushedMetal`), midpoint teal/crimson/amber lighting, and solid transparent glass walls
+  - Hardened layered security (biometric airlock dual unlock, `4` hardened cameras, `3` DMS officers, Chief of Security interrogation, `m5_stealth` / `m5_voss` / `m5_escape` BGM, hushed carpet footsteps)
+  - Unarmed Voss office finale → `1.0s` silence → Burn Level 42 UPS Core overload + instanced fire/smoke escape run → `EVIDENCE: TOTAL LOSS. / CONTRACT: CLOSED.` blackout stamp (`218/218` tests)
 
-## Side-Drops & Backlog
+## Long-Term Roadmap (Revised 2026-12-28)
+1. [x] **Finish Mission 5 — *OIS Headquarters — Level 42*** *(shipped in `v3.0.0` Stable!)*
+2. [ ] **Girlfriend Mode ("Thangam Protocol")** — secret easy-mode surprise (hidden trigger/URL param): significantly easier, auto-aim, recruits some guards to her team with funny text bubbles (e.g. *"omg are you queen naadia? initiating the thangam protocol"* — reuses campaign dialogue/garble system), keeps body dragging fully intact, plus cute/funny extras
+3. [ ] **Break!** — clean pause after shipping Mission 5 & Thangam Protocol
+4. [ ] **Port to Godot (Full Visual & Map Redesign)** — rebuild with brand new visuals and redesigned maps using the new workflow: storyboard in a separate chat → generate map layout with an image model → build directly from the visual blueprint instead of building blindly
+
+## Post-Port / Optional Backlog
 - [ ] **Hard / Professional Mode & 4-Tier Rating Rework** — Optional zero-blood fists/takedown-only challenge paired with reworked infiltration ratings: **No Trace** (never seen, zero blood — ideal once more non-lethal tools exist), **Ghost** (never seen, blood trails allowed), **No Witnesses / Erased** (caught on camera or seen by a guard, then cameras disabled/destroyed or witnesses eliminated), and **Compromised** (seen/recorded and escaped without clearing cameras/witnesses)
-- [ ] **Girlfriend Mode ("Thangam Protocol")** — *(easiest right after `v2.0.0 BETA 4`!)* secret easy-mode surprise (hidden trigger/URL param): significantly easier, auto-aim, recruits some guards to her team with funny text bubbles (e.g. *"omg are you queen naadia? initiating the thangam protocol"* — reuses campaign dialogue/garble system), keeps body dragging fully intact, plus cute/funny extras
 - [ ] More enemy types (Armored Heavy, Flashlight Patrol, K9)
 - [ ] More gadgets (Door Chime, Lockpick/Cloner)
 - [ ] Expanded animations (pistol recoil, locker/dumpster door swing, camera spark/fizzle, crouch-drag posture, corner lean/peek)

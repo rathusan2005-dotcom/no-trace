@@ -144,6 +144,13 @@ export function buildCompoundDecals(
   const root = new THREE.Group();
   root.name = 'decals-root';
 
+  if (compound.theme === 'corporateHighrise') {
+    return {
+      root,
+      dispose() {},
+    };
+  }
+
   const isSnow = compound.theme === 'alpineSnow';
   const rand = makeRng(`decals:${compound.id}`);
   const footprints = compound.buildings.map((b) => b.footprint);

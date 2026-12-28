@@ -22,10 +22,13 @@ import {
   getFiringRangeAccidentLines,
   getFiringRangeNoLighterLines,
   getHassanReunionLines,
+  getM5BurnPivotLines,
+  getM5ChiefInterrogationLines,
   getMissionIntroLines,
   getMissionOutroLines,
   getObjectivePickupLines,
   getVaultPickupLines,
+  getVossConfrontationLines,
 } from './cutscenes';
 import { createDialogueController, type DialogueAnchor, type DialogueSfx } from './dialogue';
 import { createEscortController } from './escort';
@@ -66,6 +69,7 @@ import { createLoadoutController, type ActiveTool } from './loadout';
 import { computeLurePreview, createLureSystem } from './lure';
 import { buildCompoundNavGrids } from './navGrid';
 import { createObjectiveController, type InteractPrompt } from './objectives';
+import { BURN_INTERACT_RANGE, createMission5Controller } from './mission5';
 import { createRunStatsTracker, type RunSummary } from './ratings';
 import {
   loadSettings,
@@ -102,6 +106,7 @@ import { createObjectiveVisuals } from '../scene/objectiveMesh';
 import { createPlayerMesh, type PlayerWeaponVisual } from '../scene/playerMesh';
 import { createDroneVisual } from '../scene/droneMesh';
 import { createEscortVisual, createStaticSurvivorsVisual } from '../scene/escortMesh';
+import { createFireEscapeVfx } from '../scene/fireEscapeVfx';
 import { createSearchlightVisual } from '../scene/searchlightMesh';
 import { createSmokeVisualManager } from '../scene/smokeMesh';
 import type { CompoundData, EscalationState, FloorLevel } from '../types/compound';
@@ -152,20 +157,25 @@ export function createGameEngine(
   compound: CompoundData,
   options: GameEngineOptions = {},
 ): GameEngine {
+  const getEffectivePixelRatio = (mode: VisualStyleMode): number =>
+    mode === 'retro' ? 1 : Math.min(window.devicePixelRatio || 1, 1.25);
+
+  let viewportW = container.clientWidth || window.innerWidth;
+  let viewportH = container.clientHeight || window.innerHeight;
+  let canvasRect: DOMRect | null = null;
+
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
     powerPreference: 'high-performance',
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
-  renderer.setSize(
-    container.clientWidth || window.innerWidth,
-    container.clientHeight || window.innerHeight,
-  );
+  renderer.setSize(viewportW, viewportH);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.AgXToneMapping;
   renderer.toneMappingExposure = 0.96;
   container.appendChild(renderer.domElement);
+  canvasRect = renderer.domElement.getBoundingClientRect();
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x04070c);
@@ -195,6 +205,7 @@ export function createGameEngine(
   const footprintManager = createFootprintManager();
   const droneCtrl = createDroneController(compound.bounds);
   const escortCtrl = createEscortController(compound, built.colliders);
+  const mission5Ctrl = createMission5Controller(compound);
   const checkpointMgr = createCheckpointManager();
   const focusCtrl = createFocusController();
 
@@ -224,17 +235,14 @@ export function createGameEngine(
   const loreMgr = createLoreManager(compound.loreItems ?? []);
   const betrayalCutscene = createBetrayalCutscene();
 
-  const cameraRig = createOrthoCameraRig(
-    container.clientWidth || window.innerWidth,
-    container.clientHeight || window.innerHeight,
-  );
+  const cameraRig = createOrthoCameraRig(viewportW, viewportH);
 
   const postProcessing = createNoirPostProcessing(
     renderer,
     scene,
     cameraRig.camera,
-    container.clientWidth || window.innerWidth,
-    container.clientHeight || window.innerHeight,
+    viewportW,
+    viewportH,
   );
 
   const playerMesh = createPlayerMesh();
@@ -287,6 +295,18 @@ export function createGameEngine(
   const escortVisual = compound.escortNpc ? createEscortVisual(compound.escortNpc) : null;
   if (escortVisual) scene.add(escortVisual.root);
 
+  const fireEscapeVfx = createFireEscapeVfx(compound);
+  scene.add(fireEscapeVfx.root);
+
+  const finaleStampEl = document.createElement('div');
+  finaleStampEl.className = 'finale-stamp-overlay';
+  finaleStampEl.setAttribute('aria-hidden', 'true');
+  finaleStampEl.innerHTML = `
+    <div class="finale-stamp-line">EVIDENCE: TOTAL LOSS.</div>
+    <div class="finale-stamp-line finale-stamp-line--closed">CONTRACT: CLOSED.</div>
+  `;
+  container.appendChild(finaleStampEl);
+
   const staticSurvivorsGroup =
     compound.staticSurvivors && compound.staticSurvivors.length > 0
       ? createStaticSurvivorsVisual(
@@ -311,7 +331,9 @@ export function createGameEngine(
   const VISUAL_MODES: readonly VisualStyleMode[] = ['retro', 'cleanInk'];
   let currentSettings: GameSettings = loadSettings();
   let visualMode: VisualStyleMode = currentSettings.visualMode;
+  renderer.setPixelRatio(getEffectivePixelRatio(visualMode));
   postProcessing.setVisualMode(visualMode);
+  postProcessing.setSize(viewportW, viewportH);
   postProcessing.setPostFxEnabled(currentSettings.postFx);
   audio.setMusicVolume(currentSettings.musicVolume);
   audio.setSfxVolume(currentSettings.sfxVolume);
@@ -321,7 +343,9 @@ export function createGameEngine(
     saveSettings(next);
     if (next.visualMode !== visualMode) {
       visualMode = next.visualMode;
+      renderer.setPixelRatio(getEffectivePixelRatio(visualMode));
       postProcessing.setVisualMode(visualMode);
+      postProcessing.setSize(viewportW, viewportH);
     }
     postProcessing.setPostFxEnabled(next.postFx);
     audio.setMusicVolume(next.musicVolume);
@@ -331,7 +355,9 @@ export function createGameEngine(
   const cycleVisualMode = () => {
     const idx = VISUAL_MODES.indexOf(visualMode);
     visualMode = VISUAL_MODES[(idx + 1) % VISUAL_MODES.length];
+    renderer.setPixelRatio(getEffectivePixelRatio(visualMode));
     postProcessing.setVisualMode(visualMode);
+    postProcessing.setSize(viewportW, viewportH);
     currentSettings = updateSettings({ visualMode });
     showToast(`STYLE · ${VISUAL_MODE_LABELS[visualMode]}`, 'info', 1.6);
   };
@@ -519,6 +545,13 @@ export function createGameEngine(
       );
     return {
       missionId: compound.id,
+      m5Phase: mission5Ctrl.active ? mission5Ctrl.getAudioPhase() : undefined,
+      quietRain:
+        mission5Ctrl.active &&
+        (mission5Ctrl.phase === 'voss_confrontation' ||
+          mission5Ctrl.phase === 'voss_silence' ||
+          mission5Ctrl.phase === 'burn_objective'),
+      noFoghorn: mission5Ctrl.active,
       alpineSnow: compound.theme === 'alpineSnow',
       inOuterCamp,
       searchlightAlarmActive,
@@ -699,13 +732,33 @@ export function createGameEngine(
     };
   };
 
+  const triggerMission5Burn = () => {
+    if (!mission5Ctrl.triggerBurn()) return;
+    const cfg = compound.mission5Burn;
+    if (cfg) {
+      combatVfx.spawnExplosion(cfg.upsX, 0.2, cfg.upsZ, 5.2);
+      combatVfx.spawnExplosion(cfg.upsX - 2.6, 0.2, cfg.upsZ - 3.2, 4.2);
+      combatVfx.spawnExplosion(cfg.upsX - 1.5, 0.2, cfg.upsZ - 6.0, 3.8);
+    }
+    audio.playSmallExplosion();
+    cameraRig.addTrauma(0.65);
+    fireEscapeVfx.setActive(true);
+    guardManager.notifyNoise(cfg?.upsX ?? player.x, cfg?.upsZ ?? player.z, 0, 28);
+    showToast('LEVEL 42 BURNING · ESCAPE TO SERVICE ELEVATOR!', 'alert', 4.5);
+  };
+
   const handleGuardNeutralized = (guard: {
     id: string;
     x: number;
     z: number;
     floor: FloorLevel;
     dropsWeapon?: boolean;
+    vossTarget?: boolean;
   }) => {
+    if (guard.vossTarget && mission5Ctrl.onVossEliminated()) {
+      setBgmDuck('none');
+      showToast('VOSS ELIMINATED', 'info', 2.2);
+    }
     runStats.recordGuardNeutralized();
     if (guard.dropsWeapon !== false) {
       loadoutCtrl.spawnGuardDrop(guard);
@@ -874,6 +927,10 @@ export function createGameEngine(
     eHoldElapsed = 0;
     eHoldTriggered = false;
     escortCtrl.reset();
+    mission5Ctrl.reset();
+    fireEscapeVfx.reset();
+    finaleStampEl.classList.remove('finale-stamp-overlay--active');
+    finaleStampEl.setAttribute('aria-hidden', 'true');
     for (const d of explosiveDrums) {
       d.blasted = false;
     }
@@ -1281,8 +1338,8 @@ export function createGameEngine(
       [],
       resolveDialogueAnchor,
       cameraRig.camera,
-      container.clientWidth || window.innerWidth,
-      container.clientHeight || window.innerHeight,
+      viewportW,
+      viewportH,
       false,
     );
     if (pendingKeyholderFocus) {
@@ -1333,11 +1390,23 @@ export function createGameEngine(
       case 'interrogate': {
         if (guardManager.startInterrogation(currentPrompt.targetId)) {
           dialogueCtrl.playAmbient(
-            getCommanderInterrogationLines(currentPrompt.targetId),
+            compound.id === 'ois-hq-level42'
+              ? getM5ChiefInterrogationLines(currentPrompt.targetId)
+              : getCommanderInterrogationLines(currentPrompt.targetId),
             'm4-interrogation',
           );
-          showToast('INTERROGATING COMMANDER · STAY UNSEEN!', 'warn', 3.0);
+          showToast(
+            compound.id === 'ois-hq-level42'
+              ? 'INTERROGATING CHIEF · STAY UNSEEN!'
+              : 'INTERROGATING COMMANDER · STAY UNSEEN!',
+            'warn',
+            3.0,
+          );
         }
+        break;
+      }
+      case 'triggerBurn': {
+        triggerMission5Burn();
         break;
       }
       case 'spoofDms': {
@@ -1429,7 +1498,14 @@ export function createGameEngine(
       case 'breachFence': {
         const b = breachManager.breaches.find((r) => r.def.id === currentPrompt!.targetId);
         if (!b) break;
-        if (b.def.kind === 'wireCut') {
+        if (b.def.kind === 'hatch') {
+          if (breachManager.triggerHatchOpen(b.def.id)) {
+            built.setBreachWallOpen(b.def.wallId, true);
+            rebuildNav();
+            audio.playKeyUnlock();
+            showToast('SERVICE HATCH OPEN · ENTERING LEVEL 42', 'info', 2.8);
+          }
+        } else if (b.def.kind === 'wireCut') {
           if (breachManager.triggerWireCut(b.def.id)) {
             built.setBreachWallOpen(b.def.wallId, true);
             rebuildNav();
@@ -1763,6 +1839,19 @@ export function createGameEngine(
         player.floor,
         shot.impactNoiseRadius,
       );
+    }
+
+    // Mission 5: allowing a shot at the Backup UPS Core once Burn Level 42 is active
+    if (
+      mission5Ctrl.active &&
+      mission5Ctrl.phase === 'burn_objective' &&
+      compound.mission5Burn &&
+      Math.hypot(
+        shot.toX - compound.mission5Burn.upsX,
+        shot.toZ - compound.mission5Burn.upsZ,
+      ) <= 1.9
+    ) {
+      triggerMission5Burn();
     }
 
     if (shot.hitKind === 'guard' && shot.targetId) {
@@ -2190,20 +2279,25 @@ export function createGameEngine(
   };
 
   const onPointerMove = (e: PointerEvent) => {
-    const rect = renderer.domElement.getBoundingClientRect();
+    const rect = canvasRect ?? (canvasRect = renderer.domElement.getBoundingClientRect());
     if (rect.width <= 0 || rect.height <= 0) return;
     mouseNdcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     mouseNdcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     hasMouseInput = true;
   };
 
+  const onScroll = () => {
+    canvasRect = null;
+  };
+
   const onResize = () => {
-    const w = container.clientWidth || window.innerWidth;
-    const h = container.clientHeight || window.innerHeight;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
-    renderer.setSize(w, h);
-    cameraRig.resize(w, h);
-    postProcessing.setSize(w, h);
+    viewportW = container.clientWidth || window.innerWidth;
+    viewportH = container.clientHeight || window.innerHeight;
+    canvasRect = renderer.domElement.getBoundingClientRect();
+    renderer.setPixelRatio(getEffectivePixelRatio(visualMode));
+    renderer.setSize(viewportW, viewportH);
+    cameraRig.resize(viewportW, viewportH);
+    postProcessing.setSize(viewportW, viewportH);
   };
 
   window.addEventListener('keydown', onKeyDown);
@@ -2212,6 +2306,7 @@ export function createGameEngine(
   window.addEventListener('contextmenu', onContextMenu);
   window.addEventListener('blur', onBlur);
   window.addEventListener('pointermove', onPointerMove);
+  window.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('resize', onResize);
 
   const step = (dt: number) => {
@@ -2281,8 +2376,8 @@ export function createGameEngine(
       worldMarkersOverlay.render(
         introMarkers,
         cameraRig.camera,
-        container.clientWidth || window.innerWidth,
-        container.clientHeight || window.innerHeight,
+        viewportW,
+        viewportH,
       );
       for (let i = 0; i < cameraManager.cameras.length; i++) {
         const cam = cameraManager.cameras[i];
@@ -2315,8 +2410,8 @@ export function createGameEngine(
         dialogueCtrl.getActiveViews(),
         resolveDialogueAnchor,
         cameraRig.camera,
-        container.clientWidth || window.innerWidth,
-        container.clientHeight || window.innerHeight,
+        viewportW,
+        viewportH,
         true,
       );
       hud.update({
@@ -2375,8 +2470,8 @@ export function createGameEngine(
         [],
         resolveDialogueAnchor,
         cameraRig.camera,
-        container.clientWidth || window.innerWidth,
-        container.clientHeight || window.innerHeight,
+        viewportW,
+        viewportH,
         false,
       );
       audio.update({
@@ -2413,8 +2508,8 @@ export function createGameEngine(
         dialogueCtrl.getActiveViews(),
         resolveDialogueAnchor,
         cameraRig.camera,
-        container.clientWidth || window.innerWidth,
-        container.clientHeight || window.innerHeight,
+        viewportW,
+        viewportH,
         true,
       );
       audio.update({
@@ -2546,8 +2641,8 @@ export function createGameEngine(
         [],
         resolveDialogueAnchor,
         cameraRig.camera,
-        container.clientWidth || window.innerWidth,
-        container.clientHeight || window.innerHeight,
+        viewportW,
+        viewportH,
         false,
       );
       const introFrame = cameraRig.updateIntro(dt);
@@ -2586,8 +2681,8 @@ export function createGameEngine(
       worldMarkersOverlay.render(
         introMarkers,
         cameraRig.camera,
-        container.clientWidth || window.innerWidth,
-        container.clientHeight || window.innerHeight,
+        viewportW,
+        viewportH,
       );
       for (let i = 0; i < cameraManager.cameras.length; i++) {
         const cam = cameraManager.cameras[i];
@@ -2908,9 +3003,31 @@ export function createGameEngine(
       }
     }
 
-    // Check extraction once objectives (and M4 clear/escort rules) are satisfied
+    // Check extraction once objectives (and M4 clear/escort or M5 burn rules) are satisfied
     if (
+      mission5Ctrl.active &&
+      mission5Ctrl.phase === 'burn_escape' &&
+      compound.extraction &&
+      player.floor === 0 &&
+      Math.hypot(player.x - compound.extraction.x, player.z - compound.extraction.z) <=
+        compound.extraction.radius
+    ) {
+      if (mission5Ctrl.startEnding()) {
+        aimingLure = false;
+        dialogueCtrl.clearAmbient();
+        dialogueCtrl.clearStory();
+        const unhiddenBodies = bodyManager.bodies.filter((b) => !b.hidden).length;
+        runSummary = runStats.summarize(unhiddenBodies);
+        objectiveCtrl.markObjectiveSecured(compound.objective?.id ?? 'obj-zero-trace');
+        options.onMissionComplete?.(compound.id, runSummary, loreMgr.getReadIds());
+        finaleStampEl.classList.add('finale-stamp-overlay--active');
+        finaleStampEl.setAttribute('aria-hidden', 'false');
+        setBgmDuck('silence');
+        audio.playExtraction('no_trace', true);
+      }
+    } else if (
       playable &&
+      !mission5Ctrl.active &&
       objectiveCtrl.checkExtraction(player.x, player.z, player.floor, {
         aliveGuards: aliveGuardsCount,
         escortReady: escortReadyForExtract,
@@ -3272,7 +3389,35 @@ export function createGameEngine(
       }
     }
 
-    const globalAlarmOn = camStep.globalAlarmActive && playable;
+    // Update Mission 5 confrontation, pivot, fire escape VFX, and ending blackout
+    if (mission5Ctrl.active) {
+      if (playable) {
+        const posEvt = mission5Ctrl.onPlayerPosition(player.x, player.z);
+        if (posEvt.enteredVossOffice) {
+          const voss = guardManager.guards.find((g) => g.vossTarget);
+          if (voss) {
+            dialogueCtrl.enqueueStory(getVossConfrontationLines(voss.id));
+          }
+        }
+      }
+      const m5Tick = mission5Ctrl.update(dt);
+      if (m5Tick.pivotDialogueReady) {
+        dialogueCtrl.enqueueStory(getM5BurnPivotLines());
+        showToast('BURN LEVEL 42 · OVERLOAD THE UPS CORE', 'warn', 4.2);
+      }
+      if (m5Tick.endingFinished) {
+        finaleStampEl.classList.remove('finale-stamp-overlay--active');
+        finaleStampEl.setAttribute('aria-hidden', 'true');
+        objectiveCtrl.checkExtraction(
+          compound.extraction?.x ?? player.x,
+          compound.extraction?.z ?? player.z,
+          0,
+        );
+      }
+      fireEscapeVfx.update(elapsedTime, dt);
+    }
+
+    const globalAlarmOn = (camStep.globalAlarmActive || mission5Ctrl.burnTriggered) && playable;
     globalBeacons.update(globalAlarmOn, dt);
 
     // 8. Check Guard Evidence sightings (unhidden bodies & broken cameras) + Update Guards
@@ -3355,15 +3500,21 @@ export function createGameEngine(
     }
 
     if (guardResult.interrogationCompletedGuardId) {
-      const unlocked = objectiveCtrl.unlockDoors(['door-2f-office']);
+      const targetDoorId = compound.mission5Burn?.airlockDoorId ?? 'door-2f-office';
+      const unlocked = objectiveCtrl.unlockDoors([targetDoorId]);
       for (const doorId of unlocked) {
         built.setDoorUnlocked(doorId, true);
       }
       if (unlocked.length > 0) rebuildNav();
       audio.playKeyUnlock();
-      hud.pushPickupFeed({ text: '2F KEYCARD SECURED', tone: 'key' });
+      hud.pushPickupFeed({
+        text: mission5Ctrl.active ? 'AIRLOCK OVERRIDE ACQUIRED' : '2F KEYCARD SECURED',
+        tone: 'key',
+      });
       showToast(
-        'VOSS LOCATED · 2F KEYCARD SECURED · FINISH COMMANDER',
+        mission5Ctrl.active
+          ? 'EXECUTIVE AIRLOCK UNLOCKED · FINISH CHIEF'
+          : 'VOSS LOCATED · 2F KEYCARD SECURED · FINISH COMMANDER',
         'info',
         4.2,
       );
@@ -3624,6 +3775,19 @@ export function createGameEngine(
         ? { id: escortCtrl.runtime.id, state: escortCtrl.runtime.state }
         : null;
 
+    const nearbyBurnTarget =
+      playable &&
+      !isDragging &&
+      mission5Ctrl.active &&
+      mission5Ctrl.phase === 'burn_objective' &&
+      compound.mission5Burn &&
+      Math.hypot(
+        player.x - compound.mission5Burn.upsX,
+        player.z - compound.mission5Burn.upsZ,
+      ) <= BURN_INTERACT_RANGE
+        ? { id: compound.mission5Burn.upsCorePropId, label: 'BURN LEVEL 42 (OVERLOAD UPS)' }
+        : null;
+
     currentPrompt = playable
       ? objectiveCtrl.resolveInteractPrompt({
           playerX: player.x,
@@ -3633,6 +3797,7 @@ export function createGameEngine(
           availableHidingSpot,
           takedownTarget,
           interrogateTarget,
+          nearbyBurnTarget,
           spoofDmsTarget: spoofDmsGuard
             ? { id: spoofDmsGuard.id, remainingSec: spoofDmsGuard.dmsTimer }
             : null,
@@ -3681,8 +3846,8 @@ export function createGameEngine(
       dialogueCtrl.getActiveViews(),
       resolveDialogueAnchor,
       cameraRig.camera,
-      container.clientWidth || window.innerWidth,
-      container.clientHeight || window.innerHeight,
+      viewportW,
+      viewportH,
       false,
     );
 
@@ -3899,8 +4064,8 @@ export function createGameEngine(
     worldMarkersOverlay.render(
       frameMarkers,
       cameraRig.camera,
-      container.clientWidth || window.innerWidth,
-      container.clientHeight || window.innerHeight,
+      viewportW,
+      viewportH,
     );
 
     for (let i = 0; i < cameraManager.cameras.length; i++) {
@@ -4050,11 +4215,20 @@ export function createGameEngine(
       locationBannerTimer = Math.max(0, locationBannerTimer - dt);
     }
 
-    const currentObjectiveBanner = objectiveCtrl.getObjectiveBanner({
-      aliveGuards: guardManager.getAliveGuardCount(),
-      totalGuards: compound.guards.length,
-      escortState: escortCtrl.runtime?.state,
-    });
+    const currentObjectiveBanner = mission5Ctrl.active
+      ? mission5Ctrl.getBanner({
+          hatchOpen: breachManager.breaches.some(
+            (b) => b.def.kind === 'hatch' && b.state === 'open',
+          ),
+          airlockOpen: compound.mission5Burn
+            ? objectiveCtrl.isDoorUnlocked(compound.mission5Burn.airlockDoorId)
+            : true,
+        })
+      : objectiveCtrl.getObjectiveBanner({
+          aliveGuards: guardManager.getAliveGuardCount(),
+          totalGuards: compound.guards.length,
+          escortState: escortCtrl.runtime?.state,
+        });
     const activeDmsAlerts = guardManager.getActiveDmsAlerts();
     const dmsCountdownSec = activeDmsAlerts.length > 0 ? activeDmsAlerts[0].remainingSec : null;
     let escortHudLabel: string | null = null;
@@ -4099,7 +4273,11 @@ export function createGameEngine(
       hp: player.hp,
       maxHp: MAX_PLAYER_HP,
       alive: player.alive,
-      extracted: objectiveCtrl.extracted && !m1OutroActive && !betrayalCutscene.state.active,
+      extracted:
+        objectiveCtrl.extracted &&
+        !m1OutroActive &&
+        !betrayalCutscene.state.active &&
+        mission5Ctrl.phase !== 'ending_blackout',
       runSummary,
       elapsedSeconds: runStats.elapsedSeconds,
       muted: audio.muted,
@@ -4126,6 +4304,7 @@ export function createGameEngine(
       toastTone,
       introActive: false,
       erasedOverride: compound.id === 'smugglers-haven' && betrayalDone,
+      finaleEndingOverride: mission5Ctrl.active && mission5Ctrl.phase === 'done',
       dmsCountdownSec,
       escortHudLabel,
       escortHudAlert,
@@ -4224,6 +4403,7 @@ export function createGameEngine(
       window.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);
       audio.dispose();
       postProcessing.dispose();
@@ -4242,6 +4422,8 @@ export function createGameEngine(
       searchlightVisual.dispose();
       droneVisual.dispose();
       escortVisual?.dispose();
+      fireEscapeVfx.dispose();
+      finaleStampEl.remove();
       worldMarkersOverlay.dispose();
       dialogueOverlay.dispose();
       loreModal.dispose();
